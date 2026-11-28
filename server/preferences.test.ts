@@ -46,3 +46,24 @@ describe("server UI preferences", () => {
     expect(cleared.hiddenProfiles).toEqual(["mika"]);
   });
 });
+
+describe("approval rules in server preferences", () => {
+  it("keeps valid rules and drops broken ones", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-prefs-rules-"));
+    tempDirs.push(dir);
+    process.env.PUSH_DATA_DIR = dir;
+    const saved = saveServerUiPreferences({
+      approvalRules: [
+        { id: "a", match: " docker ps ", action: "allow" },
+        { id: "b", match: "kubectl", action: "ask", profile: "mia" },
+        { id: "c", match: "", action: "allow" },
+        { id: "d", match: "x", action: "nope" as never },
+      ],
+    });
+    expect(saved.approvalRules).toEqual([
+      { id: "a", match: "docker ps", action: "allow" },
+      { id: "b", match: "kubectl", action: "ask", profile: "mia" },
+    ]);
+    expect(loadServerUiPreferences().approvalRules).toHaveLength(2);
+  });
+});

@@ -6,6 +6,7 @@ import { resolveConfig, type ServerConfig } from "./config.js";
 import { handleHermesHttpProxy } from "./proxy.js";
 import { startHermesPushWatcher } from "./pushWatcher.js";
 import { attachHermesWsBridge } from "./wsBridge.js";
+import { startLoginWatcher } from "./loginWatcher.js";
 import { syncGuidanceToAllProfiles } from "./guidanceSync.js";
 import { handleDeskHttp, handleDeskUpgrade, isDeskUpgrade } from "./deskProxy.js";
 
@@ -111,8 +112,10 @@ if (isEntrypoint) {
   const synced = syncGuidanceToAllProfiles();
   if (synced.length) console.log(`[hermes-pocket] bot guidance refreshed for ${synced.length} profile(s)`);
   const pushWatcher = startHermesPushWatcher();
+  const loginWatcher = startLoginWatcher();
   server.on("close", () => {
     pushWatcher.stop();
+    loginWatcher.stop();
   });
   server.listen(config.port, config.host, () => {
     // Log only bind host/port — never log secrets, tokens, or upstream credentials

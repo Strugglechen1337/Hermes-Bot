@@ -95,6 +95,7 @@ import { isTtsSupported, stopSpeaking, subscribeTtsState, toggleSpeakText } from
 import {
   detectBotSecretForm,
   detectBotVaultRequest,
+  detectBotBrowserHelp,
   detectBotVerifyRequest,
   type DetectedVerifyRequest,
   extractBotReactions,
@@ -246,6 +247,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [pendingSecret, setPendingSecret] = useState<HermesServerRequest | null>(null);
   const [pendingVaultForm, setPendingVaultForm] = useState<DetectedVaultRequest | null>(null);
   const [pendingVerify, setPendingVerify] = useState<DetectedVerifyRequest | null>(null);
+  const [browserHelp, setBrowserHelp] = useState<string | null>(null);
   const [manualSecret, setManualSecret] = useState<{
     open: boolean;
     formTitle?: string;
@@ -1315,6 +1317,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         if (finalText) {
           const detectedVault = detectBotVaultRequest(finalText);
           const detectedVerify = detectBotVerifyRequest(finalText);
+          const detectedBrowserHelp = detectBotBrowserHelp(finalText);
+          if (detectedBrowserHelp) setBrowserHelp(detectedBrowserHelp.prompt);
           if (detectedVerify) {
             setPendingVerify(detectedVerify);
           } else if (detectedVault) {
@@ -2566,6 +2570,33 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             onSubmit={handleSecretSubmit}
             onCancel={handleSecretCancel}
           />
+        )}
+
+        {browserHelp && browserDesktop?.available && browserDesktop.path && (
+          <div className="prompt-card" role="region" aria-label="Hilfe im Browser nötig">
+            <div className="prompt-card-header">
+              <div className="prompt-card-badge">
+                <Monitor size={15} />
+                <span>Hilfe im Browser nötig</span>
+              </div>
+            </div>
+            <p style={{ margin: "6px 0 10px", fontSize: "0.85rem", lineHeight: 1.45 }}>{browserHelp}</p>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  setBrowserHelp(null);
+                  setShowBrowserDesktop(true);
+                }}
+              >
+                <Monitor size={16} /> Browser öffnen
+              </button>
+              <button type="button" className="btn" onClick={() => setBrowserHelp(null)}>
+                Später
+              </button>
+            </div>
+          </div>
         )}
 
         {pendingVerify && (

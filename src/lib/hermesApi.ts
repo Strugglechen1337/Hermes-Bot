@@ -664,6 +664,13 @@ export async function installMcpCatalogEntry(
   });
 }
 
+export interface ApprovalRuleDto {
+  id: string;
+  match: string;
+  action: "allow" | "ask";
+  profile?: string;
+}
+
 export interface QuickPromptItem {
   label: string;
   prompt: string;
@@ -671,6 +678,7 @@ export interface QuickPromptItem {
 
 export interface ServerUiPreferences {
   hiddenProfiles: string[];
+  approvalRules: ApprovalRuleDto[];
   vaultPinHash: string | null;
   quickPrompts: Record<string, QuickPromptItem[]>;
   updatedAt: number;
@@ -680,6 +688,7 @@ export async function fetchServerUiPreferences(): Promise<ServerUiPreferences> {
   const data = await requestJson<Partial<ServerUiPreferences>>("/api/pocket/preferences");
   return {
     hiddenProfiles: Array.isArray(data.hiddenProfiles) ? data.hiddenProfiles : [],
+    approvalRules: Array.isArray(data.approvalRules) ? data.approvalRules : [],
     vaultPinHash: typeof data.vaultPinHash === "string" ? data.vaultPinHash : null,
     quickPrompts:
       data.quickPrompts && typeof data.quickPrompts === "object" ? data.quickPrompts : {},
@@ -688,7 +697,7 @@ export async function fetchServerUiPreferences(): Promise<ServerUiPreferences> {
 }
 
 export async function updateServerUiPreferences(
-  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts">>
+  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules">>
 ): Promise<ServerUiPreferences> {
   const data = await requestJson<Partial<ServerUiPreferences>>("/api/pocket/preferences", {
     method: "PUT",
@@ -696,6 +705,7 @@ export async function updateServerUiPreferences(
   });
   return {
     hiddenProfiles: Array.isArray(data.hiddenProfiles) ? data.hiddenProfiles : [],
+    approvalRules: Array.isArray(data.approvalRules) ? data.approvalRules : [],
     vaultPinHash: typeof data.vaultPinHash === "string" ? data.vaultPinHash : null,
     quickPrompts:
       data.quickPrompts && typeof data.quickPrompts === "object" ? data.quickPrompts : {},

@@ -235,3 +235,13 @@ describe("secretDetection", () => {
     expect(extractInlineChoiceCard("Was möchtest du heute kochen?", true)).toBeNull();
   });
 });
+
+describe("browser help tag", () => {
+  it("detects and strips [BROWSER_HELP]", async () => {
+    const { detectBotBrowserHelp, stripSecretRequestTag } = await import("./secretDetection");
+    expect(detectBotBrowserHelp("Bitte lösen. [BROWSER_HELP: CAPTCHA lösen]")).toEqual({ prompt: "CAPTCHA lösen" });
+    expect(detectBotBrowserHelp("[BROWSER_HELP]")?.prompt).toContain("Hilfe");
+    expect(detectBotBrowserHelp("nichts")).toBeNull();
+    expect(stripSecretRequestTag("Hallo [BROWSER_HELP: x]")).toBe("Hallo");
+  });
+});

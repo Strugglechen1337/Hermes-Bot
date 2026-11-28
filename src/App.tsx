@@ -216,9 +216,11 @@ export const App: React.FC = () => {
   const [approvalRules, setApprovalRules] = useState<ApprovalRule[]>(() => loadApprovalRules());
   const [ruleText, setRuleText] = useState("");
   const [ruleAction, setRuleAction] = useState<ApprovalRule["action"]>("allow");
+  const [ruleProfile, setRuleProfile] = useState("");
   const updateApprovalRules = (next: ApprovalRule[]) => {
     setApprovalRules(next);
     saveApprovalRules(next);
+    void updateServerUiPreferences({ approvalRules: next }).catch(() => null);
   };
 
   // Live unread / new-bot-message tracking across all bots and groups
@@ -810,6 +812,14 @@ export const App: React.FC = () => {
         void fetchPushPreferences().then(setPushPreferences);
         void fetchServerUiPreferences()
           .then((srvPrefs) => {
+            // Approval rules: the server copy is shared by all devices; upload local ones once.
+            if (srvPrefs.approvalRules.length > 0) {
+              setApprovalRules(srvPrefs.approvalRules);
+              saveApprovalRules(srvPrefs.approvalRules);
+            } else {
+              const localRules = loadApprovalRules();
+              if (localRules.length > 0) void updateServerUiPreferences({ approvalRules: localRules }).catch(() => null);
+            }
             if (srvPrefs.updatedAt > 0) {
               setHiddenProfiles(srvPrefs.hiddenProfiles);
               try {
@@ -1788,6 +1798,7 @@ export const App: React.FC = () => {
               <span className={`pill ${r.action === "allow" ? "ok" : ""}`}>{r.action === "allow" ? "Erlauben" : "Fragen"}</span>
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {r.match}
+                {r.profile ? ` · ${r.profile}` : ""}
               </span>
               <button
                 type="button"
@@ -1806,6 +1817,14 @@ export const App: React.FC = () => {
               placeholder="Suchtext, z. B. docker ps"
               style={{ flex: 1, minWidth: 0, fontSize: 16 }}
             />
+            <select value={ruleProfile} onChange={(e) => setRuleProfile(e.target.value)} style={{ fontSize: 16, maxWidth: 110 }}>
+              <option value="">Alle Bots</option>
+              {profiles.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
             <select
               value={ruleAction}
               onChange={(e) => setRuleAction(e.target.value as ApprovalRule["action"])}
@@ -1821,7 +1840,12 @@ export const App: React.FC = () => {
               onClick={() => {
                 updateApprovalRules([
                   ...approvalRules,
-                  { id: `r-${Date.now()}`, match: ruleText.trim().slice(0, 80), action: ruleAction },
+                  {
+                    id: `r-${Date.now()}`,
+                    match: ruleText.trim().slice(0, 80),
+                    action: ruleAction,
+                    ...(ruleProfile ? { profile: ruleProfile } : {}),
+                  },
                 ]);
                 setRuleText("");
               }}
@@ -1935,7 +1959,7 @@ export const App: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v2.3.0"}
+                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v2.4.0"}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
                 {updateStatus

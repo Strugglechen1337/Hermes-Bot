@@ -19,8 +19,16 @@ export interface QuickPromptItem {
   prompt: string;
 }
 
+export interface ApprovalRuleItem {
+  id: string;
+  match: string;
+  action: "allow" | "ask";
+  profile?: string;
+}
+
 export interface PocketUiPreferences {
   hiddenProfiles: string[];
+  approvalRules: ApprovalRuleItem[];
   vaultPinHash: string | null;
   quickPrompts: Record<string, QuickPromptItem[]>;
   updatedAt: number;
@@ -43,6 +51,21 @@ function normalizeHiddenProfiles(raw: unknown): string[] {
         .filter((x) => x !== "default" && PROFILE_NAME_RE.test(x))
     )
   ).slice(0, 100);
+}
+
+function normalizeApprovalRules(raw: unknown): ApprovalRuleItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ApprovalRuleItem[] = [];
+  for (const x of raw.slice(0, 50)) {
+    if (!x || typeof x !== "object") continue;
+    const r = x as Record<string, unknown>;
+    const match = typeof r.match === "string" ? r.match.trim().slice(0, 80) : "";
+    const id = typeof r.id === "string" ? r.id.slice(0, 40) : "";
+    if (!match || !id || (r.action !== "allow" && r.action !== "ask")) continue;
+    const profile = typeof r.profile === "string" && PROFILE_NAME_RE.test(r.profile) ? r.profile : undefined;
+    out.push({ id, match, action: r.action, ...(profile ? { profile } : {}) });
+  }
+  return out;
 }
 
 function normalizePinHash(raw: unknown): string | null {
@@ -78,6 +101,7 @@ export function loadServerUiPreferences(): PocketUiPreferences {
       const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as Record<string, unknown>;
       return {
         hiddenProfiles: normalizeHiddenProfiles(parsed.hiddenProfiles),
+        approvalRules: normalizeApprovalRules(parsed.approvalRules),
         vaultPinHash: normalizePinHash(parsed.vaultPinHash),
         quickPrompts: normalizeQuickPrompts(parsed.quickPrompts),
         updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0,
@@ -86,11 +110,11 @@ export function loadServerUiPreferences(): PocketUiPreferences {
   } catch {
     // Fall back to empty defaults
   }
-  return { hiddenProfiles: [], vaultPinHash: null, quickPrompts: {}, updatedAt: 0 };
+  return { hiddenProfiles: [], approvalRules: [], vaultPinHash: null, quickPrompts: {}, updatedAt: 0 };
 }
 
 export function saveServerUiPreferences(
-  patch: Partial<Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts">>
+  patch: Partial<Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules">>
 ): PocketUiPreferences {
   const current = loadServerUiPreferences();
   const next: PocketUiPreferences = {
@@ -98,6 +122,8 @@ export function saveServerUiPreferences(
       patch.hiddenProfiles !== undefined
         ? normalizeHiddenProfiles(patch.hiddenProfiles)
         : current.hiddenProfiles,
+    approvalRules:
+      patch.approvalRules !== undefined ? normalizeApprovalRules(patch.approvalRules) : current.approvalRules,
     vaultPinHash:
       patch.vaultPinHash !== undefined
         ? normalizePinHash(patch.vaultPinHash)
@@ -185,7 +211,12 @@ export async function handlePocketPreferencesRoute(
     return true;
   }
 
-  const patch: Partial<Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts">> = {};
+  const patch: Partial<
+    Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules">
+  > = {};
+  if ("approvalRules" in body) {
+    patch.approvalRules = normalizeApprovalRules(body.approvalRules);
+  }
   if ("hiddenProfiles" in body) {
     patch.hiddenProfiles = normalizeHiddenProfiles(body.hiddenProfiles);
   }

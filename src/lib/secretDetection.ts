@@ -42,6 +42,8 @@ const EXPLICIT_VAULT_RE =
 const EXPLICIT_VAULT_GLOBAL_RE =
   /\[VAULT_REQUEST:\s*(payment|address|login)(?:\s*\|\s*([^|\]]+))?(?:\s*\|\s*([^\]]+))?\]/gi;
 const EXPLICIT_VERIFY_RE = /\[VERIFY_REQUEST:\s*(code|approve)(?:\s*\|\s*([^\]]+))?\]/i;
+const BROWSER_HELP_RE = /\[BROWSER_HELP(?::\s*([^\]]*))?\]/i;
+const BROWSER_HELP_GLOBAL_RE = /\[BROWSER_HELP(?::\s*[^\]]*)?\]/gi;
 const EXPLICIT_VERIFY_GLOBAL_RE = /\[VERIFY_REQUEST:\s*(code|approve)(?:\s*\|\s*([^\]]+))?\]/gi;
 const EXPLICIT_DEAL_GLOBAL_RE =
   /\[DEAL_CARD:\s*([^|\]]+)\|\s*([^|\]]+)\|\s*([^|\]]+)(?:\|\s*([^|\]]*))?(?:\|\s*([^|\]]*))?(?:\|\s*([^\]]+))?\]/gi;
@@ -146,6 +148,16 @@ export function detectBotVerifyRequest(text: string): DetectedVerifyRequest | nu
       ? "Bitte gib den Sicherheitscode ein, den du per SMS, E-Mail oder Authenticator erhalten hast."
       : "Bitte bestätige die Anmeldung in der App oder auf deinem Handy.";
   return { kind, prompt: (m[2] || fallback).trim() };
+}
+
+/**
+ * Detects `[BROWSER_HELP: Hinweis]` – a bot that needs the user's hands in its live browser
+ * (CAPTCHA, login, consent). The chat then offers a button that opens the live browser.
+ */
+export function detectBotBrowserHelp(text: string): { prompt: string } | null {
+  const m = text.match(BROWSER_HELP_RE);
+  if (!m) return null;
+  return { prompt: (m[1] || "Ich brauche kurz deine Hilfe im Browser.").trim() };
 }
 
 /**
@@ -640,6 +652,7 @@ export function stripSecretRequestTag(text: string): string {
     .replace(EXPLICIT_TAG_GLOBAL_RE, "")
     .replace(EXPLICIT_VAULT_GLOBAL_RE, "")
     .replace(EXPLICIT_VERIFY_GLOBAL_RE, "")
+    .replace(BROWSER_HELP_GLOBAL_RE, "")
     .replace(CHECKLIST_TAG_GLOBAL_RE, "")
     .replace(CHOICE_CARD_GLOBAL_RE, "")
     .replace(PACKAGE_CARD_GLOBAL_RE, "")
