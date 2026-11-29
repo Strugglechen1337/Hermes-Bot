@@ -3930,3 +3930,23 @@ a {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Bot is working: a soft ring that breathes (Grok-Bot-style live status) */
+.avatar { position: relative; }
+.avatar.working::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-send);
+  opacity: 0.9;
+  animation: hpRing 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes hpRing {
+  0%, 100% { transform: scale(0.96); opacity: 0.35; }
+  50% { transform: scale(1.04); opacity: 0.95; }
+}
+.sound-seg { display: inline-flex; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 3px; gap: 2px; }
+.sound-seg button { border: 0; background: transparent; color: var(--text-secondary); padding: 6px 14px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+.sound-seg button.on { background: var(--accent-primary-soft); color: var(--text-primary); }

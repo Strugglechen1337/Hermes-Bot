@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v3.0.0 — Production Live & Active**  
+Current Status: **v3.1.0 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -54,3 +54,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Main chat from the store (v2.8.3):** `server/botChat.ts`, route `/api/pocket/bot-chat?profile=&title=` reads the bot's exact "Bot Chat"/"Privater Chat" session id straight from its `state.db` (newest non-archived, one with messages wins). The chat view opens it first (the sessions list API ordered/filtered differently and left e.g. Clara on a side chat), shows the side-chat hint with a way back, and a WS reconnect resumes the shown id instead of calling session.create.
 - **Stability round (v2.9.0):** `server/selfCheck.ts` (route `/api/pocket/selfcheck`, account sheet → "Systemcheck"; also logged 20 s after start): sqlite3, data/shared folders writable, both browser CDP ports, every bot has exactly one main chat. `server/crashReport.ts`: unhandled errors are recorded (message only, paths stripped) and ONE push is sent after the systemd restart. Chats render only the newest 100 messages first ("Ältere Nachrichten anzeigen", +100 per tap, all while searching).
 - **Design & motion (v3.0.0):** sheets slide up/down (`Sheet.tsx`, drag the grabber down to close; no full-screen blur), blur radii lowered, soft press feedback on buttons, messages fade in, `prefers-reduced-motion` respected. Account sheet = unfolding `SettingsSection` rows (Systemcheck, new chat for all, notifications, approvals); chat options = 3-column tile grid (`.action-grid`). CSS additions live at the end of `src/styles/app.css`.
+- **Sounds & live status (v3.1.0):** `src/lib/sounds.ts` (WebAudio, no files): soft two-note tone on a finished bot reply / new-message toast, tiny tick on send; only while the app is open, rate-limited, unlocked on first touch, follows the iPhone silent switch; account sheet → "Töne" (on/off, Leise/Normal). Web-push sounds are controlled by iOS and cannot be changed by the app. Avatars get a breathing ring while a bot works (`BotAvatar working`, `useBotActivity` → `/api/pocket/bot-activity`) in the bot list and the chat header.

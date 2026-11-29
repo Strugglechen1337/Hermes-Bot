@@ -60,6 +60,7 @@ import { RECOMMENDED_ANTHROPIC_FALLBACK } from "../lib/usageLimits";
 import { BotAvatar } from "./BotAvatar";
 import { BotManageSheet } from "./BotManageSheet";
 import { DirectChatView } from "./DirectChatView";
+import { useBotActivity } from "../lib/useBotActivity";
 import { ConfirmSheet } from "./ConfirmSheet";
 import { Sheet } from "./Sheet";
 
@@ -222,6 +223,10 @@ export const BotsView: React.FC<BotsViewProps> = ({
     const hiddenSet = new Set(hiddenProfiles);
     return profiles.filter((p) => !hiddenSet.has(p.name) && !privateSet.has(p.name));
   }, [profiles, hiddenProfiles, privateSet]);
+
+  const botActivity = useBotActivity(
+    useMemo(() => publicProfiles.map((p) => p.name), [publicProfiles])
+  );
 
   const chiefBotName = useMemo(
     () => resolveChiefBotName(publicProfiles, localChiefBot),
@@ -884,6 +889,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
                           size="xl"
                           online={profile.gateway_running}
                           showStatus={!isChief}
+                          working={Boolean(botActivity[profile.name]?.working)}
                         />
                         {isChief && (
                           <span
@@ -934,6 +940,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
                         imageUrl={avatars[profile.name]}
                         online={profile.gateway_running}
                         showStatus
+                        working={Boolean(botActivity[profile.name]?.working)}
                       />
                       <div className="bot-card-body">
                         <div className="bot-card-row">

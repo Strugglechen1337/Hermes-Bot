@@ -61,6 +61,8 @@ import {
 import { getBotVisual } from "../lib/botTheme";
 import { handoffFromArgs, resolveHandoffTarget, type BotHandoff } from "../lib/botHandoff";
 import { HandoffCard } from "./HandoffCard";
+import { useBotActivity } from "../lib/useBotActivity";
+import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import {
@@ -253,6 +255,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [isStreaming, setIsStreaming] = useState(false);
   const [liveStatus, setLiveStatus] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<string | null>(null);
+  const ownActivity = useBotActivity(useMemo(() => [profile.name], [profile.name]), 5000, !isPrivateBot);
   const [mainChatId, setMainChatId] = useState<string | null>(null);
   // Long chats render only the newest messages first (a phone struggles with 600 bubbles).
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
@@ -1419,6 +1422,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         setIsStreaming(false);
         setActiveTool(null);
         setLiveStatus(null);
+        if (!errMsg && finalText.trim() && !/^(?:\[SILENT\]|NO_REPLY)$/i.test(finalText.trim())) {
+          playReceiveSound();
+        }
         setMessages((prev) => {
           const next = [...prev];
           const last = next[next.length - 1];
@@ -1815,6 +1821,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
 
     setChatError(null);
+    playSendSound();
     setInput("");
     saveBotDraft(profile.name, "");
     setReplyTo(null);
@@ -2178,7 +2185,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             aria-label={`Profilbild von ${visual.label} groß anzeigen`}
             onClick={() => setShowAvatarLightbox(true)}
           >
-            <BotAvatar visual={visual} imageUrl={avatarUrl} size="sm" />
+            <BotAvatar
+              visual={visual}
+              imageUrl={avatarUrl}
+              size="sm"
+              working={isStreaming || Boolean(ownActivity[profile.name]?.working)}
+            />
           </button>
           <button
             type="button"

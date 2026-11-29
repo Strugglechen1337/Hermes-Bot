@@ -7,6 +7,8 @@ interface BotAvatarProps {
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   online?: boolean;
   showStatus?: boolean;
+  /** The bot is working right now: a soft pulsing ring. */
+  working?: boolean;
   className?: string;
 }
 
@@ -16,13 +18,14 @@ export const BotAvatar: React.FC<BotAvatarProps> = ({
   size = "md",
   online = false,
   showStatus = false,
+  working = false,
   className = "",
 }) => {
   const sizeClass = size === "md" ? "" : size;
 
   return (
     <div
-      className={`avatar ${sizeClass} ${className}`.trim()}
+      className={`avatar ${sizeClass}${working ? " working" : ""} ${className}`.trim()}
       style={imageUrl ? { background: "#14161b" } : { background: visual.gradient }}
     >
       {imageUrl ? (

@@ -21,6 +21,7 @@ import {
   Sparkles,
   User,
   Users,
+  Volume2,
   WifiOff,
   X,
 } from "lucide-react";
@@ -93,6 +94,7 @@ import { hermesWs, type WsConnectionState } from "./lib/hermesWs";
 import { startFreshSessionsForAll } from "./lib/freshSessions";
 import { fetchSelfCheck, type SelfCheckItem } from "./lib/hermesApi";
 import { SettingsSection } from "./components/SettingsSection";
+import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
 import {
   getStoredVaultPinHash,
   hasVaultPin,
@@ -220,6 +222,10 @@ export const App: React.FC = () => {
   });
   const [pushBusy, setPushBusy] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [soundPrefs, setSoundPrefs] = useState<SoundPrefs>(() => loadSoundPrefs());
+  useEffect(() => {
+    installSoundUnlock();
+  }, []);
   const [checkBusy, setCheckBusy] = useState(false);
   const [checkResult, setCheckResult] = useState<SelfCheckItem[] | null>(null);
   const [freshBusy, setFreshBusy] = useState(false);
@@ -282,6 +288,7 @@ export const App: React.FC = () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
+      playReceiveSound();
       setNewMsgToast({
         id: Date.now(),
         botName,
@@ -1735,6 +1742,54 @@ export const App: React.FC = () => {
         </SettingsSection>
 
         <SettingsSection
+          icon={<Volume2 size={17} />}
+          title="Töne"
+          status={soundPrefs.enabled ? (soundPrefs.volume === "soft" ? "Leise" : "Normal") : "Aus"}
+          statusTone={soundPrefs.enabled ? "ok" : ""}
+        >
+          <p className="settings-hint">Ein sanfter Ton bei neuen Antworten, solange die App offen ist. Folgt dem Stumm-Schalter.</p>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
+            <span style={{ fontWeight: 600, fontSize: "0.88rem" }}>Töne</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={soundPrefs.enabled}
+              aria-label="Töne umschalten"
+              className={`push-toggle-switch ${soundPrefs.enabled ? "on" : ""}`}
+              onClick={() => {
+                const next = { ...soundPrefs, enabled: !soundPrefs.enabled };
+                setSoundPrefs(next);
+                saveSoundPrefs(next);
+              }}
+            >
+              <span className="push-toggle-knob" />
+            </button>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <div className="sound-seg" role="group" aria-label="Lautstärke">
+              {(["soft", "normal"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={soundPrefs.volume === v ? "on" : ""}
+                  onClick={() => {
+                    const next = { ...soundPrefs, volume: v };
+                    setSoundPrefs(next);
+                    saveSoundPrefs(next);
+                    playReceiveSound(true);
+                  }}
+                >
+                  {v === "soft" ? "Leise" : "Normal"}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn sm" onClick={() => playReceiveSound(true)}>
+              Anhören
+            </button>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
           icon={pushStatus?.subscribed ? <Bell size={17} /> : <BellOff size={17} />}
           title="Benachrichtigungen"
           status={pushStatus?.subscribed ? "Aktiv" : "Aus"}
@@ -2013,7 +2068,7 @@ export const App: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v3.0.0"}
+                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v3.1.0"}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
                 {updateStatus
