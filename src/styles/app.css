@@ -3931,14 +3931,15 @@ a {
   white-space: nowrap;
 }
 
-/* Bot is working: a soft ring that breathes (Grok-Bot-style live status) */
+/* Bot is working: a green ring that breathes (the chief bot keeps its static gold ring) */
 .avatar { position: relative; }
 .avatar.working::after {
   content: "";
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 2px solid var(--accent-send);
+  border: 2px solid var(--status-ok);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.55);
   opacity: 0.9;
   animation: hpRing 1.6s ease-in-out infinite;
   pointer-events: none;

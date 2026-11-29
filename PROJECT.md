@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v3.3.4 — Production Live & Active**  
+Current Status: **v3.3.5 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -61,3 +61,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Files in chat (v3.3.2):** the media proxy (`server/media.ts`) also serves files from the shared folder (`~/hermes-shared`, except its `.papierkorb`), so file cards for results bots filed there download. Before this they got 403.
 - **File cards (v3.3.3):** text files (md/txt/csv/json) open in an in-app reader (copy/share text); other files use the share sheet, and on iPhone/iPad fall back to opening the file (home-screen apps ignore blob downloads). Errors are shown on the card instead of being swallowed.
 - **Shared folder files (v3.3.4):** tapping a file in the shared folder uses the same reader (`TextFileViewer`, exported from `SafeMarkdown.tsx`) for text files and the share/open fallback for the rest; the download icon shares/saves; errors show in the sheet.
+- **Working ring is green (v3.3.5):** the chief bot already has a static orange/gold ring, which looked like the working ring; the working ring is now green and glows.
