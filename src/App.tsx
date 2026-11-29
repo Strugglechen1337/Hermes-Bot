@@ -90,6 +90,7 @@ import {
   type AppUpdateStatus,
 } from "./lib/hermesApi";
 import { hermesWs, type WsConnectionState } from "./lib/hermesWs";
+import { startFreshSessionsForAll } from "./lib/freshSessions";
 import {
   getStoredVaultPinHash,
   hasVaultPin,
@@ -217,6 +218,8 @@ export const App: React.FC = () => {
   });
   const [pushBusy, setPushBusy] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [freshBusy, setFreshBusy] = useState(false);
+  const [freshFeedback, setFreshFeedback] = useState<string | null>(null);
   const [autoApproveSafe, setAutoApproveSafe] = useState<boolean>(() => loadAutoApproveSafe());
   const [approvalRules, setApprovalRules] = useState<ApprovalRule[]>(() => loadApprovalRules());
   const [ruleText, setRuleText] = useState("");
@@ -1673,6 +1676,45 @@ export const App: React.FC = () => {
         </div>
 
         <div className="card" style={{ marginBottom: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.9rem", marginBottom: 6 }}>
+            <RefreshCw size={16} />
+            <span>Neues Modell übernehmen</span>
+          </div>
+          <p style={{ margin: "0 0 10px", fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+            Ein laufender Chat behält sein altes Modell. Dieser Knopf startet für alle Bots einen neuen
+            Chat mit den aktuell eingestellten Modellen. Die alten Chats bleiben im Verlauf. Bots, die
+            gerade arbeiten, werden übersprungen.
+          </p>
+          <button
+            type="button"
+            className="btn sm primary"
+            disabled={freshBusy || wsState !== "connected"}
+            onClick={() => {
+              if (!window.confirm(`Für alle ${profiles.length} Bots einen neuen Chat starten?`)) return;
+              setFreshBusy(true);
+              setFreshFeedback(null);
+              const privateList = loadLocalPrivateProfiles();
+              void startFreshSessionsForAll(profiles, (p) => isProfilePrivate(p, privateList))
+                .then((r) => {
+                  const parts = [`${r.started.length} Bots haben einen neuen Chat.`];
+                  if (r.skippedBusy.length) parts.push(`Übersprungen (arbeiten gerade): ${r.skippedBusy.join(", ")}.`);
+                  if (r.failed.length) parts.push(`Fehlgeschlagen: ${r.failed.join(", ")}.`);
+                  setFreshFeedback(parts.join(" "));
+                  setSelectedBotName(null);
+                })
+                .catch((e) => setFreshFeedback(e instanceof Error ? e.message : "Fehlgeschlagen."))
+                .finally(() => setFreshBusy(false));
+            }}
+          >
+            <RefreshCw size={14} />
+            {freshBusy ? "Bitte warten…" : "Alle Bots: neuer Chat"}
+          </button>
+          {freshFeedback && (
+            <div style={{ marginTop: 8, fontSize: "0.76rem", color: "var(--accent-indigo)" }}>{freshFeedback}</div>
+          )}
+        </div>
+
+        <div className="card" style={{ marginBottom: 12 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.9rem" }}>
               {pushStatus?.subscribed ? (
@@ -1973,7 +2015,7 @@ export const App: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v2.6.0"}
+                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v2.7.0"}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
                 {updateStatus
