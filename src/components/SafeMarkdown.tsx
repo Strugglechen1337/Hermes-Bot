@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, ExternalLink, FileText, Image as ImageIcon, Share2, Volume2, X } from "lucide-react";
+import { LinkCardCarousel, parseLinkList } from "./LinkCardCarousel";
 import { Sheet } from "./Sheet";
 
 interface SafeMarkdownProps {
@@ -791,6 +792,11 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text }) => {
       if (listItems.length === 0) return;
       const items = [...listItems];
       listItems = [];
+      const cards = parseLinkList(items);
+      if (cards) {
+        blocks.push(<LinkCardCarousel key={key} items={cards} />);
+        return;
+      }
       blocks.push(
         <ul key={key}>
           {items.map((item, i) => (
@@ -804,6 +810,11 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text }) => {
       if (orderedItems.length === 0) return;
       const items = [...orderedItems];
       orderedItems = [];
+      const cards = parseLinkList(items);
+      if (cards) {
+        blocks.push(<LinkCardCarousel key={key} items={cards} />);
+        return;
+      }
       blocks.push(
         <ol key={key}>
           {items.map((item, i) => (
