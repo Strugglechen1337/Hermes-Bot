@@ -187,3 +187,16 @@ describe("leading suggestion card", () => {
     expect(carousel.querySelectorAll("a.md-product-card")).toHaveLength(1);
   });
 });
+
+describe("results with the link under each bullet", () => {
+  it("renders them as cards", () => {
+    const text =
+      "Drei Stücke:\n\n" +
+      "- **Negligé A** – mein Favorit für dich, 19,99 €, Größen 52/54 gelistet.\n  [Bei bonprix ansehen](https://bonprix.de/a)\n\n" +
+      "- **Negligé B** – schlicht und feminin, 20,99 €, Größen 52/54 gelistet.\n  [Bei bonprix ansehen](https://bonprix.de/b)\n\n" +
+      "Preise zzgl. Versand.";
+    const { container } = render(<SafeMarkdown text={text} />);
+    expect(container.querySelectorAll("a.md-product-card")).toHaveLength(2);
+    expect(container.textContent).toContain("Preise zzgl. Versand.");
+  });
+});

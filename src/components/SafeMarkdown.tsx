@@ -916,6 +916,10 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text, leadingCards, 
         flushList(`ul-${segIdx}-${lineIdx}`);
         flushPara(`p-${segIdx}-${lineIdx}`);
         orderedItems.push(orderedMatch[1]);
+      } else if (/^\s{2,}\S/.test(line) && (listItems.length > 0 || orderedItems.length > 0)) {
+        // an indented line belongs to the list item above it (e.g. the shop link under a result)
+        if (orderedItems.length > 0 && listItems.length === 0) orderedItems[orderedItems.length - 1] += `\n${line.trim()}`;
+        else listItems[listItems.length - 1] += `\n${line.trim()}`;
       } else if (line.trim() === "") {
         // A "loose" list (blank lines between items) is still one list: look at the next non-empty line.
         let next = lineIdx + 1;

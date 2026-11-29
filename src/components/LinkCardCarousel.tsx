@@ -9,15 +9,39 @@ export interface LinkItem {
 }
 
 /**
- * A list item that starts with a markdown link, e.g. `[Babydoll](https://shop/p/1) – elegant, ab 19,99 €`.
- * Everything after the link becomes the card's note; a price like `19,99 €` is pulled out as a badge.
+ * A list item with a markdown link. Two shapes are common:
+ *  - `[Babydoll](https://shop/p/1) – elegant, ab 19,99 €`   (link first)
+ *  - `**Babydoll** – elegant, 19,99 €` + a line `[Bei Shop ansehen](https://shop/p/1)` (link on its own line)
+ * The title is the link text (link first) or the bold/leading words, the note is the rest without the link,
+ * and a price like `19,99 €` is pulled out as a badge.
  */
 export function parseLinkItem(item: string): LinkItem | null {
-  const m = item.match(/^\s*(?:\*\*)?\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)(?:\*\*)?\s*(.*)$/s);
-  if (!m) return null;
-  const note = m[3].replace(/^[\s–—:,-]+/, "").trim();
-  const price = `${m[1]} ${note}`.match(/\d{1,5}(?:[.,]\d{2})?\s?(?:€|EUR)(?![\w])|(?:€|EUR)\s?\d{1,5}(?:[.,]\d{2})?/i)?.[0] ?? null;
-  return { title: m[1].trim(), href: m[2].trim(), note, price: price ? price.trim() : null };
+  const link = item.match(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/);
+  if (!link) return null;
+  const href = link[2].trim();
+  const before = item.slice(0, link.index ?? 0);
+  const linkFirst = before.replace(/^[\s*_]+/, "") === "";
+  let title: string;
+  let rest: string;
+  if (linkFirst) {
+    title = link[1].trim();
+    rest = item.slice((link.index ?? 0) + link[0].length);
+  } else {
+    const body = item.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, " ").replace(/\s+/g, " ").trim();
+    const bold = body.match(/^(?:\*\*|__)(.+?)(?:\*\*|__)\s*(.*)$/);
+    if (bold) {
+      title = bold[1].trim();
+      rest = bold[2];
+    } else {
+      const cut = body.search(/\s[–—-]\s|:\s/);
+      title = (cut > 0 ? body.slice(0, cut) : link[1]).trim().slice(0, 90);
+      rest = cut > 0 ? body.slice(cut) : "";
+    }
+  }
+  const note = rest.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "").replace(/^[\s–—:,*_-]+/, "").replace(/\s+/g, " ").trim();
+  if (!title) return null;
+  const price = `${title} ${note}`.match(/\d{1,5}(?:[.,]\d{2})?\s?(?:€|EUR)(?![\w])|(?:€|EUR)\s?\d{1,5}(?:[.,]\d{2})?/i)?.[0] ?? null;
+  return { title, href, note, price: price ? price.trim() : null };
 }
 
 /** 2–12 items that all start with a link are shown as swipeable cards instead of a bullet list. */
@@ -140,6 +164,8 @@ export function containsLinkCardList(text: string): boolean {
       if (kind && kind !== k && flush()) return true;
       kind = k;
       items.push((ul || ol)![1]);
+    } else if (items.length > 0 && /^\s{2,}\S/.test(line)) {
+      items[items.length - 1] += `\n${line.trim()}`;
     } else if (line.trim() === "") {
       let next = i + 1;
       while (next < lines.length && lines[next].trim() === "") next++;
