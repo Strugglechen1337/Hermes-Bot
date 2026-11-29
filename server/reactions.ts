@@ -1,3 +1,4 @@
+import { ALL_REACTIONS } from "../shared/reactionEmojis.js";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
@@ -10,7 +11,7 @@ import { isSameOriginRequest } from "./security.js";
  * (`.data/reactions.json`, mode 0600) so likes sync across devices.
  */
 
-const ALLOWED_EMOJIS = new Set(["👍", "❤️", "😂", "🔥", "✅", "🙏", "🎉"]);
+const ALLOWED_EMOJIS = new Set<string>([...ALL_REACTIONS, "🙏", "🎉"]);
 const SESSION_KEY_RE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
 
 // Map: sessionId -> msgKey -> array of emojis

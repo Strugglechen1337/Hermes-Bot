@@ -50,6 +50,7 @@ import {
   type DetectedPocketPage,
 } from "../lib/secretDetection";
 import { buildReactionNotice, isReactionNotice } from "../lib/reactionNotice";
+import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
 import { fetchSessionReactions, toggleSessionReaction } from "../lib/hermesApi";
 import type { GroupUnreadInfo } from "../lib/unreadStore";
 import { BotAvatar } from "./BotAvatar";
@@ -1545,83 +1546,73 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                 <X size={20} />
               </button>
             </div>
-            <div
-              className="card"
-              style={{
-                marginBottom: 12,
-                fontSize: "0.84rem",
-                color: "var(--text-secondary)",
-                maxHeight: 96,
-                overflow: "hidden",
-              }}
-            >
-              {contextMsg.text.slice(0, 220)}
-              {contextMsg.text.length > 220 ? "…" : ""}
-            </div>
+            <MessagePreview text={contextMsg.text} />
             {contextMsg.eventId && (
-              <div className="reaction-picker-bar" aria-label="Mit Emoji reagieren">
-                {["👍", "❤️", "😂", "🔥", "✅"].map((emoji) => {
-                  const eventId = contextMsg.eventId!;
-                  const active = (roomReactions[eventId] || []).includes(emoji);
-                  return (
-                    <button
-                      key={emoji}
-                      type="button"
-                      className={`reaction-pick-btn${active ? " active" : ""}`}
-                      aria-label={`Mit ${emoji} reagieren`}
-                      onClick={() => {
-                        toggleRoomReaction(eventId, emoji);
-                        if (!active && contextMsg.bot) notifyBotOfReaction(emoji, contextMsg.text, contextMsg.bot, contextMsg.author);
-                        setContextMsg(null);
-                      }}
-                    >
-                      {emoji}
-                    </button>
-                  );
-                })}
-              </div>
+              <ReactionBar
+                active={roomReactions[contextMsg.eventId] || []}
+                onPick={(emoji, wasActive) => {
+                  toggleRoomReaction(contextMsg.eventId!, emoji);
+                  if (!wasActive && contextMsg.bot) notifyBotOfReaction(emoji, contextMsg.text, contextMsg.bot, contextMsg.author);
+                  setContextMsg(null);
+                }}
+              />
             )}
-            <div className="card-stack">
-              <button
-                type="button"
-                className="btn primary full"
-                onClick={() => {
-                  const flat = contextMsg.text.replace(/\s+/g, " ").trim();
-                  setReplyTo({
-                    author: contextMsg.author,
-                    excerpt: flat.length > 140 ? `${flat.slice(0, 140)}…` : flat,
-                  });
-                  setContextMsg(null);
-                  requestAnimationFrame(() => textareaRef.current?.focus());
-                }}
-              >
-                <Reply size={16} /> Antworten
-              </button>
-              <button
-                type="button"
-                className="btn full"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(contextMsg.text);
-                  setContextMsg(null);
-                }}
-              >
-                <Copy size={16} /> Kopieren
-              </button>
-              {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
-                <button
-                  type="button"
-                  className="btn full"
-                  onClick={() => {
-                    const txt = contextMsg.text;
-                    const auth = contextMsg.author;
+            <ActionTiles
+              actions={[
+                {
+                  key: "reply",
+                  icon: <Reply size={20} />,
+                  label: "Antworten",
+                  onClick: () => {
+                    const flat = plainPreview(contextMsg.text);
+                    setReplyTo({
+                      author: contextMsg.author,
+                      excerpt: flat.length > 140 ? `${flat.slice(0, 140)}…` : flat,
+                    });
                     setContextMsg(null);
-                    void navigator.share({ title: auth, text: txt }).catch(() => undefined);
-                  }}
-                >
-                  <Share2 size={16} /> Teilen
-                </button>
-              )}
-            </div>
+                    requestAnimationFrame(() => textareaRef.current?.focus());
+                  },
+                },
+                {
+                  key: "copy",
+                  icon: <Copy size={20} />,
+                  label: "Kopieren",
+                  onClick: () => {
+                    void navigator.clipboard?.writeText(contextMsg.text);
+                    setContextMsg(null);
+                  },
+                },
+                ...(isTtsSupported() && contextMsg.eventId
+                  ? [
+                      {
+                        key: "speak",
+                        icon: speakingKey === `grp-${contextMsg.eventId}` ? <Square size={18} /> : <Volume2 size={20} />,
+                        label: speakingKey === `grp-${contextMsg.eventId}` ? "Stopp" : "Vorlesen",
+                        active: speakingKey === `grp-${contextMsg.eventId}`,
+                        onClick: () => {
+                          toggleSpeakText(`grp-${contextMsg.eventId}`, contextMsg.text, contextMsg.bot ? { bot: contextMsg.bot } : {});
+                          setContextMsg(null);
+                        },
+                      },
+                    ]
+                  : []),
+                ...(typeof navigator !== "undefined" && typeof navigator.share === "function"
+                  ? [
+                      {
+                        key: "share",
+                        icon: <Share2 size={20} />,
+                        label: "Teilen",
+                        onClick: () => {
+                          const txt = contextMsg.text;
+                          const auth = contextMsg.author;
+                          setContextMsg(null);
+                          void navigator.share({ title: auth, text: txt }).catch(() => undefined);
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </>
         )}
       </Sheet>

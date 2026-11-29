@@ -69,6 +69,7 @@ import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import { buildReactionNotice } from "../lib/reactionNotice";
+import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
 import {
   formatChatDividerTime,
   formatRelativeTime,
@@ -3395,131 +3396,111 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                 <X size={20} />
               </button>
             </div>
-            <div
-              className="card"
-              style={{
-                marginBottom: 12,
-                fontSize: "0.84rem",
-                color: "var(--text-secondary)",
-                maxHeight: 96,
-                overflow: "hidden",
+            <MessagePreview text={contextMsg.text} />
+            <ReactionBar
+              active={sessionReactions[contextMsg.msgKey] || []}
+              onPick={(emoji, wasActive) => {
+                handleToggleReaction(contextMsg.msgKey, emoji);
+                if (!wasActive && contextMsg.role === "assistant") queueReactionNotice(emoji, contextMsg.text);
+                setContextMsg(null);
               }}
-            >
-              {contextMsg.text.slice(0, 220)}
-              {contextMsg.text.length > 220 ? "…" : ""}
-            </div>
-            <div className="reaction-picker-bar" aria-label="Mit Emoji reagieren">
-              {["👍", "❤️", "😂", "🔥", "✅"].map((emoji) => {
-                const active = (sessionReactions[contextMsg.msgKey] || []).includes(emoji);
-                return (
-                  <button
-                    key={emoji}
-                    type="button"
-                    className={`reaction-pick-btn${active ? " active" : ""}`}
-                    aria-label={`Mit ${emoji} reagieren`}
-                    onClick={() => {
-                      handleToggleReaction(contextMsg.msgKey, emoji);
-                      if (!active && contextMsg.role === "assistant") queueReactionNotice(emoji, contextMsg.text);
-                      setContextMsg(null);
-                    }}
-                  >
-                    {emoji}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="card-stack">
-              <button
-                type="button"
-                className="btn primary full"
-                onClick={() => {
-                  const flat = contextMsg.text.replace(/\s+/g, " ").trim();
-                  setReplyTo({
-                    author: contextMsg.author,
-                    excerpt: flat.length > 140 ? `${flat.slice(0, 140)}…` : flat,
-                  });
-                  setContextMsg(null);
-                  requestAnimationFrame(() => textareaRef.current?.focus());
-                }}
-              >
-                <Reply size={16} /> Antworten
-              </button>
-              <button
-                type="button"
-                className="btn full"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(contextMsg.text);
-                  setContextMsg(null);
-                }}
-              >
-                <Copy size={16} /> Kopieren
-              </button>
-              {isTtsSupported() && (
-                <button
-                  type="button"
-                  className="btn full"
-                  onClick={() => {
-                    toggleSpeakText(contextMsg.msgKey, contextMsg.text, { bot: profile.name });
+            />
+            <ActionTiles
+              actions={[
+                {
+                  key: "reply",
+                  icon: <Reply size={20} />,
+                  label: "Antworten",
+                  onClick: () => {
+                    const flat = plainPreview(contextMsg.text);
+                    setReplyTo({
+                      author: contextMsg.author,
+                      excerpt: flat.length > 140 ? `${flat.slice(0, 140)}…` : flat,
+                    });
                     setContextMsg(null);
-                  }}
-                >
-                  <Volume2 size={16} />{" "}
-                  {speakingMsgKey === contextMsg.msgKey ? "Vorlesen stoppen" : "Vorlesen"}
-                </button>
-              )}
-              {!isPrivateBot && (
-                <button
-                  type="button"
-                  className="btn full"
-                  onClick={() => {
-                    const txt = contextMsg.text;
-                    const auth = contextMsg.author;
+                    requestAnimationFrame(() => textareaRef.current?.focus());
+                  },
+                },
+                {
+                  key: "copy",
+                  icon: <Copy size={20} />,
+                  label: "Kopieren",
+                  onClick: () => {
+                    void navigator.clipboard?.writeText(contextMsg.text);
                     setContextMsg(null);
-                    void saveBookmark({
-                      bot: profile.name,
-                      author: auth,
-                      text: txt,
-                      sessionId: activeSessionRef.current || undefined,
-                    })
-                      .then(() => {
-                        setBookmarkedNotice(true);
-                        window.setTimeout(() => setBookmarkedNotice(false), 2000);
-                      })
-                      .catch(() => {});
-                  }}
-                >
-                  <Bookmark size={16} /> Merken
-                </button>
-              )}
-              {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
-                <button
-                  type="button"
-                  className="btn full"
-                  onClick={() => {
-                    const txt = contextMsg.text;
-                    const auth = contextMsg.author;
-                    setContextMsg(null);
-                    void navigator.share({ title: auth, text: txt }).catch(() => undefined);
-                  }}
-                >
-                  <Share2 size={16} /> Teilen
-                </button>
-              )}
-              {!isPrivateBot && teammates.length > 0 && onForwardToBot && (
-                <button
-                  type="button"
-                  className="btn full"
-                  onClick={() => {
-                    const txt = contextMsg.text;
-                    const auth = contextMsg.author;
-                    setContextMsg(null);
-                    setForwardText(`Weitergeleitet von ${auth}:\n\n${txt}`);
-                  }}
-                >
-                  <Forward size={16} /> An anderen Bot weiterleiten
-                </button>
-              )}
-            </div>
+                  },
+                },
+                ...(isTtsSupported()
+                  ? [
+                      {
+                        key: "speak",
+                        icon: speakingMsgKey === contextMsg.msgKey ? <Square size={18} /> : <Volume2 size={20} />,
+                        label: speakingMsgKey === contextMsg.msgKey ? "Stopp" : "Vorlesen",
+                        active: speakingMsgKey === contextMsg.msgKey,
+                        onClick: () => {
+                          toggleSpeakText(contextMsg.msgKey, contextMsg.text, { bot: profile.name });
+                          setContextMsg(null);
+                        },
+                      },
+                    ]
+                  : []),
+                ...(!isPrivateBot
+                  ? [
+                      {
+                        key: "bookmark",
+                        icon: <Bookmark size={20} />,
+                        label: "Merken",
+                        onClick: () => {
+                          const txt = contextMsg.text;
+                          const auth = contextMsg.author;
+                          setContextMsg(null);
+                          void saveBookmark({
+                            bot: profile.name,
+                            author: auth,
+                            text: txt,
+                            sessionId: activeSessionRef.current || undefined,
+                          })
+                            .then(() => {
+                              setBookmarkedNotice(true);
+                              window.setTimeout(() => setBookmarkedNotice(false), 2000);
+                            })
+                            .catch(() => {});
+                        },
+                      },
+                    ]
+                  : []),
+                ...(typeof navigator !== "undefined" && typeof navigator.share === "function"
+                  ? [
+                      {
+                        key: "share",
+                        icon: <Share2 size={20} />,
+                        label: "Teilen",
+                        onClick: () => {
+                          const txt = contextMsg.text;
+                          const auth = contextMsg.author;
+                          setContextMsg(null);
+                          void navigator.share({ title: auth, text: txt }).catch(() => undefined);
+                        },
+                      },
+                    ]
+                  : []),
+                ...(!isPrivateBot && teammates.length > 0 && onForwardToBot
+                  ? [
+                      {
+                        key: "forward",
+                        icon: <Forward size={20} />,
+                        label: "Weiterleiten",
+                        onClick: () => {
+                          const txt = contextMsg.text;
+                          const auth = contextMsg.author;
+                          setContextMsg(null);
+                          setForwardText(`Weitergeleitet von ${auth}:\n\n${txt}`);
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </>
         )}
       </Sheet>
