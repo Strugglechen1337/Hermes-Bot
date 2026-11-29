@@ -132,6 +132,7 @@ import {
   RECOMMENDED_ANTHROPIC_FALLBACK,
   type ChatUsageState,
 } from "../lib/usageLimits";
+import { containsLinkCardList } from "./LinkCardCarousel";
 import { BotAvatar } from "./BotAvatar";
 import { BotMediaGallerySheet } from "./BotMediaGallerySheet";
 import { BrowserDesktopView } from "./BrowserDesktopView";
@@ -2160,6 +2161,34 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const currentActiveProvider =
     activeModelOverride?.provider || usage.provider || profile.provider || null;
 
+  function handleBuyDeal(picked: DetectedDealCard) {
+      const sid = activeSessionRef.current;
+      if (!sid || wsState !== "connected" || isStreaming) return;
+      const buyText = picked.url
+        ? `Bitte bestelle ${picked.title} bei ${picked.shop} für ${picked.price} (${picked.url}) und bereite alles bis zur finalen Bestellübersicht vor.`
+        : `Bitte bestelle ${picked.title} bei ${picked.shop} für ${picked.price} und bereite alles bis zur finalen Bestellübersicht vor.`;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `u-buy-${Date.now()}`,
+          role: "user",
+          content: buyText,
+          timestamp: Date.now(),
+        },
+      ]);
+      setIsStreaming(true);
+      scrollToBottomWithSettle();
+      void hermesWs
+        .call("prompt.submit", {
+          session_id: sid,
+          profile: profile.name,
+          submission_id: randomClientId("sub"),
+          text: buyText,
+          ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
+        })
+        .catch(() => setIsStreaming(false));
+  }
+
   return (
     <div
       className="chat-screen"
@@ -2540,9 +2569,30 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     )}
                     {displayRawContent ? (
                       <>
-                        {stripSecretRequestTag(displayRawContent) && (
-                          <SafeMarkdown text={stripSecretRequestTag(displayRawContent)} />
-                        )}
+                        {stripSecretRequestTag(displayRawContent) &&
+                          (() => {
+                            const proseText = stripSecretRequestTag(displayRawContent);
+                            const dealList = msg.role === "assistant" ? extractProductDeals(msg.content) : [];
+                            if (dealList.length === 0 || !containsLinkCardList(proseText)) {
+                              return <SafeMarkdown text={proseText} />;
+                            }
+                            // the bot's purchase suggestion stands first, the other results swipe after it
+                            return (
+                              <SafeMarkdown
+                                text={proseText}
+                                leadingHrefs={dealList.map((d) => d.url).filter((u): u is string => Boolean(u))}
+                                leadingCards={dealList.map((deal, dIdx) => (
+                                  <ProductDealCard
+                                    key={`lead-${deal.shop}-${dIdx}`}
+                                    deal={deal}
+                                    badge="Mein Vorschlag"
+                                    disabled={isStreaming || wsState !== "connected"}
+                                    onBuy={handleBuyDeal}
+                                  />
+                                ))}
+                              />
+                            );
+                          })()}
                         {(msg.role === "assistant" || msg.role === "user") &&
                           extractPocketPages(msg.content).map((page) => (
                             <PocketPageCard
@@ -2582,6 +2632,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                           (() => {
                             const deals = extractProductDeals(msg.content);
                             if (deals.length === 0) return null;
+                            // already shown first inside the result cards
+                            if (containsLinkCardList(stripSecretRequestTag(displayRawContent))) return null;
                             return (
                               <div
                                 className={`deal-carousel ${deals.length === 1 ? "single" : ""}`}
@@ -2592,33 +2644,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                                     key={`${deal.shop}-${deal.title}-${dIdx}`}
                                     deal={deal}
                                     disabled={isStreaming || wsState !== "connected"}
-                                    onBuy={(picked: DetectedDealCard) => {
-                                      const sid = activeSessionRef.current;
-                                      if (!sid || wsState !== "connected" || isStreaming) return;
-                                      const buyText = picked.url
-                                        ? `Bitte bestelle ${picked.title} bei ${picked.shop} für ${picked.price} (${picked.url}) und bereite alles bis zur finalen Bestellübersicht vor.`
-                                        : `Bitte bestelle ${picked.title} bei ${picked.shop} für ${picked.price} und bereite alles bis zur finalen Bestellübersicht vor.`;
-                                      setMessages((prev) => [
-                                        ...prev,
-                                        {
-                                          id: `u-buy-${Date.now()}`,
-                                          role: "user",
-                                          content: buyText,
-                                          timestamp: Date.now(),
-                                        },
-                                      ]);
-                                      setIsStreaming(true);
-                                      scrollToBottomWithSettle();
-                                      void hermesWs
-                                        .call("prompt.submit", {
-                                          session_id: sid,
-                                          profile: profile.name,
-                                          submission_id: randomClientId("sub"),
-                                          text: buyText,
-                                          ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
-                                        })
-                                        .catch(() => setIsStreaming(false));
-                                    }}
+                                    onBuy={handleBuyDeal}
                                   />
                                 ))}
                               </div>

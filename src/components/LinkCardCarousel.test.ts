@@ -22,3 +22,17 @@ describe("link card lists", () => {
     expect(parseLinkList(["**[Alza](https://a.de/x):** 238,89 €", "**[MM](https://m.de/y): 244,99 €**"])).toBeNull();
   });
 });
+
+describe("suggestion first", () => {
+  const prose =
+    "Diese drei:\n\n" +
+    "1. [Rosa Babydoll](https://shop.de/a) – kurz und weit schwingend, mit Spitze. 34,95 €\n\n" +
+    "1. [Tüll-Babydoll](https://shop.de/b) – elegant mit zartem Tüll und Trägern. 52,00 €\n\n" +
+    "Hinweis: Größe prüfen.";
+  it("detects a card list across blank lines and ignores plain text", async () => {
+    const { containsLinkCardList } = await import("./LinkCardCarousel");
+    expect(containsLinkCardList(prose)).toBe(true);
+    expect(containsLinkCardList("Nur Text\n- eins\n- zwei")).toBe(false);
+    expect(containsLinkCardList("- **[Alza](https://a.de/x):** 238,89 €\n- **[MM](https://m.de/y): 244,99 €**")).toBe(false);
+  });
+});

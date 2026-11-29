@@ -101,10 +101,54 @@ const Card: React.FC<{ item: LinkItem }> = ({ item }) => {
   );
 };
 
-export const LinkCardCarousel: React.FC<{ items: LinkItem[] }> = ({ items }) => (
+/**
+ * `leading` cards (e.g. the bot's own purchase suggestion) stand first; result cards whose link is in
+ * `leadingHrefs` are left out because the leading card already is that product.
+ */
+export const LinkCardCarousel: React.FC<{ items: LinkItem[]; leading?: React.ReactNode; leadingHrefs?: string[] }> = ({
+  items,
+  leading,
+  leadingHrefs = [],
+}) => (
   <div className="md-product-carousel" aria-label="Ergebnisse">
-    {items.map((item) => (
-      <Card key={item.href} item={item} />
-    ))}
+    {leading}
+    {items
+      .filter((item) => !leadingHrefs.includes(item.href))
+      .map((item) => (
+        <Card key={item.href} item={item} />
+      ))}
   </div>
 );
+
+/** True when the text has a list that renders as result cards (same grouping rules as SafeMarkdown). */
+export function containsLinkCardList(text: string): boolean {
+  let kind: "ul" | "ol" | null = null;
+  let items: string[] = [];
+  const flush = () => {
+    const found = items.length > 0 && parseLinkList(items) !== null;
+    items = [];
+    kind = null;
+    return found;
+  };
+  const lines = text.replace(/```[\s\S]*?```/g, "").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const ul = line.match(/^\s*[-*•]\s+(.*)$/);
+    const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (ul || ol) {
+      const k = ul ? "ul" : "ol";
+      if (kind && kind !== k && flush()) return true;
+      kind = k;
+      items.push((ul || ol)![1]);
+    } else if (line.trim() === "") {
+      let next = i + 1;
+      while (next < lines.length && lines[next].trim() === "") next++;
+      const nl = next < lines.length ? lines[next] : "";
+      const continues = kind === "ul" ? /^\s*[-*•]\s+/.test(nl) : kind === "ol" ? /^\s*\d+[.)]\s+/.test(nl) : false;
+      if (!continues && flush()) return true;
+    } else if (flush()) {
+      return true;
+    }
+  }
+  return flush();
+}

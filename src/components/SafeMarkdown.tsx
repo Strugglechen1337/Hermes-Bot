@@ -6,6 +6,9 @@ import { Sheet } from "./Sheet";
 
 interface SafeMarkdownProps {
   text: string;
+  /** Cards that go first in the result-card carousel (only used when the text has one). */
+  leadingCards?: React.ReactNode;
+  leadingHrefs?: string[];
 }
 
 export interface ExtractedWebImage {
@@ -725,7 +728,7 @@ export async function copyImageToClipboard(src: string): Promise<boolean> {
   }
 }
 
-export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text }) => {
+export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text, leadingCards, leadingHrefs }) => {
   const [lightboxImg, setLightboxImg] = useState<ExtractedWebImage | null>(null);
   const [lightboxBusy, setLightboxBusy] = useState(false);
   const [lightboxCopied, setLightboxCopied] = useState(false);
@@ -745,6 +748,7 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text }) => {
   // Split out fenced code blocks first
   const segments = cleanedText ? cleanedText.split(/(```[\s\S]*?```)/g) : [];
   const blocks: React.ReactNode[] = [];
+  let leadingUsed = false;
 
   segments.forEach((segment, segIdx) => {
     if (!segment) return;
@@ -794,7 +798,15 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text }) => {
       listItems = [];
       const cards = parseLinkList(items);
       if (cards) {
-        blocks.push(<LinkCardCarousel key={key} items={cards} />);
+        blocks.push(
+          <LinkCardCarousel
+            key={key}
+            items={cards}
+            leading={leadingUsed ? undefined : leadingCards}
+            leadingHrefs={leadingUsed ? undefined : leadingHrefs}
+          />
+        );
+        leadingUsed = true;
         return;
       }
       blocks.push(
@@ -812,7 +824,15 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text }) => {
       orderedItems = [];
       const cards = parseLinkList(items);
       if (cards) {
-        blocks.push(<LinkCardCarousel key={key} items={cards} />);
+        blocks.push(
+          <LinkCardCarousel
+            key={key}
+            items={cards}
+            leading={leadingUsed ? undefined : leadingCards}
+            leadingHrefs={leadingUsed ? undefined : leadingHrefs}
+          />
+        );
+        leadingUsed = true;
         return;
       }
       blocks.push(

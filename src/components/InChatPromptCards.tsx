@@ -1511,14 +1511,17 @@ export const VerifyCard: React.FC<VerifyCardProps> = ({ botLabel, request, onSub
 interface ProductDealCardProps {
   deal: DetectedDealCard;
   disabled?: boolean;
+  /** Small label on the card, e.g. "Mein Vorschlag". */
+  badge?: string;
   onBuy: (deal: DetectedDealCard) => void;
 }
 
-export const ProductDealCard: React.FC<ProductDealCardProps> = ({ deal, disabled, onBuy }) => {
+export const ProductDealCard: React.FC<ProductDealCardProps> = ({ deal, disabled, badge, onBuy }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
     <div className="deal-card">
+      {badge && <span className="deal-card-badge">{badge}</span>}
       {deal.imageUrl && !imgFailed && (
         <a
           href={deal.url || deal.imageUrl}

@@ -173,3 +173,17 @@ describe("loose lists with link items", () => {
     expect(container.querySelectorAll("ol")).toHaveLength(0);
   });
 });
+
+describe("leading suggestion card", () => {
+  it("stands first in the carousel and replaces its duplicate result", () => {
+    const text =
+      "1. [Rosa Babydoll](https://shop.de/a) – kurz und weit schwingend, mit Spitze. 34,95 €\n\n" +
+      "1. [Tüll-Babydoll](https://shop.de/b) – elegant mit zartem Tüll und Trägern. 52,00 €";
+    const { container } = render(
+      <SafeMarkdown text={text} leadingHrefs={["https://shop.de/b"]} leadingCards={<div className="deal-card" data-testid="lead">Vorschlag</div>} />
+    );
+    const carousel = container.querySelector(".md-product-carousel")!;
+    expect((carousel.firstElementChild as HTMLElement).dataset.testid).toBe("lead");
+    expect(carousel.querySelectorAll("a.md-product-card")).toHaveLength(1);
+  });
+});
