@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   AlertCircle,
   Bell,
@@ -24,6 +24,7 @@ import { Sheet } from "./Sheet";
 import { SettingsSection } from "./SettingsSection";
 import { UiGroup, UiRow, UiSwitchRow } from "./UiList";
 import { BotStyleEditor } from "./BotStyleEditor";
+import { ImageGenSheet } from "./ImageGenSheet";
 
 export interface BotManageSheetProps {
   profile: HermesProfile;
@@ -39,6 +40,8 @@ export interface BotManageSheetProps {
   onChangeDesc: (val: string) => void;
   onChangeSoul: (val: string) => void;
   onPickImage: () => void;
+  /** Saves a picture generated with AI as the profile picture. */
+  onGeneratedAvatar?: (image: Blob) => Promise<void>;
   onClearImage: () => void;
   onOpenModelPicker: () => void;
   onSave: (e: React.FormEvent) => void;
@@ -75,6 +78,7 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
   onChangeDesc,
   onChangeSoul,
   onPickImage,
+  onGeneratedAvatar,
   onClearImage,
   onOpenModelPicker,
   onSave,
@@ -95,8 +99,10 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
   onClose,
 }) => {
   const vis = getBotVisual(profile);
+  const [showAvatarGen, setShowAvatarGen] = useState(false);
 
   return (
+    <>
     <Sheet
       open
       onClose={() => {
@@ -246,6 +252,13 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
             label="Profilbild ändern"
             onClick={saving || wsState !== "connected" ? undefined : onPickImage}
           />
+          {onGeneratedAvatar && (
+            <UiRow
+              icon={<Sparkles size={18} />}
+              label="Profilbild mit KI erzeugen"
+              onClick={saving || wsState !== "connected" ? undefined : () => setShowAvatarGen(true)}
+            />
+          )}
           {avatarUrl && (
             <UiRow
               icon={<X size={18} />}
@@ -297,5 +310,17 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
         )}
       </UiGroup>
     </Sheet>
+    {onGeneratedAvatar && (
+      <ImageGenSheet
+        open={showAvatarGen}
+        kind="avatar"
+        title="Profilbild erzeugen"
+        defaultSubject=""
+        subjectLabel={`Wie soll ${vis.label} aussehen? (optional)`}
+        onClose={() => setShowAvatarGen(false)}
+        onPick={onGeneratedAvatar}
+      />
+    )}
+    </>
   );
 };

@@ -538,6 +538,13 @@ export const BotsView: React.FC<BotsViewProps> = ({
     }
   }
 
+  async function handleGeneratedAvatar(image: Blob) {
+    if (!manageProfile) return;
+    const dataUrl = await prepareAvatarDataUrl(new File([image], "avatar.png", { type: image.type }), 320);
+    await saveBotAvatar(manageProfile.name, dataUrl);
+    onAvatarChange(manageProfile.name, dataUrl);
+  }
+
   async function handleClearAvatar() {
     if (!manageProfile) return;
     setSavingBot(true);
@@ -691,6 +698,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
             onChangeDesc={setEditDesc}
             onChangeSoul={setEditSoul}
             onPickImage={() => editFileInputRef.current?.click()}
+            onGeneratedAvatar={handleGeneratedAvatar}
             onClearImage={() => void handleClearAvatar()}
             onOpenModelPicker={() => {
               const target = manageProfile;
@@ -1263,6 +1271,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
           onChangeDesc={setEditDesc}
           onChangeSoul={setEditSoul}
           onPickImage={() => editFileInputRef.current?.click()}
+            onGeneratedAvatar={handleGeneratedAvatar}
           onClearImage={() => void handleClearAvatar()}
           onOpenModelPicker={() => {
             const target = manageProfile;

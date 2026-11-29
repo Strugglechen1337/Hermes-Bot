@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChatBackground } from "./ChatBackground";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -2183,6 +2184,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         }
       }}
     >
+      <ChatBackground />
       <header className="chat-floating-header">
         {!hideBackButton ? (
           <button

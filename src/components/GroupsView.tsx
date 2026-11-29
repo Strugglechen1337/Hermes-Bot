@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Reply,
   Share2,
+  Sparkles,
   Square,
   Trash2,
   Users,
@@ -47,7 +48,9 @@ import {
 } from "../lib/secretDetection";
 import type { GroupUnreadInfo } from "../lib/unreadStore";
 import { BotAvatar } from "./BotAvatar";
+import { ChatBackground } from "./ChatBackground";
 import { ConfirmSheet } from "./ConfirmSheet";
+import { ImageGenSheet } from "./ImageGenSheet";
 import { PackageTrackingCard } from "./PackageTrackingCard";
 import { PocketPageCard, PocketPageViewer } from "./InChatPromptCards";
 import { SafeMarkdown } from "./SafeMarkdown";
@@ -485,6 +488,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [events, setEvents] = useState<HermesRoomEvent[]>([]);
   const roomPicVersion = useGroupAvatars(useMemo(() => [room.room_id], [room.room_id]))[room.room_id];
   const [savingPic, setSavingPic] = useState(false);
+  const [showPicGen, setShowPicGen] = useState(false);
   const picInputRef = useRef<HTMLInputElement | null>(null);
   const [roomState, setRoomState] = useState<HermesRoomState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -895,6 +899,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
         }
       }}
     >
+      <ChatBackground />
       <header className="chat-floating-header">
         <button
           type="button"
@@ -1259,7 +1264,22 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           ) : (
             <span className="field-hint">{savingPic ? "Speichere…" : "Tippen, um ein Gruppenbild zu wählen"}</span>
           )}
+          <button type="button" className="btn sm" disabled={savingPic} onClick={() => setShowPicGen(true)}>
+            <Sparkles size={14} /> Mit KI erzeugen
+          </button>
         </div>
+
+        <ImageGenSheet
+          open={showPicGen}
+          kind="group"
+          title="Gruppenbild erzeugen"
+          defaultSubject={room.name}
+          subjectLabel="Gruppenname / Thema"
+          onClose={() => setShowPicGen(false)}
+          onPick={async (blob) => {
+            await saveGroupAvatar(room.room_id, await prepareGroupAvatarBlob(new File([blob], "g.png", { type: blob.type })));
+          }}
+        />
 
         <form onSubmit={handleSaveContext}>
           <div className="field">
