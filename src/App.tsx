@@ -82,7 +82,7 @@ import {
   saveAutoApproveSafe,
   type ApprovalRule,
 } from "./lib/approvalPolicy";
-import { fetchBotAvatar } from "./lib/avatarStore";
+import { fetchBotAvatar, loadCachedAvatars, saveCachedAvatars } from "./lib/avatarStore";
 import { getBotVisual } from "./lib/botTheme";
 import { toTimestampMs } from "./lib/format";
 import {
@@ -182,7 +182,7 @@ export const App: React.FC = () => {
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
 
   const [profiles, setProfiles] = useState<HermesProfile[]>([]);
-  const [avatars, setAvatars] = useState<Record<string, string>>({});
+  const [avatars, setAvatars] = useState<Record<string, string>>(() => loadCachedAvatars());
   const [hiddenProfiles, setHiddenProfiles] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem("hermes-pocket.hiddenProfiles");
@@ -719,6 +719,7 @@ export const App: React.FC = () => {
         if (dataUrl) map[name] = dataUrl;
       }
       setAvatars(map);
+      saveCachedAvatars(map);
     })();
     return () => {
       cancelled = true;
@@ -1264,6 +1265,7 @@ export const App: React.FC = () => {
       setUser(null);
       setProfiles([]);
       setAvatars({});
+      saveCachedAvatars({});
       setRecentByProfile({});
       setUnreadByBot({});
       setUnreadByGroup({});

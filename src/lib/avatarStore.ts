@@ -76,3 +76,29 @@ export async function prepareAvatarDataUrl(file: File, size = 320): Promise<stri
     URL.revokeObjectURL(objectUrl);
   }
 }
+
+const AVATAR_CACHE_KEY = "hp.avatars.v1";
+
+/** Avatars of the last visit, so the bot list shows pictures at once instead of after the websocket round trips. */
+export function loadCachedAvatars(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(AVATAR_CACHE_KEY) || "{}") as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: Record<string, string> = {};
+    for (const [name, url] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof url === "string" && url.startsWith("data:image/")) out[name] = url;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveCachedAvatars(map: Record<string, string>): void {
+  try {
+    if (Object.keys(map).length === 0) localStorage.removeItem(AVATAR_CACHE_KEY);
+    else localStorage.setItem(AVATAR_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // storage full or unavailable: the avatars simply load fresh next time
+  }
+}

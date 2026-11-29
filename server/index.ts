@@ -15,6 +15,7 @@ import { startTabJanitor } from "./tabJanitor.js";
 import { startBackupScheduler } from "./appBackup.js";
 import { startPagesCleanup } from "./pagesCleanup.js";
 import { startCompatWatcher } from "./hermesCompat.js";
+import { compressedFile, isCompressible, pickEncoding } from "./staticCompress.js";
 import { handleDeskHttp, handleDeskUpgrade, isDeskUpgrade } from "./deskProxy.js";
 
 const MIME_TYPES: Record<string, string> = {
@@ -76,6 +77,19 @@ function serveStaticSpa(
       : "no-store, no-cache, must-revalidate",
   };
 
+  const size = fs.statSync(targetFile).size;
+  const encoding = isCompressible(ext, size) ? pickEncoding(req.headers["accept-encoding"]) : null;
+  const body = encoding ? compressedFile(targetFile, encoding) : null;
+  if (isCompressible(ext, size)) headers["Vary"] = "Accept-Encoding";
+  if (body && encoding) {
+    headers["Content-Encoding"] = encoding;
+    headers["Content-Length"] = String(body.length);
+    res.writeHead(200, headers);
+    res.end(method === "HEAD" ? undefined : body);
+    return;
+  }
+
+  headers["Content-Length"] = String(size);
   res.writeHead(200, headers);
   if (method === "HEAD") {
     res.end();

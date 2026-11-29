@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.10.1 — Production Live & Active**  
+Current Status: **v4.11.0 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -94,6 +94,7 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Own browser goes with its bot (v4.9.0):** when a bot is deleted (its profile folder is gone in two passes in a row, and the profiles folder exists), `browserAuto.ts` runs `scripts/browser-remove-own.sh <profile>`: containers, compose file, browser data (logins/cookies) and the `own-browsers.json` entry are removed. Shared browsers (research/shopping) are never removed.
 - **Memory view (v4.10.0):** bot menu → Gedächtnis (`MemorySheet`, `server/botMemory.ts`, `GET/POST /api/pocket/memory`): lists a bot's `memories/USER.md` (what it knows about you) and `MEMORY.md` (its notes), entries split at `
 - **Remember on request (v4.10.1):** the memory sheet has a field in "Was der Bot über dich weiß" that adds an entry to `USER.md` (`action: "add"`, max 400 chars, Hermes' default budgets 1375/2200 chars, duplicates and a lone `§` line refused, backup first). Bot guidance now tells bots to save lasting facts about the user with the `memory` tool (`target=user`), never passwords/card data/addresses. Note: the separate `nova-memory` plugin (shared claims in `~/.hermes/data/nova-memory`) is not shown in this view.
+- **Faster loading (v4.11.0):** the server now serves JS/CSS/HTML/SVG compressed (brotli, gzip as fallback), computed once per file version and kept in memory (`server/staticCompress.ts`): the main script drops from ~540 KB to ~150 KB, the stylesheet from 75 KB to ~13 KB. Bot avatars are cached in `localStorage` (`hp.avatars.v1`), so pictures appear at once on start and refresh in the background; the cache is emptied on logout.
 §
 ` (Hermes format); remove one entry (exact text match) or empty a file; the old file is copied to `.data/memory-backups/` first (newest 30 per file), written atomically. Hermes freezes memory at session start, so a deletion applies from the next new chat. Adding stays with the bot (its own memory tool).
 - **Writing style (v3.9.0):** bot menu → Schreibstil (`BotStyleEditor`): tone (Wie bisher/Professionell/Herzlich/Verspielt/Kurz & knapp/Eigener Stil), length, emojis, "Für alle Bots übernehmen". `server/botStyle.ts` keeps ONE managed section "## Schreibstil (von Hermes Bots verwaltet)" at the end of the bot's SOUL.md (marker comment holds the values), says it only changes tone and wording, never rules/safety/tasks; the shared guidance section is replaced independently (tested together). Backups `SOUL.md.bak-style-<time>` (newest 5). Route `/api/pocket/bot-style`. Takes effect in new chats.
