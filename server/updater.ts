@@ -1,8 +1,7 @@
-import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import path from "node:path";
 import type { ServerConfig } from "./config.js";
 import { verifyHermesSession } from "./push.js";
+import { APP_VERSION } from "./version.js";
 
 /**
  * Lightweight, privacy-friendly update checker comparing the local package.json
@@ -43,24 +42,20 @@ export function compareSemver(a: string, b: string): number {
   return 0;
 }
 
+/** The version baked in at build time (the server directory's package.json can be stale). */
 function readLocalVersion(): string {
-  const candidates = [
-    path.resolve(process.cwd(), "package.json"),
-    path.resolve(process.cwd(), "..", "package.json"),
-  ];
-  for (const p of candidates) {
-    try {
-      if (fs.existsSync(p)) {
-        const parsed = JSON.parse(fs.readFileSync(p, "utf8")) as { version?: unknown };
-        if (typeof parsed.version === "string" && parsed.version.trim()) {
-          return parsed.version.trim();
-        }
-      }
-    } catch {
-      // continue
-    }
+  return APP_VERSION;
+}
+
+/** Highest semantic version among Git tags like "v3.4.1" (other tags are ignored). */
+export function pickLatestTag(tags: { name?: string }[]): string | null {
+  let best: string | null = null;
+  for (const t of tags) {
+    const name = typeof t.name === "string" ? t.name.trim() : "";
+    if (!/^v?\d+\.\d+\.\d+$/.test(name)) continue;
+    if (best === null || compareSemver(name, best) > 0) best = name;
   }
-  return "3.4.0";
+  return best ? best.replace(/^v/i, "") : null;
 }
 
 function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
@@ -92,6 +87,29 @@ export async function checkForAppUpdate(force = false): Promise<UpdateCheckResul
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 6000);
   try {
+    // Tags are the source of truth: every release is tagged, but not every tag gets a GitHub release.
+    const tagsRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/tags?per_page=50`, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "hermes-bots-updater/2.0" },
+      signal: controller.signal,
+    });
+    if (tagsRes.ok) {
+      const latestTag = pickLatestTag((await tagsRes.json()) as { name?: string }[]);
+      if (latestTag) {
+        clearTimeout(timeout);
+        const result: UpdateCheckResult = {
+          ok: true,
+          currentVersion,
+          latestVersion: latestTag,
+          updateAvailable: compareSemver(latestTag, currentVersion) > 0,
+          releaseUrl: `https://github.com/${GITHUB_REPO}/releases/tag/v${latestTag}`,
+          releaseNotes: "",
+          checkedAt: Date.now(),
+          updateCommand: "bash scripts/update.sh",
+        };
+        cachedResult = result;
+        return result;
+      }
+    }
     const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
       headers: {
         Accept: "application/vnd.github+json",

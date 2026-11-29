@@ -1,6 +1,6 @@
 {
   "name": "hermes-pocket",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,8 +10,10 @@
     "dev:web": "vite",
     "build": "npm run build:web && npm run build:server",
     "build:web": "vite build",
+    "prebuild:server": "node scripts/write-version.mjs",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist-server/server/index.js",
+    "pretypecheck": "node scripts/write-version.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
