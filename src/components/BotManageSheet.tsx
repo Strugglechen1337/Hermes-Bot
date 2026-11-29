@@ -23,6 +23,7 @@ import { BotAvatar } from "./BotAvatar";
 import { Sheet } from "./Sheet";
 import { SettingsSection } from "./SettingsSection";
 import { UiGroup, UiRow, UiSwitchRow } from "./UiList";
+import { BotStyleEditor } from "./BotStyleEditor";
 
 export interface BotManageSheetProps {
   profile: HermesProfile;
@@ -41,6 +42,8 @@ export interface BotManageSheetProps {
   onClearImage: () => void;
   onOpenModelPicker: () => void;
   onSave: (e: React.FormEvent) => void;
+  /** Reload the personality text after it was changed on the server (e.g. by the style editor). */
+  onReloadSoul?: () => void;
   onRequestDelete: () => void;
   isPrivate?: boolean;
   isChief?: boolean;
@@ -75,6 +78,7 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
   onClearImage,
   onOpenModelPicker,
   onSave,
+  onReloadSoul,
   onRequestDelete,
   isPrivate = false,
   isChief = false,
@@ -197,6 +201,8 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
           </div>
         </UiGroup>
       )}
+
+      <BotStyleEditor profile={profile.name} disabled={saving} onSoulChanged={onReloadSoul} />
 
       <form onSubmit={onSave} className="edit-fields">
         <UiGroup title="Profil">

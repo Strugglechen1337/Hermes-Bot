@@ -697,6 +697,10 @@ export const BotsView: React.FC<BotsViewProps> = ({
               setModelPickerProfile(target);
             }}
             onSave={handleSaveBotDetails}
+            onReloadSoul={() => {
+              const target = manageProfile;
+              void fetchProfileSoul(target.name).then(setEditSoul).catch(() => undefined);
+            }}
             onRequestDelete={() => setConfirmDeleteBot(manageProfile)}
             isPrivate={privateSet.has(manageProfile.name)}
             isChief={chiefBotName === manageProfile.name}

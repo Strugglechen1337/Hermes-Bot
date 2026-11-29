@@ -4159,3 +4159,7 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 @media (min-width: 1500px) {
   html { font-size: 18px; }
 }
+
+/* writing style editor */
+.style-label { margin: 12px 0 6px; font-size: 0.72rem; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.style-seg { flex-wrap: wrap; border-radius: 18px; }

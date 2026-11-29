@@ -1095,3 +1095,23 @@ export async function cancelOAuthSession(sessionId: string): Promise<void> {
 export async function disconnectOAuthProvider(providerId: string): Promise<void> {
   await requestJson(`/api/providers/oauth/${encodeURIComponent(providerId)}`, { method: "DELETE" });
 }
+
+export interface BotStyleValue {
+  tone: "standard" | "professionell" | "herzlich" | "verspielt" | "knapp" | "eigen";
+  length: "kurz" | "normal" | "ausfuehrlich";
+  emoji: "auto" | "keine" | "wenige" | "viele";
+  custom: string;
+}
+
+export async function fetchBotStyle(profile: string): Promise<BotStyleValue> {
+  const data = await requestJson<{ style: BotStyleValue }>(`/api/pocket/bot-style?profile=${encodeURIComponent(profile)}`);
+  return data.style;
+}
+
+export async function saveBotStyle(profile: string, style: BotStyleValue): Promise<void> {
+  await requestJson("/api/pocket/bot-style", { method: "POST", body: JSON.stringify({ profile, style }) });
+}
+
+export async function saveStyleForAllBots(style: BotStyleValue): Promise<{ changed: string[]; skipped: string[] }> {
+  return requestJson("/api/pocket/bot-style", { method: "POST", body: JSON.stringify({ all: true, style }) });
+}
