@@ -3739,3 +3739,23 @@ a {
   transform: scale(1.14);
   background: rgba(245, 158, 11, 0.22);
 }
+
+/* Hand-off between bots */
+.handoff-card {
+  align-self: stretch;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(127, 127, 127, 0.25);
+  background: rgba(127, 127, 127, 0.08);
+  font-size: 13px;
+}
+.handoff-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.handoff-text { margin: 6px 0 0; opacity: 0.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.handoff-status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.handoff-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, 0.3);
+  background: transparent; color: inherit; font-size: 12px;
+}
+.handoff-chip.working { border-color: var(--accent, #f59e0b); }

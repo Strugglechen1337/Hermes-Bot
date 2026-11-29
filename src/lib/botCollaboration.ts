@@ -65,11 +65,14 @@ export function buildGroupMembersPayload(
   });
 }
 
+/** Sources of real conversations the user has with a bot (app, Hermes CLI/desktop/TUI). */
+const INTERACTIVE_SOURCES = new Set(["", "gui", "local", "cli", "desktop", "tui"]);
+
 function isBackgroundSession(session: HermesSessionSummary): boolean {
   const src = (session.source || "").toLowerCase();
-  if (src === "subagent" || src === "oneshot" || src === "cron" || src === "telegram" || src === "discord" || src === "slack") {
-    return true;
-  }
+  // Anything that is not a known conversation source (routines, helper agents, bridges,
+  // one-off maintenance jobs) must never replace the user's chat history.
+  if (!INTERACTIVE_SOURCES.has(src)) return true;
   const title = (session.title || "").trim().toLowerCase();
   if (title.startsWith("subagent:")) return true;
   return false;

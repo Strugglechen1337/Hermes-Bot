@@ -85,4 +85,15 @@ describe("botCollaboration", () => {
     expect(deriveShortBotCallName("mika")).toBe("Mika");
     expect(deriveShortBotCallName("default")).toBe("Hermes");
   });
+
+  it("never picks routine, helper, bridge or unknown-source sessions as the chat history", () => {
+    const sessions = [
+      { id: "s-cron", title: "Morgenbriefing", source: "cron", last_active: 900 },
+      { id: "s-mesh", title: null, source: "astra-mesh-reboot", last_active: 800 },
+      { id: "s-peer", title: null, source: "bot_peer_dm", last_active: 700 },
+      { id: "s-chat", title: BOT_CHAT_TITLE, source: "local", last_active: 100 },
+    ] as unknown as HermesSessionSummary[];
+    expect(pickPreferredBotSession(sessions)?.id).toBe("s-chat");
+    expect(pickPreferredBotSession(sessions.slice(0, 3))).toBeNull();
+  });
 });

@@ -630,6 +630,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
           draftPrefill={matchingDraft}
           onConsumeDraftPrefill={onConsumeDraftPrefill}
           onForwardToBot={onForwardToBot}
+          onOpenBot={(name) => onSelectBot(name)}
           initialSessionId={resolvedInitialSessionId}
           initialSessionTitle={matchingTargetSession?.title || null}
           avatarUrl={avatars[selectedProfile.name] || null}

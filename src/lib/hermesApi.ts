@@ -1,3 +1,4 @@
+import { extractHandoffs } from "./botHandoff";
 import type {
   HermesAuthUser,
   HermesChatMessage,
@@ -268,9 +269,23 @@ export async function searchSessions(
     .filter((r) => Boolean(r.session_id));
 }
 
-export async function fetchSessions(profile?: string, limit = 40): Promise<HermesSessionSummary[]> {
+/**
+ * Sessions that are not a conversation with the user. A bot with many routines (e.g. one cron run
+ * every few minutes) would otherwise fill the newest-N list and hide its real chat history.
+ */
+export const BACKGROUND_SESSION_SOURCES = ["cron", "subagent", "oneshot", "telegram", "discord", "slack"];
+
+export async function fetchSessions(
+  profile?: string,
+  limit = 40,
+  opts: { excludeBackground?: boolean } = {}
+): Promise<HermesSessionSummary[]> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (profile) params.set("profile", profile);
+  if (opts.excludeBackground) {
+    params.set("exclude_sources", BACKGROUND_SESSION_SOURCES.join(","));
+    params.set("order", "recent");
+  }
   const data = await requestJson<
     { sessions?: HermesSessionSummary[]; items?: HermesSessionSummary[] } | HermesSessionSummary[]
   >(`/api/sessions?${params.toString()}`);
@@ -327,7 +342,8 @@ export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
         : "assistant";
     const content = extractMessageContent(obj.content ?? obj.text ?? "");
     const reasoning = typeof obj.reasoning === "string" ? obj.reasoning : null;
-    if (!content.trim() && !reasoning && (role === "tool" || role === "assistant")) continue;
+    const handoffs = role === "assistant" ? extractHandoffs(obj.tool_calls) : [];
+    if (!content.trim() && !reasoning && handoffs.length === 0 && (role === "tool" || role === "assistant")) continue;
     result.push({
       id: (obj.id as string | number | undefined) ?? (obj.row_id as number | undefined) ?? `m-${i}`,
       row_id: typeof obj.row_id === "number" ? obj.row_id : undefined,
@@ -337,6 +353,7 @@ export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
       tool_name: typeof obj.tool_name === "string" ? obj.tool_name : typeof obj.name === "string" ? obj.name : null,
       timestamp: (obj.timestamp ?? obj.created_at ?? null) as string | number | null,
       display_kind: typeof obj.display_kind === "string" ? obj.display_kind : null,
+      ...(handoffs.length ? { handoffs } : {}),
     });
   }
   return result;
@@ -980,4 +997,15 @@ export async function sharedFilesAction(action: "mkdir" | "delete", filePath: st
     method: "POST",
     body: JSON.stringify({ action, path: filePath }),
   });
+}
+
+export type BotActivityMap = Record<string, { working: boolean; lastMs: number | null }>;
+
+/** Which of these bots is working right now (yes/no only, private bots are never reported). */
+export async function fetchBotActivity(profiles: string[]): Promise<BotActivityMap> {
+  if (profiles.length === 0) return {};
+  const data = await requestJson<{ bots?: BotActivityMap }>(
+    `/api/pocket/bot-activity?bots=${encodeURIComponent(profiles.join(","))}`
+  );
+  return data.bots && typeof data.bots === "object" ? data.bots : {};
 }

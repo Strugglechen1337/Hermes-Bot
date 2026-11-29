@@ -58,6 +58,8 @@ import {
   pickPreferredBotSession,
 } from "../lib/botCollaboration";
 import { getBotVisual } from "../lib/botTheme";
+import { handoffFromArgs, resolveHandoffTarget, type BotHandoff } from "../lib/botHandoff";
+import { HandoffCard } from "./HandoffCard";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import {
@@ -73,6 +75,8 @@ import {
   fetchProfileFallback,
   fetchServerUiPreferences,
   fetchSessionMessages,
+  fetchBotActivity,
+  type BotActivityMap,
   fetchSessionReactions,
   fetchSessions,
   normalizeMessages,
@@ -179,6 +183,8 @@ export interface DirectChatViewProps {
   ) => void;
   onRegisterSession?: (profileName: string, sessionId: string | null) => void;
   onOpenBotSettings: () => void;
+  /** Opens another bot's chat (used by the hand-off card). */
+  onOpenBot?: (profileName: string) => void;
   onOpenConnectors?: () => void;
   onRefreshProfiles: () => Promise<void> | void;
 }
@@ -210,6 +216,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   onMarkBotRead,
   onRegisterSession,
   onOpenBotSettings,
+  onOpenBot,
   onOpenConnectors,
   onRefreshProfiles,
 }) => {
@@ -241,6 +248,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [isStreaming, setIsStreaming] = useState(false);
   const [liveStatus, setLiveStatus] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [liveHandoffs, setLiveHandoffs] = useState<BotHandoff[]>([]);
+  const [botActivity, setBotActivity] = useState<BotActivityMap>({});
   const [pendingApproval, setPendingApproval] = useState<HermesPendingApproval | null>(null);
   const [pendingConnection, setPendingConnection] = useState<HermesConnectionRequest | null>(null);
   const [pendingClarify, setPendingClarify] = useState<HermesServerRequest | null>(null);
@@ -1011,7 +1020,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     async (autoOpenFirst = false) => {
       const myGen = autoOpenFirst ? ++sessionLoadGenRef.current : sessionLoadGenRef.current;
       try {
-        const list = await fetchSessions(profile.name, 30);
+        const list = await fetchSessions(profile.name, 30, { excludeBackground: true });
         if (autoOpenFirst && sessionLoadGenRef.current !== myGen) return;
         setSessions(list);
         if (autoOpenFirst) {
@@ -1030,7 +1039,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           if (wsState === "connected") {
             await openCanonicalBotChat(list, false);
             if (sessionLoadGenRef.current !== myGen) return;
-            const refreshed = await fetchSessions(profile.name, 30).catch(() => list);
+            const refreshed = await fetchSessions(profile.name, 30, { excludeBackground: true }).catch(() => list);
             if (sessionLoadGenRef.current === myGen) {
               setSessions(refreshed);
             }
@@ -1060,6 +1069,56 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   );
 
   loadingChatRef.current = loadingChat;
+
+  // Hand-offs to other bots: newest one from the history plus the ones seen live in this turn.
+  const latestHistoryHandoffIdx = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) if (messages[i].handoffs?.length) return i;
+    return -1;
+  }, [messages]);
+  const shownLiveHandoffs = useMemo(() => {
+    const known = new Set<string>();
+    for (const m of messages) for (const h of m.handoffs || []) known.add(h.message);
+    return liveHandoffs.filter((h) => !known.has(h.message));
+  }, [messages, liveHandoffs]);
+  const activityProfiles = useMemo(() => {
+    const recent =
+      latestHistoryHandoffIdx >= 0 && messages.length - latestHistoryHandoffIdx <= 4
+        ? messages[latestHistoryHandoffIdx].handoffs || []
+        : [];
+    const names = new Set<string>();
+    for (const h of [...recent, ...shownLiveHandoffs]) {
+      for (const t of h.targets) {
+        const r = resolveHandoffTarget(t, allProfiles);
+        if (r.profile && r.profile !== profile.name) names.add(r.profile);
+      }
+    }
+    return Array.from(names);
+  }, [latestHistoryHandoffIdx, messages, shownLiveHandoffs, allProfiles, profile.name]);
+  useEffect(() => {
+    setLiveHandoffs([]);
+    setBotActivity({});
+  }, [profile.name, activeSessionId]);
+  useEffect(() => {
+    if (activityProfiles.length === 0) return;
+    let cancelled = false;
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
+      void fetchBotActivity(activityProfiles)
+        .then((m) => {
+          if (!cancelled) setBotActivity(m);
+        })
+        .catch(() => {});
+    };
+    tick();
+    const timer = window.setInterval(tick, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activityProfiles]);
+  const workingLabels = activityProfiles
+    .filter((n) => botActivity[n]?.working)
+    .map((n) => resolveHandoffTarget(n, allProfiles).label);
 
   // Guarantee every chat opens scrolled all the way to the newest message
   // AFTER `loadingChat` turns false and the real message DOM is mounted.
@@ -1230,6 +1289,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           (typeof ev.payload.name === "string" && ev.payload.name) ||
           "Werkzeug";
         setActiveTool(toolName);
+        if (toolName === "message_agent") {
+          const p = ev.payload as Record<string, unknown>;
+          const handoff = handoffFromArgs(p.args ?? p.arguments ?? p.input ?? p.params);
+          if (handoff) {
+            setLiveHandoffs((prev) =>
+              prev.some((h) => h.message === handoff.message && h.targets.join() === handoff.targets.join())
+                ? prev
+                : [...prev, handoff]
+            );
+          }
+        }
       } else if (ev.type === "tool.complete" || ev.type === "tool.end") {
         setActiveTool(null);
       } else if (ev.type === "status.update") {
@@ -2154,6 +2224,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
             if (msg.role === "tool") return null;
 
+            const handoffCards =
+              msg.role === "assistant" && msg.handoffs?.length
+                ? msg.handoffs.map((h, hi) => (
+                    <HandoffCard
+                      key={`ho-${msg.id ?? i}-${hi}`}
+                      fromLabel={visual.label}
+                      handoff={h}
+                      profiles={allProfiles}
+                      live={i === latestHistoryHandoffIdx && hi === msg.handoffs!.length - 1}
+                      activity={botActivity}
+                      onOpenBot={onOpenBot}
+                    />
+                  ))
+                : null;
+            if (handoffCards && !msg.streaming && !msg.content.trim() && !msg.error) {
+              return <React.Fragment key={String(msg.id ?? i)}>{handoffCards}</React.Fragment>;
+            }
+
             const isSilentAck =
               msg.role === "assistant" &&
               !msg.streaming &&
@@ -2209,6 +2297,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     {formatChatDividerTime(msg.timestamp)}
                   </div>
                 )}
+                {handoffCards}
                 <div
                   data-msg-idx={i}
                   className={`msg-row ${effectiveRole}${activeMatchMsgIndex === i ? " chat-msg-match-highlight" : ""}`}
@@ -2527,6 +2616,27 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               </React.Fragment>
             );
           })
+        )}
+
+        {shownLiveHandoffs.map((h, hi) => (
+          <HandoffCard
+            key={`live-ho-${hi}`}
+            fromLabel={visual.label}
+            handoff={h}
+            profiles={allProfiles}
+            live={hi === shownLiveHandoffs.length - 1}
+            activity={botActivity}
+            onOpenBot={onOpenBot}
+          />
+        ))}
+
+        {workingLabels.length > 0 && !isStreaming && (
+          <div style={{ alignSelf: "flex-start" }}>
+            <span className="pill accent">
+              <span className="pulse-dot" />
+              {workingLabels.join(", ")} {workingLabels.length > 1 ? "arbeiten" : "arbeitet"} gerade…
+            </span>
+          </div>
         )}
 
         {(activeTool || liveStatus) && (

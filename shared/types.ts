@@ -83,6 +83,8 @@ export interface HermesChatMessage {
   tool_name?: string | null;
   timestamp?: number | string | null;
   display_kind?: string | null;
+  /** `message_agent` calls made in this assistant turn (who was asked what). */
+  handoffs?: { targets: string[]; message: string }[];
   streaming?: boolean;
   error?: string | null;
   attachments?: HermesChatAttachmentPreview[];

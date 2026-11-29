@@ -8,6 +8,7 @@ import { handlePocketBrowserDesktopRoute, handlePocketBrowserTextRoute } from ".
 import { handlePocketChecklistsRoute } from "./checklists.js";
 import { handlePocketBookmarksRoute } from "./bookmarks.js";
 import { handlePocketFilesRoute } from "./sharedFiles.js";
+import { handlePocketBotActivityRoute } from "./botActivity.js";
 import { handlePocketMediaRoute } from "./media.js";
 import { handlePocketPagesRoute } from "./pages.js";
 import { handlePocketPreferencesRoute } from "./preferences.js";
@@ -815,6 +816,10 @@ export async function handleHermesHttpProxy(
 
   if (pathname.startsWith("/api/pocket/reactions/")) {
     return handlePocketReactionsRoute(req, res, config, pathname);
+  }
+
+  if (pathname === "/api/pocket/bot-activity") {
+    return handlePocketBotActivityRoute(req, res, config, parsedUrl, (name) => readPocketProfileMeta(name).private === true);
   }
 
   if (pathname === "/api/pocket/files") {
