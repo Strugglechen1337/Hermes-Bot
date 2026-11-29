@@ -109,9 +109,9 @@ describe("BotsView unread indicators and Chief showcase", () => {
     // Open manage sheet from the bot list row
     fireEvent.click(screen.getByRole("button", { name: "Nova verwalten" }));
 
-    const chiefBtn = await screen.findByRole("button", { name: /Als Chef oben markieren/i });
+    const chiefBtn = await screen.findByRole("switch", { name: "Chef-Bot" });
     expect(chiefBtn).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Oben anheften/i })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /Oben anheften/i })).toBeInTheDocument();
 
     fireEvent.click(chiefBtn);
 
