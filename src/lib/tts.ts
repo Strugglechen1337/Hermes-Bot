@@ -1,10 +1,15 @@
 /**
- * Lightweight browser Web Speech API (TTS) helper for reading bot replies aloud
- * in German, stripping markdown & internal card/media tags first.
+ * Read-aloud for bot replies. When the server has Piper voices installed, every bot speaks with its own voice
+ * (rendered on the server, played here as MP3 piece by piece so long answers start quickly). Otherwise, or when
+ * the server fails, the device's built-in German voice reads instead.
  */
 
 let currentlySpeakingKey: string | null = null;
 const listeners = new Set<(activeKey: string | null) => void>();
+/** Bumped on every start/stop so an older run notices it was replaced. */
+let generation = 0;
+let audioEl: HTMLAudioElement | null = null;
+let currentObjectUrl: string | null = null;
 
 function notify(key: string | null): void {
   currentlySpeakingKey = key;
@@ -13,12 +18,12 @@ function notify(key: string | null): void {
   }
 }
 
+function hasSpeechSynthesis(): boolean {
+  return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+}
+
 export function isTtsSupported(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    "speechSynthesis" in window &&
-    typeof SpeechSynthesisUtterance !== "undefined"
-  );
+  return hasSpeechSynthesis() || (typeof window !== "undefined" && typeof Audio !== "undefined");
 }
 
 export function subscribeTtsState(cb: (activeKey: string | null) => void): () => void {
@@ -29,19 +34,36 @@ export function subscribeTtsState(cb: (activeKey: string | null) => void): () =>
   };
 }
 
+function releaseAudio(): void {
+  if (audioEl) {
+    try {
+      audioEl.pause();
+    } catch {
+      // ignore
+    }
+  }
+  if (currentObjectUrl) {
+    URL.revokeObjectURL(currentObjectUrl);
+    currentObjectUrl = null;
+  }
+}
+
 export function stopSpeaking(): void {
-  if (!isTtsSupported()) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // ignore
+  generation++;
+  releaseAudio();
+  if (hasSpeechSynthesis()) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
   }
   notify(null);
 }
 
 export function cleanTextForSpeech(raw: string): string {
   return (raw || "")
-    .replace(/\[(?:POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SECRET_REQUEST|CHECKLIST|REACT):[^\]]*\]/gi, " ")
+    .replace(/\[(?:POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SECRET_REQUEST|VAULT_REQUEST|CHECKLIST|REACT):[^\]]*\]/gi, " ")
     .replace(/`?MEDIA:\s*\/[^\s`<>()[\]"']+`?/gi, " ")
     .replace(/```[\s\S]*?```/g, " Codeblock ")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
@@ -52,21 +74,157 @@ export function cleanTextForSpeech(raw: string): string {
     .trim();
 }
 
-export function toggleSpeakText(key: string, rawText: string): boolean {
-  if (!isTtsSupported()) return false;
-  if (currentlySpeakingKey === key) {
-    stopSpeaking();
+/** Splits text at sentence ends: a short first piece (starts fast), then larger ones. */
+export function splitSpeechChunks(text: string, firstMax = 220, restMax = 700): string[] {
+  const sentences = text.match(/[^.!?…]+[.!?…]+["»“)]*\s*|[^.!?…]+$/g) ?? [text];
+  const out: string[] = [];
+  let cur = "";
+  const limit = () => (out.length === 0 ? firstMax : restMax);
+  for (let s of sentences) {
+    while (s.length > limit()) {
+      if (cur.trim()) {
+        out.push(cur.trim());
+        cur = "";
+      }
+      const max = limit();
+      const space = s.lastIndexOf(" ", max);
+      const cut = space > max / 2 ? space : max;
+      out.push(s.slice(0, cut).trim());
+      s = s.slice(cut);
+    }
+    if (cur && (cur + s).length > limit()) {
+      out.push(cur.trim());
+      cur = "";
+    }
+    cur += s;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out.filter(Boolean);
+}
+
+// ---- server voices ------------------------------------------------------------------------------------------
+
+export interface ServerVoices {
+  available: boolean;
+  voices: { id: string; label: string }[];
+  assignments: Record<string, string>;
+}
+
+let voicesCache: ServerVoices | null = null;
+let voicesLoading: Promise<ServerVoices | null> | null = null;
+const voiceListeners = new Set<(v: ServerVoices | null) => void>();
+
+function publishVoices(v: ServerVoices | null): void {
+  voicesCache = v;
+  for (const fn of voiceListeners) fn(v);
+}
+
+function parseVoices(data: unknown): ServerVoices | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as Partial<ServerVoices>;
+  return {
+    available: Boolean(d.available),
+    voices: Array.isArray(d.voices) ? d.voices : [],
+    assignments: d.assignments && typeof d.assignments === "object" ? d.assignments : {},
+  };
+}
+
+export function loadServerVoices(force = false): Promise<ServerVoices | null> {
+  if (voicesCache && !force) return Promise.resolve(voicesCache);
+  if (voicesLoading && !force) return voicesLoading;
+  voicesLoading = fetch("/api/pocket/tts/voices", { credentials: "same-origin" })
+    .then(async (res) => (res.ok ? parseVoices(await res.json()) : null))
+    .catch(() => null)
+    .then((v) => {
+      publishVoices(v);
+      voicesLoading = null;
+      return v;
+    });
+  return voicesLoading;
+}
+
+export function subscribeServerVoices(cb: (v: ServerVoices | null) => void): () => void {
+  voiceListeners.add(cb);
+  cb(voicesCache);
+  if (!voicesCache) void loadServerVoices();
+  return () => {
+    voiceListeners.delete(cb);
+  };
+}
+
+export async function setBotVoice(bot: string, voice: string): Promise<void> {
+  const res = await fetch("/api/pocket/tts/voices", {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bot, voice }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { detail?: string };
+  if (!res.ok) throw new Error(data.detail || "Stimme konnte nicht gespeichert werden.");
+  publishVoices(parseVoices(data));
+}
+
+// a short silent WAV: played inside the tap so iOS lets the same element play the real audio afterwards
+const SILENT_WAV =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+
+function unlockAudio(): HTMLAudioElement {
+  if (!audioEl) audioEl = new Audio();
+  audioEl.src = SILENT_WAV;
+  void audioEl.play().catch(() => undefined);
+  return audioEl;
+}
+
+async function fetchChunk(text: string, target: { bot?: string; voice?: string }): Promise<Blob> {
+  const res = await fetch("/api/pocket/tts", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, ...target }),
+  });
+  if (!res.ok) throw new Error("tts_failed");
+  return res.blob();
+}
+
+function playBlob(el: HTMLAudioElement, blob: Blob, gen: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (gen !== generation) return resolve();
+    if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+    currentObjectUrl = URL.createObjectURL(blob);
+    el.onended = () => resolve();
+    el.onerror = () => reject(new Error("playback_failed"));
+    el.src = currentObjectUrl;
+    el.play().catch(reject);
+  });
+}
+
+async function speakWithServer(key: string, text: string, target: { bot?: string; voice?: string }, gen: number, el: HTMLAudioElement): Promise<void> {
+  const voices = await loadServerVoices();
+  if (!voices?.available) throw new Error("no_server_voices");
+  const chunks = splitSpeechChunks(text.slice(0, 6000));
+  let next: Promise<Blob> | null = chunks.length ? fetchChunk(chunks[0], target) : null;
+  for (let i = 0; i < chunks.length && next; i++) {
+    const blob = await next;
+    if (gen !== generation) return;
+    next = i + 1 < chunks.length ? fetchChunk(chunks[i + 1], target) : null;
+    next?.catch(() => undefined);
+    await playBlob(el, blob, gen);
+    if (gen !== generation) return;
+  }
+  if (gen === generation && currentlySpeakingKey === key) {
+    releaseAudio();
+    notify(null);
+  }
+}
+
+function speakWithDevice(key: string, spoken: string, gen: number): boolean {
+  if (!hasSpeechSynthesis() || gen !== generation) {
+    if (gen === generation) notify(null);
     return false;
   }
-  stopSpeaking();
-
-  const spoken = cleanTextForSpeech(rawText);
-  if (!spoken) return false;
-
   const utterance = new SpeechSynthesisUtterance(spoken.slice(0, 3000));
   utterance.lang = "de-DE";
   utterance.rate = 1.03;
-
   try {
     const voices = window.speechSynthesis.getVoices();
     const deVoice =
@@ -76,14 +234,12 @@ export function toggleSpeakText(key: string, rawText: string): boolean {
   } catch {
     // use browser default voice
   }
-
   utterance.onend = () => {
     if (currentlySpeakingKey === key) notify(null);
   };
   utterance.onerror = () => {
     if (currentlySpeakingKey === key) notify(null);
   };
-
   notify(key);
   try {
     window.speechSynthesis.speak(utterance);
@@ -92,4 +248,29 @@ export function toggleSpeakText(key: string, rawText: string): boolean {
     notify(null);
     return false;
   }
+}
+
+/**
+ * Starts reading (or stops when this key is already playing). Pass `bot` so the bot's own voice is used, or
+ * `voice` for a preview of one voice. Must be called from a tap.
+ */
+export function toggleSpeakText(key: string, rawText: string, target: { bot?: string; voice?: string } = {}): boolean {
+  if (!isTtsSupported()) return false;
+  if (currentlySpeakingKey === key) {
+    stopSpeaking();
+    return false;
+  }
+  stopSpeaking();
+  const spoken = cleanTextForSpeech(rawText);
+  if (!spoken) return false;
+  const gen = generation;
+  if (typeof Audio === "undefined" || (!target.bot && !target.voice)) return speakWithDevice(key, spoken, gen);
+  const el = unlockAudio();
+  notify(key);
+  void speakWithServer(key, spoken, target, gen, el).catch(() => {
+    if (gen !== generation) return;
+    releaseAudio();
+    speakWithDevice(key, spoken, gen);
+  });
+  return true;
 }

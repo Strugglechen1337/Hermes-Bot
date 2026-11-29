@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   AlertCircle,
   Bell,
@@ -15,6 +15,7 @@ import {
   Star,
   Trash2,
   Unlock,
+  Volume2,
   X,
 } from "lucide-react";
 import type { HermesProfile } from "../../shared/types";
@@ -27,6 +28,8 @@ import { UiGroup, UiRow, UiSwitchRow } from "./UiList";
 import { BotStyleEditor } from "./BotStyleEditor";
 import { ImageGenSheet } from "./ImageGenSheet";
 import { MemorySheet } from "./MemorySheet";
+import { VoicePickerSheet } from "./VoicePickerSheet";
+import { subscribeServerVoices, type ServerVoices } from "../lib/tts";
 
 export interface BotManageSheetProps {
   profile: HermesProfile;
@@ -106,6 +109,12 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
   const vis = getBotVisual(profile);
   const [showAvatarGen, setShowAvatarGen] = useState(false);
   const [showMemory, setShowMemory] = useState(false);
+  const [showVoice, setShowVoice] = useState(false);
+  const [serverVoices, setServerVoices] = useState<ServerVoices | null>(null);
+  useEffect(() => subscribeServerVoices(setServerVoices), []);
+  const voiceLabel = serverVoices?.available
+    ? serverVoices.voices.find((v) => v.id === serverVoices.assignments[profile.name])?.label ?? "wählen"
+    : "Gerätestimme";
 
   return (
     <>
@@ -225,6 +234,15 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
         />
       </UiGroup>
 
+      <UiGroup title="Vorlesen">
+        <UiRow
+          icon={<Volume2 size={18} />}
+          label="Stimme"
+          value={voiceLabel}
+          onClick={() => setShowVoice(true)}
+        />
+      </UiGroup>
+
       <BotStyleEditor profile={profile.name} disabled={saving} onSoulChanged={onReloadSoul} />
 
       <form onSubmit={onSave} className="edit-fields">
@@ -327,6 +345,7 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
         )}
       </UiGroup>
     </Sheet>
+    <VoicePickerSheet open={showVoice} profile={profile.name} label={vis.label} onClose={() => setShowVoice(false)} />
     <MemorySheet open={showMemory} profile={profile.name} label={vis.label} onClose={() => setShowMemory(false)} />
     {onGeneratedAvatar && (
       <ImageGenSheet

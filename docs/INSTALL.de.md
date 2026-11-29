@@ -58,6 +58,8 @@ tailscale serve --bg --https=8444 http://127.0.0.1:9135   # 4. privates HTTPS
 bash ~/hermes-bots/scripts/doctor.sh             # 5. prüfen
 ```
 
+**Vorlese-Stimmen (optional):** `bash ~/hermes-bots/scripts/install-voices.sh` installiert Piper und drei weibliche deutsche Stimmen nach `~/piper-tts` (ca. 190 MB, braucht ffmpeg). Jeder Bot bekommt automatisch eine eigene Stimme, änderbar im Bot-Menü unter „Vorlesen“. Der Text bleibt auf dem Server. Ohne Piper liest die Gerätestimme vor.
+
 `connect-bot.sh` trägt `browser.cdp_url` in die `config.yaml` des Bots ein (vorher Backup, `--dry-run` zeigt nur die Änderung).
 Neue Chats nutzen es, laufende Chats behalten die alte Einstellung. Die Live-Ansicht läuft *durch die App*, weitere Tailscale-Ports sind nicht nötig.
 

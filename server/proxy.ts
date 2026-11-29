@@ -12,6 +12,7 @@ import { handlePocketGroupAvatarsRoute } from "./groupAvatars.js";
 import { handlePocketImageGenRoute } from "./imageGen.js";
 import { handlePocketLinkPreviewRoute } from "./linkPreview.js";
 import { handlePocketMemoryRoute } from "./botMemory.js";
+import { handlePocketTtsRoute } from "./piperTts.js";
 import { handlePocketBotActivityRoute } from "./botActivity.js";
 import { handlePocketBotChatRoute } from "./botChat.js";
 import { handlePocketSelfCheckRoute } from "./selfCheck.js";
@@ -858,6 +859,10 @@ export async function handleHermesHttpProxy(
 
   if (pathname === "/api/pocket/files") {
     return handlePocketFilesRoute(req, res, config, parsedUrl);
+  }
+
+  if (pathname === "/api/pocket/tts" || pathname === "/api/pocket/tts/voices") {
+    return handlePocketTtsRoute(req, res, config, pathname);
   }
 
   if (pathname === "/api/pocket/memory") {

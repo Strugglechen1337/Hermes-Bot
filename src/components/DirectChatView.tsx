@@ -2769,6 +2769,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       >
                         <Reply size={12} /> Antworten
                       </button>
+                      {isTtsSupported() && (
+                        <button
+                          type="button"
+                          className={`msg-action-btn${speakingMsgKey === msgKey ? " active" : ""}`}
+                          aria-label={speakingMsgKey === msgKey ? "Vorlesen stoppen" : "Nachricht vorlesen"}
+                          onClick={() => toggleSpeakText(msgKey, stripSecretRequestTag(msg.content) || msg.content, { bot: profile.name })}
+                        >
+                          {speakingMsgKey === msgKey ? <Square size={11} /> : <Volume2 size={12} />}{" "}
+                          {speakingMsgKey === msgKey ? "Stopp" : "Vorlesen"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="msg-action-btn"
@@ -3402,7 +3413,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   type="button"
                   className="btn full"
                   onClick={() => {
-                    toggleSpeakText(contextMsg.msgKey, contextMsg.text);
+                    toggleSpeakText(contextMsg.msgKey, contextMsg.text, { bot: profile.name });
                     setContextMsg(null);
                   }}
                 >

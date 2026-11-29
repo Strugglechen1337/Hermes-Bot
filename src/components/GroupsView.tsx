@@ -18,6 +18,7 @@ import {
   Square,
   Trash2,
   Users,
+  Volume2,
   X,
 } from "lucide-react";
 import type {
@@ -55,6 +56,7 @@ import { ImageGenSheet } from "./ImageGenSheet";
 import { PackageTrackingCard } from "./PackageTrackingCard";
 import { PocketPageCard, PocketPageViewer } from "./InChatPromptCards";
 import { SafeMarkdown } from "./SafeMarkdown";
+import { isTtsSupported, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
 import { Sheet } from "./Sheet";
 
 interface GroupsViewProps {
@@ -508,6 +510,14 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [openPocketPage, setOpenPocketPage] = useState<DetectedPocketPage | null>(null);
   const [replyTo, setReplyTo] = useState<{ author: string; excerpt: string } | null>(null);
   const [contextMsg, setContextMsg] = useState<{ author: string; text: string } | null>(null);
+  const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  useEffect(() => {
+    const unsub = subscribeTtsState(setSpeakingKey);
+    return () => {
+      unsub();
+      stopSpeaking();
+    };
+  }, []);
   const [copiedEventId, setCopiedEventId] = useState<string | null>(null);
   const [voiceState, setVoiceState] = useState<"idle" | "recording" | "transcribing">("idle");
 
@@ -1071,6 +1081,19 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                       >
                         <Reply size={12} /> Antworten
                       </button>
+                      {isTtsSupported() && (
+                        <button
+                          type="button"
+                          className={`msg-action-btn${speakingKey === `grp-${ev.event_id}` ? " active" : ""}`}
+                          aria-label={speakingKey === `grp-${ev.event_id}` ? "Vorlesen stoppen" : "Nachricht vorlesen"}
+                          onClick={() =>
+                            toggleSpeakText(`grp-${ev.event_id}`, cleanText, ev.actor.profile ? { bot: ev.actor.profile } : {})
+                          }
+                        >
+                          {speakingKey === `grp-${ev.event_id}` ? <Square size={11} /> : <Volume2 size={12} />}{" "}
+                          {speakingKey === `grp-${ev.event_id}` ? "Stopp" : "Vorlesen"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="msg-action-btn"
