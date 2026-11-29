@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v3.4.1 — Production Live & Active**  
+Current Status: **v3.5.0 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -65,3 +65,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Sound fix (v3.3.6):** the tone was inaudible on iPhone (too quiet at 4.5 % and silently skipped while the audio engine was asleep). Gains raised (soft 0.16 / normal 0.34), every sound wakes the engine first, and if it stays asleep the same notes are rendered to a WAV and played via an audio element. "Anhören" always plays.
 - **Who is the bot working for? (v3.4.0):** `/api/pocket/bot-activity` adds `kind` (user | bot | routine, from the newest user turn: "Message from 🤖 X (@handle)" = another bot, cron markers = routine) and `from`. Ring + text: orange = for you, green = for another bot ("arbeitet für Mia"), violet = routine. Shown in the bot list, showcase, chat header and the tasks sheet. The chief bot's static ring is now white so orange only ever means working for you.
 - **Update card fix (v3.4.1):** the server's own version is baked in at build time (`scripts/write-version.mjs` → `server/version.ts`, run by pretypecheck/prebuild:server) because the server directory's `package.json` was stale (card said v2.0.0). The latest version now comes from the highest `vX.Y.Z` Git tag (not only GitHub Releases).
+- **Quiet luxury menus (v3.5.0):** `UiList.tsx` (UiGroup / UiRow / UiSwitchRow / UiRowExtra): grouped lists with a small-caps title, one rounded surface and hairlines. Account sheet = header (initial, name, status line) + groups Einstellungen / Verbindungen / App / Abmelden. Bot profile sheet = hero (avatar, name, description, model) + groups Anzeige (switches) / Profil (name, personality folded) / Mehr. Use these for new menus instead of cards and wide outlined buttons.

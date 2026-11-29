@@ -98,6 +98,7 @@ import { hermesWs, type WsConnectionState } from "./lib/hermesWs";
 import { startFreshSessionsForAll } from "./lib/freshSessions";
 import { fetchSelfCheck, type SelfCheckItem } from "./lib/hermesApi";
 import { SettingsSection } from "./components/SettingsSection";
+import { UiGroup, UiRow, UiRowExtra } from "./components/UiList";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
 import {
   getStoredVaultPinHash,
@@ -1668,22 +1669,19 @@ export const App: React.FC = () => {
           </button>
         </div>
 
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div style={{ fontWeight: 700 }}>
-            {user?.display_name || user?.user_id || "Angemeldet"}
-          </div>
-          <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: 4 }}>
-            Anmeldung: {user?.provider || "hermes"} · Hermes{" "}
-            {status ? `v${status.version}` : ""}
-          </div>
-          <div className="bot-card-tags" style={{ marginTop: 10 }}>
-            <span className={`pill ${wsState === "connected" ? "ok" : "warn"}`}>
-              WebSocket: {wsState === "connected" ? "verbunden" : wsState}
-            </span>
-            <span className="pill">{profiles.length} Profile</span>
+        <div className="account-head">
+          <span className="account-initial">{(user?.display_name || user?.user_id || "H").slice(0, 1)}</span>
+          <div>
+            <div className="account-name">{user?.display_name || user?.user_id || "Angemeldet"}</div>
+            <div className="account-sub">
+              <span className={`account-dot${wsState === "connected" ? "" : " off"}`} />
+              {wsState === "connected" ? "Verbunden" : wsState} · {profiles.length} Bots
+              {status ? ` · Hermes v${status.version}` : ""}
+            </div>
           </div>
         </div>
 
+        <UiGroup title="Einstellungen">
         <SettingsSection
           icon={<ShieldCheck size={17} />}
           title="Systemcheck"
@@ -1969,184 +1967,148 @@ export const App: React.FC = () => {
             </button>
           </div>
         </SettingsSection>
+        </UiGroup>
 
-        <button
-          type="button"
-          className="btn full"
-          style={{ marginBottom: 10, borderColor: "rgba(245, 158, 11, 0.36)" }}
-          onClick={() => {
-            setShowAccountSheet(false);
-            setShowAiProviders(true);
-          }}
-        >
-          <Cpu size={15} style={{ color: "var(--accent)" }} />
-          KI-Anbieter &amp; API-Keys (OpenAI, Claude, Gemini, Grok…)
-        </button>
-
-        <button
-          type="button"
-          className="btn full"
-          style={{ marginBottom: 10, borderColor: "rgba(165, 180, 252, 0.34)" }}
-          onClick={() => {
-            setShowAccountSheet(false);
-            setShowCredentialVault(true);
-          }}
-        >
-          <CreditCard size={15} style={{ color: "var(--accent-indigo)" }} />
-          Hermes Tresor (Karten, Adressen &amp; Logins)
-        </button>
-
-        <button
-          type="button"
-          className="btn full"
-          style={{ marginBottom: 10, borderColor: "rgba(52, 211, 153, 0.3)" }}
-          onClick={() => {
-            setShowAccountSheet(false);
-            setShowVaultSheet(true);
-          }}
-        >
-          <Lock size={15} style={{ color: "var(--status-ok)" }} />
-          Privater Bereich
-        </button>
-
-        <div className="card" style={{ marginBottom: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.88rem" }}>
-              <Sparkles size={15} style={{ color: "var(--accent)" }} />
-              <span>iOS Kurzbefehle / Siri</span>
-            </div>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => {
-                if (shortcutConfig) {
-                  setShortcutConfig(null);
-                } else {
-                  void fetchShortcutConfig().then(setShortcutConfig).catch(() => null);
-                }
-              }}
-            >
-              {shortcutConfig ? "Verbergen" : "Einrichten"}
-            </button>
-          </div>
-          <p style={{ margin: 0, fontSize: "0.76rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
-            Frage deine Bots per „Hey Siri“, Action-Button oder CarPlay (private Bots sind gesperrt).
-          </p>
-          {shortcutConfig && (
-            <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6, fontSize: "0.76rem" }}>
-              <div style={{ color: "var(--text-muted)" }}>
-                POST-URL: <code>{`${window.location.origin}${shortcutConfig.endpoint}`}</code>
-              </div>
-              <div style={{ color: "var(--text-muted)" }}>
-                Body (JSON): <code>{`{"bot":"nova-chief","text":"Kurzes Tages-Update"}`}</code>
-              </div>
-              <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-                <button
-                  type="button"
-                  className="btn sm primary"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(`Bearer ${shortcutConfig.token}`).then(() => {
-                      setShortcutCopied(true);
-                      window.setTimeout(() => setShortcutCopied(false), 1800);
-                    });
-                  }}
-                >
-                  {shortcutCopied ? <Check size={13} /> : <Copy size={13} />}
-                  {shortcutCopied ? "Header kopiert" : "Auth-Header kopieren"}
-                </button>
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => {
-                    void rotateShortcutTokenApi()
-                      .then((r) => setShortcutConfig((prev) => (prev ? { ...prev, token: r.token } : null)))
-                      .catch(() => null);
-                  }}
-                >
-                  <RefreshCw size={13} /> Neu erzeugen
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v3.4.1"}
-              </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
-                {updateStatus
-                  ? updateStatus.updateAvailable
-                    ? `Update verfügbar: v${updateStatus.latestVersion} (bash scripts/update.sh)`
-                    : updateStatus.latestVersion
-                      ? "Auf dem neuesten Stand"
-                      : "Lokale Version aktiv"
-                  : "Auto-Updater & Versionsprüfung"}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn sm"
-              disabled={checkingUpdate}
-              onClick={() => {
-                setCheckingUpdate(true);
-                void fetchAppUpdateStatus(true)
-                  .then(setUpdateStatus)
-                  .finally(() => setCheckingUpdate(false));
-              }}
-            >
-              <RefreshCw size={13} /> {checkingUpdate ? "Prüfe…" : "Prüfen"}
-            </button>
-          </div>
-          {updateStatus?.updateAvailable && (
-            <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <a
-                href={updateStatus.releaseUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn sm primary"
-              >
-                Release v{updateStatus.latestVersion} ansehen
-              </a>
-              <code style={{ fontSize: "0.74rem" }}>{updateStatus.updateCommand}</code>
-            </div>
-          )}
-        </div>
-
-        {hiddenProfiles.length > 0 && (
-          <button
-            type="button"
-            className="btn full"
-            style={{ marginBottom: 10 }}
+        <UiGroup title="Verbindungen">
+          <UiRow
+            icon={<Cpu size={18} />}
+            label="KI-Anbieter & API-Keys"
             onClick={() => {
-              setHiddenProfiles([]);
-              try {
-                localStorage.removeItem("hermes-pocket.hiddenProfiles");
-              } catch {
-                // ignore
+              setShowAccountSheet(false);
+              setShowAiProviders(true);
+            }}
+          />
+          <UiRow
+            icon={<CreditCard size={18} />}
+            label="Tresor"
+            value="Karten, Adressen, Logins"
+            onClick={() => {
+              setShowAccountSheet(false);
+              setShowCredentialVault(true);
+            }}
+          />
+          <UiRow
+            icon={<Lock size={18} />}
+            label="Privater Bereich"
+            onClick={() => {
+              setShowAccountSheet(false);
+              setShowVaultSheet(true);
+            }}
+          />
+        </UiGroup>
+
+        <UiGroup title="App">
+          <UiRow
+            icon={<Sparkles size={18} />}
+            label="iOS Kurzbefehle & Siri"
+            value={shortcutConfig ? "Verbergen" : "Einrichten"}
+            onClick={() => {
+              if (shortcutConfig) {
+                setShortcutConfig(null);
+              } else {
+                void fetchShortcutConfig().then(setShortcutConfig).catch(() => null);
               }
             }}
-          >
-            Ausgeblendete Bots wieder anzeigen ({hiddenProfiles.length})
-          </button>
-        )}
+          />
+          {shortcutConfig && (
+            <UiRowExtra>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: "0.76rem" }}>
+                <div style={{ color: "var(--text-muted)" }}>
+                  POST-URL: <code>{`${window.location.origin}${shortcutConfig.endpoint}`}</code>
+                </div>
+                <div style={{ color: "var(--text-muted)" }}>
+                  Body (JSON): <code>{`{"bot":"nova-chief","text":"Kurzes Tages-Update"}`}</code>
+                </div>
+                <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
+                  <button
+                    type="button"
+                    className="btn sm primary"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(`Bearer ${shortcutConfig.token}`).then(() => {
+                        setShortcutCopied(true);
+                        window.setTimeout(() => setShortcutCopied(false), 1800);
+                      });
+                    }}
+                  >
+                    {shortcutCopied ? <Check size={13} /> : <Copy size={13} />}
+                    {shortcutCopied ? "Kopiert" : "Auth-Header kopieren"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => {
+                      void rotateShortcutTokenApi()
+                        .then((r) => setShortcutConfig((prev) => (prev ? { ...prev, token: r.token } : null)))
+                        .catch(() => null);
+                    }}
+                  >
+                    <RefreshCw size={13} /> Neu erzeugen
+                  </button>
+                </div>
+              </div>
+            </UiRowExtra>
+          )}
+          <UiRow
+            icon={<RefreshCw size={18} />}
+            label={`Version ${updateStatus ? `v${updateStatus.currentVersion}` : "v3.5.0"}`}
+            value={
+              checkingUpdate
+                ? "Prüfe…"
+                : updateStatus?.updateAvailable
+                  ? `Update v${updateStatus.latestVersion}`
+                  : updateStatus
+                    ? "Aktuell"
+                    : "Prüfen"
+            }
+            chevron={false}
+            onClick={() => {
+              setCheckingUpdate(true);
+              void fetchAppUpdateStatus(true)
+                .then(setUpdateStatus)
+                .finally(() => setCheckingUpdate(false));
+            }}
+          />
+          {updateStatus?.updateAvailable && (
+            <UiRowExtra>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <a href={updateStatus.releaseUrl} target="_blank" rel="noopener noreferrer" className="btn sm primary">
+                  Release ansehen
+                </a>
+                <code style={{ fontSize: "0.74rem" }}>{updateStatus.updateCommand}</code>
+              </div>
+            </UiRowExtra>
+          )}
+          {hiddenProfiles.length > 0 && (
+            <UiRow
+              icon={<Users size={18} />}
+              label="Ausgeblendete Bots anzeigen"
+              value={String(hiddenProfiles.length)}
+              onClick={() => {
+                setHiddenProfiles([]);
+                try {
+                  localStorage.removeItem("hermes-pocket.hiddenProfiles");
+                } catch {
+                  // ignore
+                }
+              }}
+            />
+          )}
+        </UiGroup>
 
-        <p className="settings-footnote">
+        <UiGroup>
+          <UiRow
+            icon={<LogOut size={18} />}
+            label={loggingOut ? "Wird abgemeldet…" : "Von Hermes abmelden"}
+            tone="danger"
+            chevron={false}
+            onClick={loggingOut ? undefined : () => void handleLogout()}
+          />
+        </UiGroup>
+
+        <p className="settings-footnote" style={{ marginTop: 18 }}>
           <Smartphone size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
           Tipp: In Safari „Teilen → Zum Home-Bildschirm“ für den Vollbildmodus.
         </p>
-
-        <button
-          type="button"
-          className="btn danger full"
-          disabled={loggingOut}
-          onClick={() => void handleLogout()}
-        >
-          <LogOut size={16} />
-          {loggingOut ? "Wird abgemeldet…" : "Von Hermes abmelden"}
-        </button>
       </Sheet>
 
       {showVaultSheet && (
