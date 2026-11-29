@@ -10,10 +10,12 @@ import { verifyHermesSession } from "./push.js";
 const execFileAsync = promisify(execFile);
 
 /**
- * Which stored session is a bot's main chat? Hermes delivers routine results, teammate messages
- * and push notifications into the chat titled exactly "Bot Chat" ("Privater Chat" for private bots).
- * The session list API can order or filter sessions differently, so the app asks the store directly:
- * the newest non-archived conversation with that exact title (one with messages wins over an empty one).
+ * Which stored session is a bot's main chat? The conversation the user used last: the newest non-archived
+ * chat (source local/gui) by its latest message, counting the chat titled exactly "Bot Chat" ("Privater Chat"
+ * for private bots, where Hermes delivers routine results and teammate messages) and every chat the user
+ * actually wrote in. A new chat gets an automatic title right after the first answer and loses the
+ * canonical name, so going by the title alone brought the old chat back after the phone was locked.
+ * The session list API can order or filter sessions differently, so the app asks the store directly.
  */
 export const BOT_CHAT_TITLES = ["Bot Chat", "Privater Chat"] as const;
 const SAFE_PROFILE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
@@ -24,11 +26,11 @@ type IdQuery = (dbPath: string, title: string) => Promise<string | null>;
 async function queryCanonicalId(dbPath: string, title: string): Promise<string | null> {
   // `title` is one of BOT_CHAT_TITLES (validated by the caller), so it is safe to inline.
   const sql =
-    "SELECT s.id FROM sessions s WHERE s.title = '" +
+    "SELECT s.id FROM sessions s WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
+    "AND (s.title = '" +
     title +
-    "' AND COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
-    "ORDER BY (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) > 0 DESC, " +
-    "COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at) DESC LIMIT 1";
+    "' OR EXISTS (SELECT 1 FROM messages u WHERE u.session_id = s.id AND u.role = 'user')) " +
+    "ORDER BY COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at) DESC LIMIT 1";
   try {
     const { stdout } = await execFileAsync("sqlite3", ["-readonly", dbPath, sql], {
       timeout: 3000,

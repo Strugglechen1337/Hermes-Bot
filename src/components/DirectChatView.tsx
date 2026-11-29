@@ -1066,7 +1066,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           // (including canonical "Bot Chat") instead of calling `session.create`, which
           // could spawn a blank session when the existing session has a different source.
           if (mainId) {
-            await loadSessionHistory(mainId, canonicalTitle);
+            const realTitle = (list.find((x) => x.id === mainId)?.title || "").trim();
+            // A private bot's older chat that still holds the canonical name would block the next "new chat".
+            if (isPrivateBot) {
+              const stale = list.find((x) => (x.title || "").trim() === canonicalTitle && x.id !== mainId);
+              if (stale) {
+                const d = new Date(toTimestampMs(stale.last_active ?? stale.started_at) ?? Date.now());
+                void renameSession(
+                  stale.id,
+                  `Chat ${d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`,
+                  profile.name
+                ).catch(() => null);
+              }
+            }
+            await loadSessionHistory(mainId, realTitle || canonicalTitle);
             return;
           }
           const preferred = pickPreferredBotSession(list, canonicalTitle);
@@ -1605,7 +1618,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     // Archive the current canonical chat cleanly (preserving 100% of its messages in Chat-Verlauf)
     // and immediately create a genuinely new canonical Bot Chat / Privater Chat with 0% context.
     const previousSid = activeSessionRef.current;
-    if (previousSid && activeTitle === canonicalTitle) {
+    const previousRealTitle = (sessions.find((s) => s.id === previousSid)?.title || "").trim();
+    // Only a chat that really holds the canonical name has to give it up for the new one.
+    if (previousSid && (previousRealTitle ? previousRealTitle === canonicalTitle : activeTitle === canonicalTitle)) {
       const stamp = new Date().toLocaleString("de-DE", {
         day: "2-digit",
         month: "2-digit",
