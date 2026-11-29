@@ -4118,3 +4118,9 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .bot-hero-model { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); font-size: 0.78rem; color: var(--text-secondary); }
 .edit-fields .field { margin-bottom: 14px; }
 .edit-fields .field label { font-size: 0.74rem; color: var(--text-muted); }
+
+/* Tasks / history rows: long titles shrink with an ellipsis instead of pushing the row out of the sheet */
+.task-list { grid-template-columns: minmax(0, 1fr); }
+.task-row, .history-row { min-width: 0; max-width: 100%; }
+.task-row-time { flex-shrink: 0; }
+.sheet { overflow-x: hidden; }
