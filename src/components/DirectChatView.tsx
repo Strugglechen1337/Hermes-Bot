@@ -1028,7 +1028,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         setSessions(list);
         if (autoOpenFirst) {
           if (initialSessionId) {
-            await loadSessionHistory(initialSessionId, initialSessionTitle || "Suchtreffer");
+            const known = list.find((x) => x.id === initialSessionId);
+            await loadSessionHistory(
+              initialSessionId,
+              initialSessionTitle || known?.title || "Unterhaltung"
+            );
             return;
           }
           // Always attach directly to the bot's existing most-recent interactive session
@@ -1072,6 +1076,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   );
 
   loadingChatRef.current = loadingChat;
+
+  // Opened a chat that is not the bot's main chat (push link, search hit, history): offer a way back.
+  const sideChatTarget = useMemo(() => {
+    if (!activeSessionId || (activeTitle || "").trim() === canonicalTitle) return null;
+    const main = pickPreferredBotSession(sessions, canonicalTitle);
+    if (!main || main.id === activeSessionId || (main.title || "").trim() !== canonicalTitle) return null;
+    return main;
+  }, [activeSessionId, activeTitle, canonicalTitle, sessions]);
 
   // The first view of a chat comes from the live snapshot; compare it with the stored history
   // right away so nothing that arrived meanwhile (routine results, teammate replies) is missing.
@@ -2198,6 +2210,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       )}
 
       <div ref={scrollRef} className="chat-messages" onScroll={handleMessagesScroll}>
+        {sideChatTarget && (
+          <div className="notice" style={{ alignItems: "center" }}>
+            <span style={{ flex: 1 }}>
+              Das ist ein Nebenchat{activeTitle ? ` („${activeTitle}“)` : ""}. Dein Hauptchat mit {visual.label} ist ein anderer.
+            </span>
+            <button
+              type="button"
+              className="btn sm primary"
+              onClick={() => void loadSessionHistory(sideChatTarget.id, canonicalTitle)}
+            >
+              Hauptchat öffnen
+            </button>
+          </div>
+        )}
         {wsState !== "connected" && (
           <div className="notice warn">
             <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
