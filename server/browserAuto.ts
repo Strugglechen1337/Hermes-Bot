@@ -90,6 +90,40 @@ export function planOwnBrowserRepairs(
   return restart;
 }
 
+/**
+ * Own browsers whose bot no longer exists. A browser is only reported after its bot was missing in two passes
+ * in a row, and never when the profiles folder itself looks empty or unreadable (wrong HERMES_HOME).
+ */
+export function planOrphanRemovals(
+  ownProfiles: string[],
+  existing: Set<string>,
+  profilesFolderUsable: boolean,
+  missingSeen: Map<string, number>
+): string[] {
+  const remove: string[] = [];
+  for (const profile of ownProfiles) {
+    if (!profilesFolderUsable || existing.has(profile)) {
+      missingSeen.delete(profile);
+      continue;
+    }
+    const n = (missingSeen.get(profile) ?? 0) + 1;
+    missingSeen.set(profile, n);
+    if (n >= 2) remove.push(profile);
+  }
+  return remove;
+}
+
+function removeOwnBrowser(profile: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const script = process.env.HERMES_POCKET_OWN_BROWSER_REMOVE_SCRIPT?.trim() || path.join(process.cwd(), "scripts", "browser-remove-own.sh");
+    if (!SAFE_PROFILE_NAME_RE.test(profile) || !fs.existsSync(script)) return resolve(false);
+    execFile("bash", [script, profile], { timeout: 180_000, cwd: browserDir() }, (err) => {
+      readOwnBrowsers(undefined, 0);
+      resolve(!err);
+    });
+  });
+}
+
 async function cdpAnswers(port: number): Promise<boolean> {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(2500) });
@@ -174,12 +208,29 @@ export function startBrowserAutoSync(): { stop: () => void } {
   const failedAt = new Map<string, number>();
   const fails = new Map<string, number>();
   const lastRepair = new Map<string, number>();
+  const missingSeen = new Map<string, number>();
   const run = async () => {
     if (running || !browsersInstalled()) return;
     running = true;
     try {
       // own browsers must stay reachable: restart one (container and its CDP forwarder) that stopped answering
-      const own = readOwnBrowsers(undefined, 0);
+      let own = readOwnBrowsers(undefined, 0);
+      // a deleted bot takes its own browser (containers, logins, data) with it; shared browsers stay
+      const profileNames = listProfiles().filter((n) => n !== "default");
+      const gone = planOrphanRemovals(
+        Object.keys(own),
+        new Set(profileNames),
+        fs.existsSync(path.join(hermesHome(), "profiles")),
+        missingSeen
+      );
+      for (const profile of gone) {
+        if (await removeOwnBrowser(profile)) {
+          console.log(`[hermes-pocket] bot ${profile} was deleted: its own browser was removed`);
+          missingSeen.delete(profile);
+          fails.delete(profile);
+        }
+      }
+      if (gone.length) own = readOwnBrowsers(undefined, 0);
       const up: Record<string, boolean> = {};
       for (const [profile, b] of Object.entries(own)) up[profile] = await cdpAnswers(b.cdpPort);
       for (const profile of planOwnBrowserRepairs(up, fails, lastRepair, Date.now())) {

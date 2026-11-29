@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AutoBrowserDeps, planOwnBrowserRepairs, runBrowserAutoSync } from "./browserAuto.js";
+import { type AutoBrowserDeps, planOrphanRemovals, planOwnBrowserRepairs, runBrowserAutoSync } from "./browserAuto.js";
 
 function makeDeps(over: Partial<AutoBrowserDeps> & { state: Record<string, { priv?: boolean; kind?: string; cdp?: boolean }> }) {
   const own: Record<string, { cdpPort: number; deskPort: number; label: string }> = {};
@@ -83,5 +83,27 @@ describe("own browser watchdog", () => {
     planOwnBrowserRepairs({ emma: false }, fails, last, 1);
     planOwnBrowserRepairs({ emma: true }, fails, last, 2);
     expect(planOwnBrowserRepairs({ emma: false }, fails, last, 3)).toEqual([]);
+  });
+});
+
+describe("own browser of a deleted bot", () => {
+  it("is removed only after the bot was missing twice in a row", () => {
+    const seen = new Map<string, number>();
+    expect(planOrphanRemovals(["emma"], new Set(["mia"]), true, seen)).toEqual([]);
+    expect(planOrphanRemovals(["emma"], new Set(["mia"]), true, seen)).toEqual(["emma"]);
+  });
+
+  it("forgets a missing bot that is back, and never removes while the profiles folder looks unusable", () => {
+    const seen = new Map<string, number>();
+    planOrphanRemovals(["emma"], new Set(), true, seen);
+    expect(planOrphanRemovals(["emma"], new Set(["emma"]), true, seen)).toEqual([]);
+    expect(planOrphanRemovals(["emma"], new Set(), true, seen)).toEqual([]); // counter restarted
+    expect(planOrphanRemovals(["emma"], new Set(), false, seen)).toEqual([]);
+    expect(planOrphanRemovals(["emma"], new Set(), false, seen)).toEqual([]);
+  });
+
+  it("leaves bots that still exist alone", () => {
+    const seen = new Map<string, number>();
+    for (let i = 0; i < 3; i++) expect(planOrphanRemovals(["emma", "mia"], new Set(["emma", "mia"]), true, seen)).toEqual([]);
   });
 });
