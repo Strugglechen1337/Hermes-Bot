@@ -66,6 +66,32 @@ New chats use it; running chats keep the old setting. The live view is served *t
 `bash ~/hermes-bots/scripts/doctor.sh` lists app, Hermes, both browsers, timers and Tailscale with ✅/⚠️/❌.
 In the app: **Account → Systemcheck → Jetzt prüfen**.
 
+## Without Tailscale: only inside your home network
+
+No admin rights for Tailscale (company laptop), or you only need it at home? Give the app a **valid HTTPS name inside your
+LAN**. Pure `http://<server-ip>:9135` would work for chatting, but notifications, clipboard, microphone and the home-screen app
+need HTTPS. Any reverse proxy with a real certificate does it, for example Caddy with a wildcard certificate from a free
+DuckDNS name that points to the server's LAN address (`*.example.duckdns.org -> 192.168.x.y`):
+
+```caddy
+# one site, LAN only; the app keeps its own Hermes login
+@bots_denied {
+	host bots.{$DOMAIN}
+	not remote_ip 192.168.0.0/16 127.0.0.1 ::1
+}
+handle @bots_denied { respond 403 }
+
+@bots host bots.{$DOMAIN}
+handle @bots {
+	header -Strict-Transport-Security
+	reverse_proxy 127.0.0.1:9135
+}
+```
+
+Then open `https://bots.<your-name>.duckdns.org` on any device in the same network, no software to install. Away from home use a
+VPN (WireGuard, Tailscale, your router's VPN). The proxy must pass `Host`, `X-Forwarded-Proto` and `X-Forwarded-Host`
+(Caddy does this by default).
+
 ## Updating, backups, uninstall
 
 | What | How |

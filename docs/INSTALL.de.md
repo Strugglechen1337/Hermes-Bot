@@ -66,6 +66,32 @@ Neue Chats nutzen es, laufende Chats behalten die alte Einstellung. Die Live-Ans
 `bash ~/hermes-bots/scripts/doctor.sh` listet App, Hermes, beide Browser, Timer und Tailscale mit ✅/⚠️/❌.
 In der App: **Konto → Systemcheck → Jetzt prüfen**.
 
+## Ohne Tailscale: nur im Heimnetz
+
+Keine Adminrechte für Tailscale (Firmen-Laptop), oder du brauchst die App nur zuhause? Gib der App einen **gültigen HTTPS-Namen
+im eigenen Netz**. Reines `http://<server-ip>:9135` reicht zum Chatten, aber Mitteilungen, Zwischenablage, Mikrofon und die
+Home-Bildschirm-App brauchen HTTPS. Jeder Reverse-Proxy mit echtem Zertifikat macht das, zum Beispiel Caddy mit einem
+Wildcard-Zertifikat von einem kostenlosen DuckDNS-Namen, der auf die LAN-Adresse des Servers zeigt (`*.beispiel.duckdns.org -> 192.168.x.y`):
+
+```caddy
+# eine Site, nur LAN; die App behält ihren eigenen Hermes-Login
+@bots_denied {
+	host bots.{$DOMAIN}
+	not remote_ip 192.168.0.0/16 127.0.0.1 ::1
+}
+handle @bots_denied { respond 403 }
+
+@bots host bots.{$DOMAIN}
+handle @bots {
+	header -Strict-Transport-Security
+	reverse_proxy 127.0.0.1:9135
+}
+```
+
+Danach `https://bots.<dein-name>.duckdns.org` auf jedem Gerät im selben Netz öffnen, es muss nichts installiert werden. Unterwegs ein VPN
+nutzen (WireGuard, Tailscale, das VPN deines Routers). Der Proxy muss `Host`, `X-Forwarded-Proto` und `X-Forwarded-Host` durchreichen
+(Caddy macht das von selbst).
+
 ## Aktualisieren, Backups, Entfernen
 
 | Was | Wie |
