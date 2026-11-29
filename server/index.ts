@@ -8,6 +8,8 @@ import { startHermesPushWatcher } from "./pushWatcher.js";
 import { attachHermesWsBridge } from "./wsBridge.js";
 import { startLoginWatcher } from "./loginWatcher.js";
 import { syncGuidanceToAllProfiles } from "./guidanceSync.js";
+import { installCrashHandlers, reportPreviousCrash } from "./crashReport.js";
+import { logSelfCheckProblems } from "./selfCheck.js";
 import { handleDeskHttp, handleDeskUpgrade, isDeskUpgrade } from "./deskProxy.js";
 
 const MIME_TYPES: Record<string, string> = {
@@ -107,12 +109,18 @@ const isEntrypoint =
   process.argv[1]?.replace(/\\/g, "/").endsWith("/index.ts");
 
 if (isEntrypoint) {
+  installCrashHandlers();
   const config = resolveConfig();
   const server = createHermesPocketServer(config);
   const synced = syncGuidanceToAllProfiles();
   if (synced.length) console.log(`[hermes-pocket] bot guidance refreshed for ${synced.length} profile(s)`);
   const pushWatcher = startHermesPushWatcher();
   const loginWatcher = startLoginWatcher();
+  const startupChecks = setTimeout(() => {
+    void reportPreviousCrash();
+    void logSelfCheckProblems();
+  }, 20_000);
+  startupChecks.unref();
   server.on("close", () => {
     pushWatcher.stop();
     loginWatcher.stop();

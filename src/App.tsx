@@ -91,6 +91,7 @@ import {
 } from "./lib/hermesApi";
 import { hermesWs, type WsConnectionState } from "./lib/hermesWs";
 import { startFreshSessionsForAll } from "./lib/freshSessions";
+import { fetchSelfCheck, type SelfCheckItem } from "./lib/hermesApi";
 import {
   getStoredVaultPinHash,
   hasVaultPin,
@@ -218,6 +219,8 @@ export const App: React.FC = () => {
   });
   const [pushBusy, setPushBusy] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [checkBusy, setCheckBusy] = useState(false);
+  const [checkResult, setCheckResult] = useState<SelfCheckItem[] | null>(null);
   const [freshBusy, setFreshBusy] = useState(false);
   const [freshFeedback, setFreshFeedback] = useState<string | null>(null);
   const [autoApproveSafe, setAutoApproveSafe] = useState<boolean>(() => loadAutoApproveSafe());
@@ -1677,6 +1680,40 @@ export const App: React.FC = () => {
 
         <div className="card" style={{ marginBottom: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.9rem", marginBottom: 6 }}>
+            <ShieldCheck size={16} />
+            <span>Systemcheck</span>
+          </div>
+          <p style={{ margin: "0 0 10px", fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+            Prüft, ob jeder Bot seinen Hauptchat hat und ob Ordner, Browser und Datenbanken erreichbar sind.
+          </p>
+          <button
+            type="button"
+            className="btn sm"
+            disabled={checkBusy}
+            onClick={() => {
+              setCheckBusy(true);
+              void fetchSelfCheck()
+                .then((r) => setCheckResult(r.checks))
+                .catch(() => setCheckResult([{ name: "Systemcheck", status: "fail", detail: "konnte nicht ausgeführt werden" }]))
+                .finally(() => setCheckBusy(false));
+            }}
+          >
+            {checkBusy ? "Prüfe…" : "Jetzt prüfen"}
+          </button>
+          {checkResult && (
+            <ul style={{ listStyle: "none", margin: "10px 0 0", padding: 0, display: "grid", gap: 4, fontSize: "0.78rem" }}>
+              {checkResult.map((c) => (
+                <li key={c.name}>
+                  {c.status === "ok" ? "✅" : c.status === "warn" ? "⚠️" : "❌"} <strong>{c.name}</strong>
+                  <span style={{ color: "var(--text-secondary)" }}> · {c.detail}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.9rem", marginBottom: 6 }}>
             <RefreshCw size={16} />
             <span>Neues Modell übernehmen</span>
           </div>
@@ -2015,7 +2052,7 @@ export const App: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v2.8.3"}
+                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v2.9.0"}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
                 {updateStatus

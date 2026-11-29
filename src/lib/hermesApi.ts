@@ -1017,3 +1017,13 @@ export async function fetchBotChatId(profile: string, title: string): Promise<st
   );
   return typeof data.sessionId === "string" && data.sessionId ? data.sessionId : null;
 }
+
+export interface SelfCheckItem {
+  name: string;
+  status: "ok" | "warn" | "fail";
+  detail: string;
+}
+
+export async function fetchSelfCheck(): Promise<{ ok: boolean; checkedAt: number; checks: SelfCheckItem[] }> {
+  return requestJson("/api/pocket/selfcheck");
+}

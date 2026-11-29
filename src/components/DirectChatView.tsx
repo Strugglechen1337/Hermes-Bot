@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -198,6 +198,9 @@ interface QueuedAttachment {
   previewUrl?: string;
 }
 
+const INITIAL_VISIBLE_MESSAGES = 100;
+const VISIBLE_MESSAGES_STEP = 100;
+
 /** Bot whose live browser is open; survives a remount of the chat (e.g. on rotation). */
 let browserDesktopOpenFor: string | null = null;
 
@@ -251,6 +254,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [liveStatus, setLiveStatus] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [mainChatId, setMainChatId] = useState<string | null>(null);
+  // Long chats render only the newest messages first (a phone struggles with 600 bubbles).
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
+  const expandScrollRef = useRef<{ height: number; top: number } | null>(null);
   const [liveHandoffs, setLiveHandoffs] = useState<BotHandoff[]>([]);
   const [botActivity, setBotActivity] = useState<BotActivityMap>({});
   const [pendingApproval, setPendingApproval] = useState<HermesPendingApproval | null>(null);
@@ -1091,6 +1097,19 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   );
 
   loadingChatRef.current = loadingChat;
+
+  useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE_MESSAGES);
+  }, [profile.name, activeSessionId]);
+  // Searching needs every message in the DOM so a hit can be scrolled to.
+  const renderFrom = inChatSearchOpen ? 0 : Math.max(0, messages.length - visibleCount);
+  useLayoutEffect(() => {
+    const before = expandScrollRef.current;
+    const el = scrollRef.current;
+    if (!before || !el) return;
+    expandScrollRef.current = null;
+    el.scrollTop = before.top + (el.scrollHeight - before.height);
+  }, [visibleCount]);
 
   // Opened a chat that is not the bot's main chat (push link, search hit, history): offer a way back.
   const sideChatTarget = useMemo(() => {
@@ -2243,6 +2262,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       )}
 
       <div ref={scrollRef} className="chat-messages" onScroll={handleMessagesScroll}>
+        {renderFrom > 0 && messages.length > 0 && !loadingChat && (
+          <button
+            type="button"
+            className="btn sm"
+            style={{ alignSelf: "center", margin: "6px 0" }}
+            onClick={() => {
+              const el = scrollRef.current;
+              if (el) expandScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
+              setVisibleCount((c) => c + VISIBLE_MESSAGES_STEP);
+            }}
+          >
+            Ältere Nachrichten anzeigen ({renderFrom})
+          </button>
+        )}
         {sideChatTarget && (
           <div className="notice" style={{ alignItems: "center" }}>
             <span style={{ flex: 1 }}>
@@ -2287,6 +2320,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           </div>
         ) : (
           messages.map((msg, i) => {
+            if (i < renderFrom) return null;
             const curMs = toTimestampMs(msg.timestamp);
             const prevMs = i > 0 ? toTimestampMs(messages[i - 1].timestamp) : null;
             const showDivider =
