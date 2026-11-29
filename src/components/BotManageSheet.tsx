@@ -7,6 +7,7 @@ import {
   Cpu,
   EyeOff,
   Lock,
+  Monitor,
   Pencil,
   Pin,
   Sparkles,
@@ -46,6 +47,9 @@ export interface BotManageSheetProps {
   isPinned?: boolean;
   pushEnabled?: boolean;
   pushGlobalEnabled?: boolean;
+  /** Which shared browser the bot uses; undefined = browsers are not installed. */
+  browserKind?: "none" | "research" | "shopping";
+  onChangeBrowserKind?: (kind: "none" | "research" | "shopping") => void;
   onTogglePush?: () => void;
   onToggleChief?: () => void;
   onTogglePin?: () => void;
@@ -77,6 +81,8 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
   isPinned = false,
   pushEnabled = true,
   pushGlobalEnabled = true,
+  browserKind,
+  onChangeBrowserKind,
   onTogglePush,
   onToggleChief,
   onTogglePin,
@@ -148,6 +154,47 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
           {isPrivate && (
             <UiRow icon={<BellOff size={18} />} label="Mitteilungen" value="Privat, immer aus" />
           )}
+        </UiGroup>
+      )}
+
+      {browserKind !== undefined && onChangeBrowserKind && !isPrivate && (
+        <UiGroup title="Browser">
+          <div className="ui-row ui-row-static">
+            <span className="ui-row-icon">
+              <Monitor size={18} />
+            </span>
+            <span className="ui-row-label">
+              Browser dieses Bots
+              <span className="ui-row-hint">
+                {browserKind === "shopping"
+                  ? "Einkauf, mit deinen Anmeldungen"
+                  : browserKind === "research"
+                    ? "Recherche, nur lesen"
+                    : "kein Browser"}
+              </span>
+            </span>
+          </div>
+          <div className="ui-row-extra">
+            <div className="sound-seg" role="group" aria-label="Browser wählen">
+              {(
+                [
+                  ["none", "Kein"],
+                  ["research", "Recherche"],
+                  ["shopping", "Einkauf"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={browserKind === value ? "on" : ""}
+                  disabled={saving}
+                  onClick={() => onChangeBrowserKind(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         </UiGroup>
       )}
 

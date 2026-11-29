@@ -12,7 +12,8 @@
 # Afterwards connect bots with connect-bot.sh (see the printed next steps).
 #
 # Environment: HERMES_BROWSER_DIR (default ~/hermes-browser), HB_SYSTEMD_DIR, HB_WAIT,
-#              HB_DRY_RUN=1 (write files only: no Docker, no systemd; used by the tests).
+#              HB_DRY_RUN=1 (write files only: no Docker, no systemd; used by the tests),
+#              HB_NO_SYSTEMD=1 (do not enable the timers), HB_SHOP_CDP/HB_SHOP_DESK/HB_RES_CDP/HB_RES_DESK/HB_PREFIX (ports, container names).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -20,6 +21,9 @@ DIR="${HERMES_BROWSER_DIR:-$HOME/hermes-browser}"
 SYSTEMD_DIR="${HB_SYSTEMD_DIR:-$HOME/.config/systemd/user}"
 WAIT="${HB_WAIT:-5}"
 DRY="${HB_DRY_RUN:-0}"
+# Ports and container prefix can be changed (the defaults are what the app expects).
+SHOP_CDP="${HB_SHOP_CDP:-9223}"
+RES_CDP="${HB_RES_CDP:-9224}"
 
 say() { printf '%s\n' "$*"; }
 fail() { say "❌  $*"; exit 1; }
@@ -57,6 +61,9 @@ PASSWORD=${pw}
 PUID=$(id -u)
 PGID=$(id -g)
 EOF
+  for v in HB_SHOP_CDP HB_SHOP_DESK HB_RES_CDP HB_RES_DESK HB_PREFIX; do
+    [ -n "${!v:-}" ] && echo "$v=${!v}" >> "$DIR/.env"
+  done
   chmod 600 "$DIR/.env"
   say "✅  Created $DIR/.env with a random password (mode 600)"
 else
@@ -70,11 +77,11 @@ if [ "$DRY" != "1" ]; then
   ok=0
   for _ in $(seq 1 24); do
     sleep "$WAIT"
-    if curl -fs http://127.0.0.1:9223/json/version >/dev/null 2>&1 \
-      && curl -fs http://127.0.0.1:9224/json/version >/dev/null 2>&1; then ok=1; break; fi
+    if curl -fs "http://127.0.0.1:${SHOP_CDP}/json/version" >/dev/null 2>&1 \
+      && curl -fs "http://127.0.0.1:${RES_CDP}/json/version" >/dev/null 2>&1; then ok=1; break; fi
   done
-  [ "$ok" = "1" ] || fail "The browsers did not answer on 9223/9224. Check: cd $DIR && docker compose logs --tail 50"
-  say "✅  Shopping browser (9223) and research browser (9224) are up"
+  [ "$ok" = "1" ] || fail "The browsers did not answer on ${SHOP_CDP}/${RES_CDP}. Check: cd $DIR && docker compose logs --tail 50"
+  say "✅  Shopping browser (${SHOP_CDP}) and research browser (${RES_CDP}) are up"
 fi
 
 # 5. timers
@@ -82,7 +89,7 @@ mkdir -p "$SYSTEMD_DIR"
 for u in hermes-browser-update.service hermes-browser-update.timer hermes-browser-backup.service hermes-browser-backup.timer; do
   cp "$here/systemd/$u" "$SYSTEMD_DIR/$u"
 done
-if [ "$DRY" != "1" ] && command -v systemctl >/dev/null 2>&1 && [ "$(uname -s)" = "Linux" ]; then
+if [ "$DRY" != "1" ] && [ "${HB_NO_SYSTEMD:-0}" != "1" ] && command -v systemctl >/dev/null 2>&1 && [ "$(uname -s)" = "Linux" ]; then
   systemctl --user daemon-reload
   systemctl --user enable --now hermes-browser-update.timer hermes-browser-backup.timer
   command -v loginctl >/dev/null 2>&1 && loginctl enable-linger "$USER" 2>/dev/null || true

@@ -61,6 +61,7 @@ import { BotAvatar } from "./BotAvatar";
 import { BotManageSheet } from "./BotManageSheet";
 import { DirectChatView } from "./DirectChatView";
 import { useBotActivity } from "../lib/useBotActivity";
+import { assignBrowser, fetchBrowserAssignment, type BrowserKind } from "../lib/hermesApi";
 import { workLabel } from "../lib/liveActivity";
 import { resolveHandoffTarget } from "../lib/botHandoff";
 import { ConfirmSheet } from "./ConfirmSheet";
@@ -190,6 +191,20 @@ export const BotsView: React.FC<BotsViewProps> = ({
 
   // Manage / Edit Bot Sheet
   const [manageProfile, setManageProfile] = useState<HermesProfile | null>(null);
+  const [manageBrowser, setManageBrowser] = useState<BrowserKind | undefined>(undefined);
+  useEffect(() => {
+    setManageBrowser(undefined);
+    if (!manageProfile) return;
+    let cancelled = false;
+    void fetchBrowserAssignment(manageProfile.name)
+      .then((r) => {
+        if (!cancelled && r.installed && !r.private) setManageBrowser(r.kind);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [manageProfile]);
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editSoul, setEditSoul] = useState("");
@@ -692,6 +707,13 @@ export const BotsView: React.FC<BotsViewProps> = ({
               !pushPreferences.disabledBots.includes(manageProfile.name)
             }
             pushGlobalEnabled={pushPreferences.globalEnabled}
+            browserKind={manageBrowser}
+            onChangeBrowserKind={(kind) => {
+              const target = manageProfile;
+              const previous = manageBrowser;
+              setManageBrowser(kind);
+              void assignBrowser(target.name, kind).catch(() => setManageBrowser(previous));
+            }}
             onTogglePush={
               !privateSet.has(manageProfile.name) && onToggleBotPush
                 ? () => {

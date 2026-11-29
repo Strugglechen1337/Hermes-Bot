@@ -3,7 +3,7 @@
 services:
   browser:
     image: lscr.io/linuxserver/chromium:latest
-    container_name: hermes-browser
+    container_name: ${HB_PREFIX:-hermes-browser}
     restart: unless-stopped
     shm_size: "1gb"
     env_file: .env
@@ -16,22 +16,22 @@ services:
     volumes:
       - ./config:/config
     ports:
-      - "127.0.0.1:3000:3000"
-      - "127.0.0.1:9223:9223"
+      - "127.0.0.1:${HB_SHOP_DESK:-3000}:3000"
+      - "127.0.0.1:${HB_SHOP_CDP:-9223}:9223"
     deploy:
       resources:
         limits:
           memory: 3g
   cdp-forward:
     image: alpine/socat:latest
-    container_name: hermes-browser-cdp
+    container_name: ${HB_PREFIX:-hermes-browser}-cdp
     restart: unless-stopped
     network_mode: "service:browser"
     command: TCP-LISTEN:9223,fork,reuseaddr TCP:127.0.0.1:9222
   # Research-only browser: no logins, no purchases. Used by all non-private bots except the shopping bot.
   browser-research:
     image: lscr.io/linuxserver/chromium:latest
-    container_name: hermes-browser-research
+    container_name: ${HB_PREFIX:-hermes-browser}-research
     restart: unless-stopped
     shm_size: "1gb"
     env_file: .env
@@ -44,15 +44,15 @@ services:
     volumes:
       - ./config-research:/config
     ports:
-      - "127.0.0.1:3010:3000"
-      - "127.0.0.1:9224:9223"
+      - "127.0.0.1:${HB_RES_DESK:-3010}:3000"
+      - "127.0.0.1:${HB_RES_CDP:-9224}:9223"
     deploy:
       resources:
         limits:
           memory: 2g
   cdp-forward-research:
     image: alpine/socat:latest
-    container_name: hermes-browser-research-cdp
+    container_name: ${HB_PREFIX:-hermes-browser}-research-cdp
     restart: unless-stopped
     network_mode: "service:browser-research"
     command: TCP-LISTEN:9223,fork,reuseaddr TCP:127.0.0.1:9222
