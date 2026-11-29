@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v2.7.0 — Production Live & Active**  
+Current Status: **v2.8.0 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -48,3 +48,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Shared folder (v2.5.0):** folder icon in the header opens `SharedFilesSheet` (upload, subfolders, download, delete→hidden `.papierkorb`). Server `server/sharedFiles.ts`, route `/api/pocket/files` (GET list/download, PUT upload ≤50 MB, POST mkdir/delete), root `~/hermes-shared` (env `HERMES_POCKET_SHARED_DIR`). Path traversal/symlink-safe, files always served as attachment (images/PDF inline) with nosniff + sandbox CSP. Bots use it through normal file tools; guidance in `shared/botAutonomy.ts` (never store secrets/private content there).
 - **Hand-offs & history fix (v2.6.0):** `message_agent` calls are read from the stored `tool_calls` (`src/lib/botHandoff.ts`) and shown as a card "Bot → Bot: message" (`HandoffCard`); the latest card shows live whether each target works (`server/botActivity.ts`, route `/api/pocket/bot-activity`: newest message row <45 s, yes/no only, private bots never reported) plus a "X arbeitet gerade…" pill. History fix: the chat's session list excludes routine/helper sources server-side (`exclude_sources`, `order=recent`) and `pickPreferredBotSession` only accepts known conversation sources, so bots with many cron runs no longer open blank.
 - **New chat for all bots (v2.7.0):** Account sheet → "Neues Modell übernehmen" → "Alle Bots: neuer Chat" (`src/lib/freshSessions.ts`): per bot the current canonical chat is renamed (stays in history) and a new one is created so the bot's currently configured model applies; working bots are skipped, private bots get "Privater Chat".
+- **One chat per bot (v2.8.0):** `pickPreferredBotSession(sessions, canonicalTitle)` is the single rule for chat view, unread badge and pushes: canonical chat ("Bot Chat"/"Privater Chat") first, else newest session with messages, never routine/helper/unknown-source or empty sessions; the unread poll lists non-routine sessions too. The open chat re-syncs with the stored history 0.8 s after loading and every 8 s.

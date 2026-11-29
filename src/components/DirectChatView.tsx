@@ -742,12 +742,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         });
     };
     const onResume = () => syncLatestMessages(true);
+    const onKick = () => syncLatestMessages(false);
+    window.addEventListener("hp:chat-sync", onKick);
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("online", onResume);
-    const pollTimer = window.setInterval(() => syncLatestMessages(false), 12_000);
+    const pollTimer = window.setInterval(() => syncLatestMessages(false), 8_000);
     return () => {
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("online", onResume);
+      window.removeEventListener("hp:chat-sync", onKick);
       window.clearInterval(pollTimer);
     };
   }, [onMarkBotRead, profile.name, scrollIfNearBottom]);
@@ -940,7 +943,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         const list = existingSessions ?? sessions;
         const hasCanonical = list.some((s) => (s.title || "").trim() === canonicalTitle);
         if (!hasCanonical) {
-          const existing = pickPreferredBotSession(list);
+          const existing = pickPreferredBotSession(list, canonicalTitle);
           if (existing) {
             await renameSession(existing.id, canonicalTitle, profile.name).catch(() => null);
           }
@@ -1031,7 +1034,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           // Always attach directly to the bot's existing most-recent interactive session
           // (including canonical "Bot Chat") instead of calling `session.create`, which
           // could spawn a blank session when the existing session has a different source.
-          const preferred = pickPreferredBotSession(list);
+          const preferred = pickPreferredBotSession(list, canonicalTitle);
           if (preferred) {
             await loadSessionHistory(preferred.id, preferred.title || canonicalTitle);
             return;
@@ -1069,6 +1072,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   );
 
   loadingChatRef.current = loadingChat;
+
+  // The first view of a chat comes from the live snapshot; compare it with the stored history
+  // right away so nothing that arrived meanwhile (routine results, teammate replies) is missing.
+  useEffect(() => {
+    if (loadingChat || !activeSessionId) return;
+    const t = window.setTimeout(() => window.dispatchEvent(new Event("hp:chat-sync")), 800);
+    return () => window.clearTimeout(t);
+  }, [loadingChat, activeSessionId]);
 
   // Hand-offs to other bots: newest one from the history plus the ones seen live in this turn.
   const latestHistoryHandoffIdx = useMemo(() => {

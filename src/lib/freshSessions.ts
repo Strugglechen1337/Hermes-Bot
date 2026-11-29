@@ -30,7 +30,7 @@ export async function startFreshSession(profileName: string, isPrivate: boolean)
   const canonicalTitle = isPrivate ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE;
   const sessions = await fetchSessions(profileName, 30, { excludeBackground: true });
   const current =
-    sessions.find((s) => (s.title || "").trim() === canonicalTitle) ?? pickPreferredBotSession(sessions);
+    sessions.find((s) => (s.title || "").trim() === canonicalTitle) ?? pickPreferredBotSession(sessions, canonicalTitle);
   const archived = archiveTitle();
   if (current && (current.title || "").trim() === canonicalTitle) {
     await Promise.all([

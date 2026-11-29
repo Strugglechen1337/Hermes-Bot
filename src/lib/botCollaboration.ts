@@ -78,27 +78,30 @@ function isBackgroundSession(session: HermesSessionSummary): boolean {
   return false;
 }
 
+function lastActiveMs(s: HermesSessionSummary): number {
+  return toTimestampMs(s.last_active) ?? toTimestampMs(s.started_at) ?? 0;
+}
+
 /**
- * Selects the most up-to-date interactive session for a bot:
- * 1. Sort interactive sessions strictly newest-first by `last_active` / `started_at`.
- * 2. Prefer the newest interactive session (so newly started chats are never
- *    replaced by an older "Bot Chat" when leaving and re-entering).
- * 3. Fall back to canonical "Bot Chat" if timestamps tie or are missing.
+ * Selects THE chat of a bot, the same one for the chat view, the unread badge and pushes:
+ * 1. The bot's canonical chat ("Bot Chat" / "Privater Chat", newest if several). Hermes delivers
+ *    teammate messages and routine results into it, and "new chat" re-creates it.
+ * 2. Otherwise the newest real conversation that has messages (an empty, just-created session
+ *    never hides the history).
+ * 3. Otherwise the newest conversation.
+ * Routine, helper and unknown-source sessions are never picked.
  */
 export function pickPreferredBotSession(
-  sessions: HermesSessionSummary[]
+  sessions: HermesSessionSummary[],
+  canonicalTitle: string = BOT_CHAT_TITLE
 ): HermesSessionSummary | null {
   const interactive = sessions.filter((s) => !isBackgroundSession(s));
   if (interactive.length === 0) return null;
+  const newestFirst = (a: HermesSessionSummary, b: HermesSessionSummary) => lastActiveMs(b) - lastActiveMs(a);
 
-  const sorted = [...interactive].sort((a, b) => {
-    const ta = toTimestampMs(a.last_active) ?? toTimestampMs(a.started_at) ?? 0;
-    const tb = toTimestampMs(b.last_active) ?? toTimestampMs(b.started_at) ?? 0;
-    if (tb !== ta) return tb - ta;
-    const aCanon = (a.title || "").trim() === BOT_CHAT_TITLE ? 1 : 0;
-    const bCanon = (b.title || "").trim() === BOT_CHAT_TITLE ? 1 : 0;
-    return bCanon - aCanon;
-  });
+  const canonical = interactive.filter((s) => (s.title || "").trim() === canonicalTitle).sort(newestFirst);
+  if (canonical.length > 0) return canonical[0];
 
-  return sorted[0] || null;
+  const withMessages = interactive.filter((s) => s.message_count === undefined || s.message_count > 0);
+  return [...(withMessages.length > 0 ? withMessages : interactive)].sort(newestFirst)[0] || null;
 }

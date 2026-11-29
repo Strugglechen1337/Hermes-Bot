@@ -3,7 +3,7 @@ import type {
   HermesRoom,
   HermesSessionSummary,
 } from "../../shared/types";
-import { BOT_CHAT_TITLE } from "./botCollaboration";
+import { BOT_CHAT_TITLE, pickPreferredBotSession } from "./botCollaboration";
 import { toTimestampMs } from "./format";
 import { PRIVATE_CHAT_TITLE } from "./privateVault";
 import { stripSecretRequestTag } from "./secretDetection";
@@ -116,8 +116,9 @@ export function pickSessionForUnreadCheck(
 ): HermesSessionSummary | null {
   if (!Array.isArray(sessions) || sessions.length === 0) return null;
   const canonicalTitle = isPrivateBot ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE;
-  const canonical = sessions.find((s) => (s.title || "").trim() === canonicalTitle);
-  if (canonical) return canonical;
+  // Same choice as the chat view, so the badge always refers to the chat that is shown.
+  const preferred = pickPreferredBotSession(sessions, canonicalTitle);
+  if (preferred) return preferred;
   const nonSubagent = sessions.find((s) => !isInternalSubagentSession(s));
   return nonSubagent || sessions[0] || null;
 }

@@ -96,4 +96,23 @@ describe("botCollaboration", () => {
     expect(pickPreferredBotSession(sessions)?.id).toBe("s-chat");
     expect(pickPreferredBotSession(sessions.slice(0, 3))).toBeNull();
   });
+
+  it("keeps the real history: canonical chat beats newer side chats and empty fresh sessions", () => {
+    // Haupt-Bot: a newer side chat from another client must not replace "Bot Chat".
+    const main = [
+      { id: "side", title: "Home Assistent api key", source: "local", last_active: 500, message_count: 127 },
+      { id: "canon", title: BOT_CHAT_TITLE, source: "local", last_active: 400, message_count: 79 },
+      { id: "tool", title: "Mit OK antworten", source: "tool", last_active: 900, message_count: 2 },
+    ] as unknown as HermesSessionSummary[];
+    expect(pickPreferredBotSession(main)?.id).toBe("canon");
+    // Private bot: its own canonical title, an empty newer session must not hide it.
+    const priv = [
+      { id: "empty", title: null, source: "gui", last_active: 900, message_count: 0 },
+      { id: "hi", title: "Hi Emma", source: "local", last_active: 800, message_count: 2 },
+      { id: "priv", title: "Privater Chat", source: "local", last_active: 700, message_count: 58 },
+    ] as unknown as HermesSessionSummary[];
+    expect(pickPreferredBotSession(priv, "Privater Chat")?.id).toBe("priv");
+    // No canonical chat: newest session with messages, not the empty one.
+    expect(pickPreferredBotSession(priv.slice(0, 2))?.id).toBe("hi");
+  });
 });
