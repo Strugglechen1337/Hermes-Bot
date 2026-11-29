@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.0.3 — Production Live & Active**  
+Current Status: **v4.1.0 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -76,5 +76,6 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Routine name (v4.0.1):** an active routine now shows its name ("Routine: Mika: Wichtige Mails melden") instead of "führt eine Routine aus": taken from the cron session title (`<name> · Nov 29 08:00`) or the "Cronjob Response: <name>" line (`routineNameFrom` in `server/botActivity.ts`).
 - **Tab logo (v4.0.2):** the Bots tab uses `BotsLogoIcon` (our winged helmet as a one-colour `currentColor` icon) instead of the generic robot.
 - **Monthly briefing clean-up (v4.0.3):** `server/pagesCleanup.ts` deletes Briefings & Seiten (`.data/pages`) created before the first of the current month (first run 3 min after start, then every 6 h; pages without a date are kept). Preference `pagesMonthlyCleanup` (default on, switch in the pages sheet). Deleted pages stay in the daily data backup for up to 7 days.
+- **Group pictures (v4.1.0):** group settings sheet has a camera button; `server/groupAvatars.ts` stores one 320x320 JPEG per room in `.data/group-avatars/<sha1(room id)>.jpg` (route `/api/pocket/group-avatars`, GET/PUT/DELETE, JPEG-only, max 400 KB, session + same-origin). Shown in the group list and chat header via `src/lib/groupAvatars.ts`.
 - **Writing style (v3.9.0):** bot menu → Schreibstil (`BotStyleEditor`): tone (Wie bisher/Professionell/Herzlich/Verspielt/Kurz & knapp/Eigener Stil), length, emojis, "Für alle Bots übernehmen". `server/botStyle.ts` keeps ONE managed section "## Schreibstil (von Hermes Bots verwaltet)" at the end of the bot's SOUL.md (marker comment holds the values), says it only changes tone and wording, never rules/safety/tasks; the shared guidance section is replaced independently (tested together). Backups `SOUL.md.bak-style-<time>` (newest 5). Route `/api/pocket/bot-style`. Takes effect in new chats.
 - **Install routine (v3.6.0):** `deploy/hermes-browser/install.sh` (Docker check, files to ~/hermes-browser, random desktop password in .env mode 600, containers + health wait, weekly update + daily backup timers from `systemd/`), `connect-bot.sh <profile> shopping|research [--dry-run]` (sets browser.cdp_url with backup), `test-install.sh` (offline, passes on Linux). `scripts/install.sh` takes `--with-browsers` / `HERMES_BOTS_WITH_BROWSERS=1`. Docs: `docs/INSTALL.md`, `INSTALL.de.md`, `INSTALL-FOR-AI.md` (agent playbook).

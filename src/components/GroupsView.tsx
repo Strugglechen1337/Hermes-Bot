@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertCircle,
   ArrowUp,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -30,6 +31,13 @@ import { buildGroupMembersPayload } from "../lib/botCollaboration";
 import { getBotVisual, getProfileAvatarByName } from "../lib/botTheme";
 import { formatRelativeTime, formatShortTime, randomClientId, toTimestampMs } from "../lib/format";
 import { transcribeAudioBlob } from "../lib/hermesApi";
+import {
+  clearGroupAvatar,
+  groupAvatarUrl,
+  prepareGroupAvatarBlob,
+  saveGroupAvatar,
+  useGroupAvatars,
+} from "../lib/groupAvatars";
 import { hermesWs, type WsConnectionState } from "../lib/hermesWs";
 import {
   extractPackageCards,
@@ -65,6 +73,7 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
   onMarkGroupRead,
 }) => {
   const [rooms, setRooms] = useState<HermesRoom[]>([]);
+  const groupPics = useGroupAvatars(useMemo(() => rooms.map((r) => r.room_id), [rooms]));
   const [capabilities, setCapabilities] = useState<HermesGroupsCapabilities | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -306,9 +315,17 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
               >
                 <div
                   className="avatar"
-                  style={{ background: "linear-gradient(135deg, #6366f1 0%, #f59e0b 100%)" }}
+                  style={{ background: "linear-gradient(135deg, #6366f1 0%, #f59e0b 100%)", overflow: "hidden" }}
                 >
-                  <Users size={20} color="#090b10" />
+                  {groupPics[room.room_id] ? (
+                    <img
+                      src={groupAvatarUrl(room.room_id, groupPics[room.room_id])}
+                      alt=""
+                      style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                    />
+                  ) : (
+                    <Users size={20} color="#090b10" />
+                  )}
                 </div>
                 <div className="bot-card-body">
                   <div className="bot-card-row">
@@ -466,6 +483,9 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   onDisbanded,
 }) => {
   const [events, setEvents] = useState<HermesRoomEvent[]>([]);
+  const roomPicVersion = useGroupAvatars(useMemo(() => [room.room_id], [room.room_id]))[room.room_id];
+  const [savingPic, setSavingPic] = useState(false);
+  const picInputRef = useRef<HTMLInputElement | null>(null);
   const [roomState, setRoomState] = useState<HermesRoomState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -803,6 +823,29 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     }
   }
 
+  async function handlePickRoomPic(file: File | undefined) {
+    if (!file) return;
+    setSavingPic(true);
+    try {
+      await saveGroupAvatar(room.room_id, await prepareGroupAvatarBlob(file));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gruppenbild konnte nicht gespeichert werden.");
+    } finally {
+      setSavingPic(false);
+    }
+  }
+
+  async function handleRemoveRoomPic() {
+    setSavingPic(true);
+    try {
+      await clearGroupAvatar(room.room_id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gruppenbild konnte nicht entfernt werden.");
+    } finally {
+      setSavingPic(false);
+    }
+  }
+
   async function handleDisbandRoom() {
     setDisbanding(true);
     try {
@@ -867,7 +910,15 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           className="glass-title-pill"
           onClick={() => setShowContextSheet(true)}
         >
-          <Users size={16} />
+          {roomPicVersion ? (
+            <img
+              src={groupAvatarUrl(room.room_id, roomPicVersion)}
+              alt=""
+              style={{ width: 24, height: 24, borderRadius: "50%", objectFit: "cover", display: "block" }}
+            />
+          ) : (
+            <Users size={16} />
+          )}
           <span className="glass-title-pill-label">{room.name}</span>
         </button>
 
@@ -1153,6 +1204,61 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           >
             <X size={20} />
           </button>
+        </div>
+
+        <div className="bot-hero" style={{ paddingBottom: 6 }}>
+          <button
+            type="button"
+            className="avatar-edit-btn"
+            disabled={savingPic}
+            onClick={() => picInputRef.current?.click()}
+            aria-label="Gruppenbild ändern"
+          >
+            <div
+              className="avatar lg"
+              style={{
+                width: 76,
+                height: 76,
+                borderRadius: "50%",
+                overflow: "hidden",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: "linear-gradient(135deg, #6366f1 0%, #f59e0b 100%)",
+              }}
+            >
+              {roomPicVersion ? (
+                <img
+                  src={groupAvatarUrl(room.room_id, roomPicVersion)}
+                  alt=""
+                  style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                />
+              ) : (
+                <Users size={30} color="#090b10" />
+              )}
+            </div>
+            <span className="avatar-camera-badge" style={{ width: 24, height: 24 }}>
+              <Camera size={13} />
+            </span>
+          </button>
+          <input
+            ref={picInputRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              void handlePickRoomPic(f);
+            }}
+          />
+          {roomPicVersion ? (
+            <button type="button" className="btn ghost" disabled={savingPic} onClick={() => void handleRemoveRoomPic()}>
+              Bild entfernen
+            </button>
+          ) : (
+            <span className="field-hint">{savingPic ? "Speichere…" : "Tippen, um ein Gruppenbild zu wählen"}</span>
+          )}
         </div>
 
         <form onSubmit={handleSaveContext}>
