@@ -1,0 +1,6 @@
+[Unit]
+Description=Update shared Hermes bot browser container
+
+[Service]
+Type=oneshot
+ExecStart=%h/hermes-browser/update.sh

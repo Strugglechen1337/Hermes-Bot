@@ -103,6 +103,18 @@ EOF
   fi
 fi
 
+# 5b. Optional: shared bot browsers (Docker). Run with HERMES_BOTS_WITH_BROWSERS=1 or --with-browsers
+WITH_BROWSERS="${HERMES_BOTS_WITH_BROWSERS:-0}"
+for arg in "$@"; do [ "$arg" = "--with-browsers" ] && WITH_BROWSERS=1; done
+if [ "$WITH_BROWSERS" = "1" ]; then
+  echo ""
+  bash "$INSTALL_DIR/deploy/hermes-browser/install.sh"
+else
+  echo ""
+  echo "ℹ️   Live bot browsers (optional, needs Docker):"
+  echo "    bash ${INSTALL_DIR}/deploy/hermes-browser/install.sh"
+fi
+
 # 6. Tailscale recommendation
 echo ""
 echo "=============================================================================="

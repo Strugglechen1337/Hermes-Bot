@@ -1,0 +1,6 @@
+[Unit]
+Description=Backup of the shared bot browser logins
+
+[Service]
+Type=oneshot
+ExecStart=%h/hermes-browser/backup.sh

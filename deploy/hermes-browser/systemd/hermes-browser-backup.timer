@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily backup of the bot browser logins
+
+[Timer]
+OnCalendar=*-*-* 03:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

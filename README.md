@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-3.5.3-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-3.6.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
@@ -62,6 +62,20 @@ What the installer does:
 2. Clones Hermes Bots into `~/hermes-bots` (or updates without touching `.env` / `.data/`).
 3. Builds the web PWA and Node BFF server (`npm ci && npm run build`).
 4. Binds strictly to `127.0.0.1:9135` and installs a `systemd --user` service with lingering enabled so **Hermes Bots auto-starts cleanly after server reboots**.
+
+---
+
+## 🧰 Full install guide: app + live bot browsers
+
+A fresh Hermes server, step by step: [`docs/INSTALL.md`](docs/INSTALL.md) · [Deutsch](docs/INSTALL.de.md).
+**Let your AI do it:** give it [`docs/INSTALL-FOR-AI.md`](docs/INSTALL-FOR-AI.md), a playbook with checks, safety rules and what to ask you.
+
+```bash
+# app + the two Docker browsers (shopping with logins, read-only research) in one go
+curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | HERMES_BOTS_WITH_BROWSERS=1 bash
+# then give a bot its browser
+bash ~/hermes-browser/connect-bot.sh <profile> shopping    # or: research
+```
 
 ---
 

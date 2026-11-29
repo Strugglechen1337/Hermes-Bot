@@ -8,9 +8,9 @@ services:
     shm_size: "1gb"
     env_file: .env
     environment:
-      - PUID=1000
-      - PGID=1000
-      - TZ=Europe/Berlin
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Europe/Berlin}
       - LC_ALL=de_DE.UTF-8
       - CHROME_CLI=--remote-debugging-port=9222 --lang=de-DE
     volumes:
@@ -36,9 +36,9 @@ services:
     shm_size: "1gb"
     env_file: .env
     environment:
-      - PUID=1000
-      - PGID=1000
-      - TZ=Europe/Berlin
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Europe/Berlin}
       - LC_ALL=de_DE.UTF-8
       - CHROME_CLI=--remote-debugging-port=9222 --lang=de-DE
     volumes:
