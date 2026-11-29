@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, ExternalLink, FileText, Image as ImageIcon, Share2, Volume2, X } from "lucide-react";
-import { LinkCardCarousel, parseLinkList } from "./LinkCardCarousel";
+import { LinkCardCarousel, parseLinkList, type LinkItem } from "./LinkCardCarousel";
 import { Sheet } from "./Sheet";
 
 interface SafeMarkdownProps {
@@ -9,6 +9,9 @@ interface SafeMarkdownProps {
   /** Cards that go first in the result-card carousel (only used when the text has one). */
   leadingCards?: React.ReactNode;
   leadingHrefs?: string[];
+  /** Shows a "Jetzt kaufen" button on result cards. */
+  onBuyLink?: (item: LinkItem) => void;
+  buyDisabled?: boolean;
 }
 
 export interface ExtractedWebImage {
@@ -728,7 +731,7 @@ export async function copyImageToClipboard(src: string): Promise<boolean> {
   }
 }
 
-export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text, leadingCards, leadingHrefs }) => {
+export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text, leadingCards, leadingHrefs, onBuyLink, buyDisabled }) => {
   const [lightboxImg, setLightboxImg] = useState<ExtractedWebImage | null>(null);
   const [lightboxBusy, setLightboxBusy] = useState(false);
   const [lightboxCopied, setLightboxCopied] = useState(false);
@@ -804,6 +807,8 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text, leadingCards, 
             items={cards}
             leading={leadingUsed ? undefined : leadingCards}
             leadingHrefs={leadingUsed ? undefined : leadingHrefs}
+            onBuy={onBuyLink}
+            buyDisabled={buyDisabled}
           />
         );
         leadingUsed = true;
@@ -830,6 +835,8 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text, leadingCards, 
             items={cards}
             leading={leadingUsed ? undefined : leadingCards}
             leadingHrefs={leadingUsed ? undefined : leadingHrefs}
+            onBuy={onBuyLink}
+            buyDisabled={buyDisabled}
           />
         );
         leadingUsed = true;

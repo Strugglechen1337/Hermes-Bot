@@ -2176,6 +2176,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const currentActiveProvider =
     activeModelOverride?.provider || usage.provider || profile.provider || null;
 
+  function buyFromLink(item: { title: string; href: string; price: string | null }) {
+    let shop = "";
+    try {
+      shop = new URL(item.href).hostname.replace(/^www\./i, "");
+    } catch {
+      shop = "dem Shop";
+    }
+    handleBuyDeal({ shop, title: item.title.replace(/\*\*|__/g, ""), price: item.price || "dem angezeigten Preis", url: item.href });
+  }
+
   function handleBuyDeal(picked: DetectedDealCard) {
       const sid = activeSessionRef.current;
       if (!sid || wsState !== "connected" || isStreaming) return;
@@ -2589,12 +2599,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                             const proseText = stripSecretRequestTag(displayRawContent);
                             const dealList = msg.role === "assistant" ? extractProductDeals(msg.content) : [];
                             if (dealList.length === 0 || !containsLinkCardList(proseText)) {
-                              return <SafeMarkdown text={proseText} />;
+                              return (
+                                <SafeMarkdown
+                                  text={proseText}
+                                  onBuyLink={msg.role === "assistant" ? buyFromLink : undefined}
+                                  buyDisabled={isStreaming || wsState !== "connected"}
+                                />
+                              );
                             }
                             // the bot's purchase suggestion stands first, the other results swipe after it
                             return (
                               <SafeMarkdown
                                 text={proseText}
+                                onBuyLink={buyFromLink}
+                                buyDisabled={isStreaming || wsState !== "connected"}
                                 leadingHrefs={dealList.map((d) => d.url).filter((u): u is string => Boolean(u))}
                                 leadingCards={dealList.map((deal, dIdx) => (
                                   <ProductDealCard

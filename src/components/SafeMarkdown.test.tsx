@@ -169,7 +169,7 @@ describe("loose lists with link items", () => {
       "1. [Schwarzes Tüll-Babydoll](https://shop.de/b) – elegant mit zartem Tüll und Trägern. **52,00 €**\n\n" +
       "1. [Babydoll mit Spitze](https://shop.de/c) – in Rot oder Schwarz, tiefer Ausschnitt. **17,95 €**";
     const { container } = render(<SafeMarkdown text={text} />);
-    expect(container.querySelectorAll("a.md-product-card")).toHaveLength(3);
+    expect(container.querySelectorAll(".md-product-card")).toHaveLength(3);
     expect(container.querySelectorAll("ol")).toHaveLength(0);
   });
 });
@@ -184,7 +184,7 @@ describe("leading suggestion card", () => {
     );
     const carousel = container.querySelector(".md-product-carousel")!;
     expect((carousel.firstElementChild as HTMLElement).dataset.testid).toBe("lead");
-    expect(carousel.querySelectorAll("a.md-product-card")).toHaveLength(1);
+    expect(carousel.querySelectorAll(".md-product-card")).toHaveLength(1);
   });
 });
 
@@ -196,7 +196,7 @@ describe("results with the link under each bullet", () => {
       "- **Negligé B** – schlicht und feminin, 20,99 €, Größen 52/54 gelistet.\n  [Bei bonprix ansehen](https://bonprix.de/b)\n\n" +
       "Preise zzgl. Versand.";
     const { container } = render(<SafeMarkdown text={text} />);
-    expect(container.querySelectorAll("a.md-product-card")).toHaveLength(2);
+    expect(container.querySelectorAll(".md-product-card")).toHaveLength(2);
     expect(container.textContent).toContain("Preise zzgl. Versand.");
   });
 });

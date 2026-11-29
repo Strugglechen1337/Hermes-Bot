@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useLinkPreview } from "./LinkCardCarousel";
 import { createPortal } from "react-dom";
 import {
   AlertTriangle,
@@ -1554,11 +1555,13 @@ interface ProductDealCardProps {
 
 export const ProductDealCard: React.FC<ProductDealCardProps> = ({ deal, disabled, badge, onBuy }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  // Bots often send the deal without a picture: take it from the shop page like the result cards do.
+  const preview = useLinkPreview(deal.imageUrl ? undefined : deal.url);
+  const imageUrl = deal.imageUrl || preview?.image || undefined;
 
   return (
     <div className="deal-card">
-      {badge && <span className="deal-card-badge">{badge}</span>}
-      {deal.imageUrl && !imgFailed && (
+      {imageUrl && !imgFailed && (
         <a
           href={deal.url || deal.imageUrl}
           target="_blank"
@@ -1566,7 +1569,7 @@ export const ProductDealCard: React.FC<ProductDealCardProps> = ({ deal, disabled
           className="deal-card-media"
         >
           <img
-            src={deal.imageUrl}
+            src={imageUrl}
             alt={deal.title}
             className="deal-card-img"
             loading="lazy"
@@ -1576,6 +1579,7 @@ export const ProductDealCard: React.FC<ProductDealCardProps> = ({ deal, disabled
         </a>
       )}
       <div className="deal-card-content">
+        {badge && <span className="deal-card-badge">{badge}</span>}
         <div className="deal-card-title">{deal.title}</div>
         <div className="deal-card-prices">
           <span className="deal-card-price">{deal.price}</span>

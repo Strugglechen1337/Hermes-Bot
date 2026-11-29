@@ -81,47 +81,64 @@ function hostOf(href: string): string {
 
 const strip = (s: string) => s.replace(/\*\*|__|`/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
 
-const Card: React.FC<{ item: LinkItem }> = ({ item }) => {
+/** The page picture/title for a link (server-side lookup, cached); `null` until it has loaded. */
+export function useLinkPreview(href: string | undefined): Preview | null {
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [imgFailed, setImgFailed] = useState(false);
-  const host = hostOf(item.href);
-
   useEffect(() => {
+    if (!href) return;
     let alive = true;
-    void loadPreview(item.href).then((p) => alive && setPreview(p));
+    void loadPreview(href).then((p) => alive && setPreview(p));
     return () => {
       alive = false;
     };
-  }, [item.href]);
+  }, [href]);
+  return preview;
+}
+
+const Card: React.FC<{ item: LinkItem; onBuy?: (item: LinkItem) => void; buyDisabled?: boolean }> = ({
+  item,
+  onBuy,
+  buyDisabled,
+}) => {
+  const preview = useLinkPreview(item.href);
+  const [imgFailed, setImgFailed] = useState(false);
+  const host = hostOf(item.href);
 
   return (
-    <a className="md-product-card" href={item.href} target="_blank" rel="noopener noreferrer">
-      <div className="md-product-img">
-        {preview?.image && !imgFailed ? (
-          <img src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImgFailed(true)} />
-        ) : (
-          <div className="md-product-img-fallback">
-            {host ? (
-              <img
-                src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`}
-                alt=""
-                width={32}
-                height={32}
-                referrerPolicy="no-referrer"
-              />
-            ) : null}
-          </div>
-        )}
-        {item.price && <span className="md-product-price">{item.price}</span>}
-      </div>
-      <div className="md-product-body">
-        <div className="md-product-title">{strip(item.title)}</div>
-        {item.note && <div className="md-product-note">{strip(item.note)}</div>}
-        <div className="md-product-host">
-          {host} <ExternalLink size={11} />
+    <div className="md-product-card">
+      <a className="md-product-link" href={item.href} target="_blank" rel="noopener noreferrer">
+        <div className="md-product-img">
+          {preview?.image && !imgFailed ? (
+            <img src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImgFailed(true)} />
+          ) : (
+            <div className="md-product-img-fallback">
+              {host ? (
+                <img
+                  src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`}
+                  alt=""
+                  width={32}
+                  height={32}
+                  referrerPolicy="no-referrer"
+                />
+              ) : null}
+            </div>
+          )}
+          {item.price && <span className="md-product-price">{item.price}</span>}
         </div>
-      </div>
-    </a>
+        <div className="md-product-body">
+          <div className="md-product-title">{strip(item.title)}</div>
+          {item.note && <div className="md-product-note">{strip(item.note)}</div>}
+          <div className="md-product-host">
+            {host} <ExternalLink size={11} />
+          </div>
+        </div>
+      </a>
+      {onBuy && (
+        <button type="button" className="btn sm full md-product-buy" disabled={buyDisabled} onClick={() => onBuy(item)}>
+          Jetzt kaufen
+        </button>
+      )}
+    </div>
   );
 };
 
@@ -129,17 +146,19 @@ const Card: React.FC<{ item: LinkItem }> = ({ item }) => {
  * `leading` cards (e.g. the bot's own purchase suggestion) stand first; result cards whose link is in
  * `leadingHrefs` are left out because the leading card already is that product.
  */
-export const LinkCardCarousel: React.FC<{ items: LinkItem[]; leading?: React.ReactNode; leadingHrefs?: string[] }> = ({
-  items,
-  leading,
-  leadingHrefs = [],
-}) => (
+export const LinkCardCarousel: React.FC<{
+  items: LinkItem[];
+  leading?: React.ReactNode;
+  leadingHrefs?: string[];
+  onBuy?: (item: LinkItem) => void;
+  buyDisabled?: boolean;
+}> = ({ items, leading, leadingHrefs = [], onBuy, buyDisabled }) => (
   <div className="md-product-carousel" aria-label="Ergebnisse">
     {leading}
     {items
       .filter((item) => !leadingHrefs.includes(item.href))
       .map((item) => (
-        <Card key={item.href} item={item} />
+        <Card key={item.href} item={item} onBuy={onBuy} buyDisabled={buyDisabled} />
       ))}
   </div>
 );
