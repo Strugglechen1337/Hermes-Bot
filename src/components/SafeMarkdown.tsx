@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, ExternalLink, FileText, Image as ImageIcon, Share2, Volume2, X } from "lucide-react";
+import { Sheet } from "./Sheet";
 
 interface SafeMarkdownProps {
   text: string;
@@ -434,6 +435,15 @@ export async function shareOrSaveLocalMedia(src: string, filename: string): Prom
     }
   }
 
+  // iPhone/iPad (also as a home-screen app) ignore <a download> on blob URLs: open the file itself.
+  const iosLike =
+    typeof navigator !== "undefined" &&
+    (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+  if (iosLike) {
+    window.open(src, "_blank", "noopener");
+    return;
+  }
+
   // Desktop / fallback: trigger in-memory Blob download without navigating away
   const objectUrl = URL.createObjectURL(blob);
   try {
@@ -455,14 +465,28 @@ const LocalMediaBlock: React.FC<{
 }> = ({ item, onZoom }) => {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [viewerText, setViewerText] = useState<string | null>(null);
+  const [viewerCopied, setViewerCopied] = useState(false);
+  const isTextFile = item.kind === "file" && /\.(md|txt|csv|json)$/i.test(item.filename);
 
   const handleAction = async () => {
     if (busy) return;
     setBusy(true);
+    setActionError(null);
     try {
-      await shareOrSaveLocalMedia(item.src, item.filename);
-    } catch {
-      // ignore fetch errors
+      if (isTextFile) {
+        const res = await fetch(item.src, { credentials: "same-origin" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setViewerText(await res.text());
+      } else {
+        await shareOrSaveLocalMedia(item.src, item.filename);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      setActionError(
+        /403|404/.test(msg) ? "Datei nicht gefunden oder nicht freigegeben" : "Datei konnte nicht geladen werden"
+      );
     } finally {
       setBusy(false);
     }
@@ -577,21 +601,63 @@ const LocalMediaBlock: React.FC<{
   }
 
   return (
-    <button
-      type="button"
-      className="md-media-file-card"
-      disabled={busy}
-      onClick={() => void handleAction()}
-    >
-      <FileText size={18} />
-      <div className="md-media-file-info">
-        <span className="md-media-file-name">{item.filename}</span>
-        <span className="md-media-file-sub">
-          {busy ? "Wird geladen…" : "Datei teilen / sichern"}
-        </span>
-      </div>
-      <Download size={16} />
-    </button>
+    <>
+      <button
+        type="button"
+        className="md-media-file-card"
+        disabled={busy}
+        onClick={() => void handleAction()}
+      >
+        <FileText size={18} />
+        <div className="md-media-file-info">
+          <span className="md-media-file-name">{item.filename}</span>
+          <span className="md-media-file-sub" style={actionError ? { color: "var(--status-err)" } : undefined}>
+            {busy ? "Wird geladen…" : actionError ? actionError : isTextFile ? "Antippen zum Lesen" : "Datei teilen / sichern"}
+          </span>
+        </div>
+        {isTextFile ? <FileText size={16} /> : <Download size={16} />}
+      </button>
+      {viewerText !== null && (
+        <Sheet open onClose={() => setViewerText(null)}>
+          <div className="sheet-header">
+            <h2 className="sheet-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {item.filename}
+            </h2>
+            <button type="button" className="icon-btn ghost" aria-label="Schließen" onClick={() => setViewerText(null)}>
+              <X size={20} />
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                void navigator.clipboard?.writeText(viewerText).then(() => {
+                  setViewerCopied(true);
+                  window.setTimeout(() => setViewerCopied(false), 1500);
+                });
+              }}
+            >
+              {viewerCopied ? <Check size={14} /> : <Copy size={14} />} {viewerCopied ? "Kopiert" : "Kopieren"}
+            </button>
+            {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => void navigator.share({ title: item.filename, text: viewerText }).catch(() => undefined)}
+              >
+                <Share2 size={14} /> Teilen
+              </button>
+            )}
+          </div>
+          {/\.md$/i.test(item.filename) ? (
+            <SafeMarkdown text={viewerText} />
+          ) : (
+            <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: "0.82rem", margin: 0 }}>{viewerText}</pre>
+          )}
+        </Sheet>
+      )}
+    </>
   );
 };
 

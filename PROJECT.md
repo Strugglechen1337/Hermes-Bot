@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v3.3.2 — Production Live & Active**  
+Current Status: **v3.3.3 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -59,3 +59,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Live progress, attachments, taught tasks (v3.3.0):** while a bot works the chat shows a live strip ("Schritt N", friendly tool label, and when it drives the shared browser the page host + title from `/api/pocket/browser-desktop` → `page`, polled every 3 s, no path/query). A photo/file added without text offers one-tap suggestions (`src/lib/liveActivity.ts`); guidance tells bots to file receipts in `~/hermes-shared/Belege/`. A task taught via "Aufgabe vormachen" is saved as a ▶ quick action for that bot. Tab bar and chips got softer press/active styling.
 - **Top bar (v3.3.1):** no logo and no title text any more (kept as a screen-reader-only heading); the action buttons are centered.
 - **Files in chat (v3.3.2):** the media proxy (`server/media.ts`) also serves files from the shared folder (`~/hermes-shared`, except its `.papierkorb`), so file cards for results bots filed there download. Before this they got 403.
+- **File cards (v3.3.3):** text files (md/txt/csv/json) open in an in-app reader (copy/share text); other files use the share sheet, and on iPhone/iPad fall back to opening the file (home-screen apps ignore blob downloads). Errors are shown on the card instead of being swallowed.
