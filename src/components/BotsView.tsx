@@ -61,6 +61,8 @@ import { BotAvatar } from "./BotAvatar";
 import { BotManageSheet } from "./BotManageSheet";
 import { DirectChatView } from "./DirectChatView";
 import { useBotActivity } from "../lib/useBotActivity";
+import { workLabel } from "../lib/liveActivity";
+import { resolveHandoffTarget } from "../lib/botHandoff";
 import { ConfirmSheet } from "./ConfirmSheet";
 import { Sheet } from "./Sheet";
 
@@ -890,6 +892,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
                           online={profile.gateway_running}
                           showStatus={!isChief}
                           working={Boolean(botActivity[profile.name]?.working)}
+                          workKind={botActivity[profile.name]?.kind}
                         />
                         {isChief && (
                           <span
@@ -910,6 +913,11 @@ export const BotsView: React.FC<BotsViewProps> = ({
                         )}
                       </span>
                       <span className="bot-showcase-label">{visual.label}</span>
+                      {botActivity[profile.name]?.working && (
+                        <span className={`work-note work-${botActivity[profile.name]?.kind || "user"}`}>
+                          {workLabel(botActivity[profile.name], (h) => resolveHandoffTarget(h, profiles).label)}
+                        </span>
+                      )}
                     </button>
                   </div>
                 );
@@ -941,6 +949,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
                         online={profile.gateway_running}
                         showStatus
                         working={Boolean(botActivity[profile.name]?.working)}
+                        workKind={botActivity[profile.name]?.kind}
                       />
                       <div className="bot-card-body">
                         <div className="bot-card-row">
@@ -961,7 +970,11 @@ export const BotsView: React.FC<BotsViewProps> = ({
                         </div>
                         <div className="bot-card-subrow">
                           <span className={`bot-card-meta ${unread ? "unread" : ""}`}>
-                            {botDrafts[profile.name] ? (
+                            {botActivity[profile.name]?.working ? (
+                              <span className={`work-note work-${botActivity[profile.name]?.kind || "user"}`}>
+                                {workLabel(botActivity[profile.name], (h) => resolveHandoffTarget(h, profiles).label)}
+                              </span>
+                            ) : botDrafts[profile.name] ? (
                               <>
                                 <span className="bot-card-draft-label">Entwurf: </span>
                                 {botDrafts[profile.name]}

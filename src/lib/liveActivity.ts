@@ -33,3 +33,14 @@ export function attachmentSuggestions(hasImage: boolean): AttachmentSuggestion[]
         { label: "Als Aufgabe merken", prompt: "Mach daraus eine Aufgabe oder Erinnerung für mich." },
       ];
 }
+
+/** "arbeitet für dich" / "arbeitet für Mia" / "führt eine Routine aus". */
+export function workLabel(
+  activity: { kind?: "user" | "bot" | "routine"; from?: string } | undefined,
+  resolveBot: (handle: string) => string
+): string {
+  if (!activity) return "";
+  if (activity.kind === "bot") return activity.from ? `arbeitet für ${resolveBot(activity.from)}` : "hilft einem Bot";
+  if (activity.kind === "routine") return "führt eine Routine aus";
+  return "arbeitet für dich";
+}

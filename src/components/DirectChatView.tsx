@@ -2218,6 +2218,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               imageUrl={avatarUrl}
               size="sm"
               working={isStreaming || Boolean(ownActivity[profile.name]?.working)}
+              workKind={isStreaming ? "user" : ownActivity[profile.name]?.kind}
             />
           </button>
           <button

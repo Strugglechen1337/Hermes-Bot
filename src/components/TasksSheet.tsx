@@ -5,6 +5,8 @@ import { getBotVisual } from "../lib/botTheme";
 import { formatRelativeTime, toTimestampMs } from "../lib/format";
 import { fetchCronJobs } from "../lib/hermesApi";
 import { useBotActivity } from "../lib/useBotActivity";
+import { workLabel } from "../lib/liveActivity";
+import { resolveHandoffTarget } from "../lib/botHandoff";
 import { BotAvatar } from "./BotAvatar";
 import { Sheet } from "./Sheet";
 
@@ -118,10 +120,12 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
             const visual = getBotVisual(p);
             return (
               <button key={p.name} type="button" className="task-row" onClick={() => onOpenBot(p.name)}>
-                <BotAvatar visual={visual} imageUrl={avatars[p.name]} size="xs" working />
+                <BotAvatar visual={visual} imageUrl={avatars[p.name]} size="xs" working workKind={activity[p.name]?.kind} />
                 <span className="task-row-main">
                   <span className="task-row-title">{visual.label}</span>
-                  <span className="task-row-sub">arbeitet gerade…</span>
+                  <span className="task-row-sub">
+                    {workLabel(activity[p.name], (h) => resolveHandoffTarget(h, profiles).label) || "arbeitet gerade…"}
+                  </span>
                 </span>
               </button>
             );

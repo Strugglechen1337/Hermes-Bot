@@ -4059,3 +4059,15 @@ select:focus-visible {
   white-space: nowrap;
   border: 0;
 }
+
+/* Who is the bot working for?  orange = you, green = another bot, violet = routine */
+.avatar.working.work-user::after { border-color: var(--accent-send); box-shadow: 0 0 12px rgba(245, 158, 11, 0.55); }
+.avatar.working.work-bot::after { border-color: var(--status-ok); box-shadow: 0 0 12px rgba(52, 211, 153, 0.55); }
+.avatar.working.work-routine::after { border-color: var(--accent-indigo); box-shadow: 0 0 12px rgba(165, 180, 252, 0.5); }
+.work-note { font-size: 0.72rem; font-weight: 600; }
+.work-note.work-user { color: var(--accent-send); }
+.work-note.work-bot { color: var(--status-ok); }
+.work-note.work-routine { color: var(--accent-indigo); }
+.bot-showcase-btn .work-note { display: block; margin-top: 2px; }
+/* The chief bot keeps a calm white ring + star so the orange ring only ever means "working for you" */
+.bot-showcase-btn.is-chief .avatar.xl { box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(255, 255, 255, 0.22); }

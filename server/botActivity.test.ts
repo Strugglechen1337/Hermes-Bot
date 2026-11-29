@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { dbPathForProfile, readBotActivity } from "./botActivity.js";
+import { classifyWork, dbPathForProfile, readBotActivity } from "./botActivity.js";
 
 describe("bot activity", () => {
   it("marks a bot as working only when its newest row is recent, skips private and unsafe names", async () => {
     const now = 1_800_000_000_000;
-    const newest: Record<string, number | null> = {
-      "/h/profiles/mia/state.db": now / 1000 - 10,
-      "/h/profiles/nina/state.db": now / 1000 - 600,
+    const row = (secondsAgo: number, source = "local", lastUser = "Hallo") => ({
+      seconds: now / 1000 - secondsAgo,
+      source,
+      lastUser,
+    });
+    const newest: Record<string, ReturnType<typeof row> | null> = {
+      "/h/profiles/mia/state.db": row(10),
+      "/h/profiles/nina/state.db": row(600),
       "/h/state.db": null,
-      "/h/profiles/geheim/state.db": now / 1000,
+      "/h/profiles/geheim/state.db": row(0),
     };
     const out = await readBotActivity(["mia", "nina", "default", "geheim", "../etc", "mia"], {
       hermesHome: "/h",
@@ -18,10 +23,24 @@ describe("bot activity", () => {
     });
     expect(Object.keys(out).sort()).toEqual(["default", "mia", "nina"]);
     expect(out.mia.working).toBe(true);
+    expect(out.mia.kind).toBe("user");
+    expect(out.nina.kind).toBeUndefined();
     expect(out.nina.working).toBe(false);
     expect(out.default).toEqual({ working: false, lastMs: null });
   });
   it("finds the default profile db at the home root", () => {
     expect(dbPathForProfile("/h", "default").replace(/\\/g, "/")).toBe("/h/state.db");
+  });
+
+  it("tells apart work for the user, for a teammate bot and routines", () => {
+    expect(classifyWork("local", "Such mir bitte Kopfhörer")).toEqual({ kind: "user" });
+    expect(classifyWork("local", "Message from 🤖 Nina (@nina-recherche): Preise bitte")).toEqual({
+      kind: "bot",
+      from: "nina-recherche",
+    });
+    expect(classifyWork("cron", "irgendwas")).toEqual({ kind: "routine" });
+    expect(classifyWork("local", "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: ...")).toEqual({
+      kind: "routine",
+    });
   });
 });

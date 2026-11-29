@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v3.3.6 — Production Live & Active**  
+Current Status: **v3.4.0 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -63,3 +63,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Shared folder files (v3.3.4):** tapping a file in the shared folder uses the same reader (`TextFileViewer`, exported from `SafeMarkdown.tsx`) for text files and the share/open fallback for the rest; the download icon shares/saves; errors show in the sheet.
 - **Working ring is green (v3.3.5):** the chief bot already has a static orange/gold ring, which looked like the working ring; the working ring is now green and glows.
 - **Sound fix (v3.3.6):** the tone was inaudible on iPhone (too quiet at 4.5 % and silently skipped while the audio engine was asleep). Gains raised (soft 0.16 / normal 0.34), every sound wakes the engine first, and if it stays asleep the same notes are rendered to a WAV and played via an audio element. "Anhören" always plays.
+- **Who is the bot working for? (v3.4.0):** `/api/pocket/bot-activity` adds `kind` (user | bot | routine, from the newest user turn: "Message from 🤖 X (@handle)" = another bot, cron markers = routine) and `from`. Ring + text: orange = for you, green = for another bot ("arbeitet für Mia"), violet = routine. Shown in the bot list, showcase, chat header and the tasks sheet. The chief bot's static ring is now white so orange only ever means working for you.
