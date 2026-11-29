@@ -26,12 +26,16 @@ export interface BotActivity {
   kind?: WorkKind;
   /** Handle of the bot that asked (only for kind "bot"). */
   from?: string;
+  /** Name of the routine that is running (only for kind "routine"). */
+  routine?: string;
 }
 
 export interface NewestRow {
   seconds: number;
   source: string;
   lastUser: string;
+  /** Title of the newest session (routine runs are titled "<name> · Nov 29 08:00"). */
+  title?: string;
   /** Newest stored row: who wrote it and why the model stopped ("stop" = final answer, "tool_calls" = still working). */
   role?: string;
   finishReason?: string;
@@ -52,15 +56,31 @@ type NewestQuery = (dbPath: string) => Promise<NewestRow | null>;
 
 const BOT_DM_RE = /^Message from\s+(?:\S+\s+)?[^(\n:]{0,80}\(@([a-zA-Z0-9_-]{1,64})\)\s*:/;
 
+/** "Mika: Wichtige Mails melden · Nov 29 08:00" -> "Mika: Wichtige Mails melden". */
+export function routineNameFrom(title: string | undefined, lastUser: string): string | undefined {
+  const fromTitle = (title || "")
+    .replace(/\s*[·•]\s*[A-Za-zÄÖÜäöü]{3,}\.?\s+\d{1,2}(?:\s+\d{4})?\s+\d{1,2}:\d{2}\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (fromTitle) return fromTitle.slice(0, 80);
+  const m = (lastUser || "").match(/^Cronjob Response:\s*([^\n(]{2,80})/i) || (lastUser || "").match(/^\[Cronjob\s+"([^"]{2,80})"/i);
+  return m ? m[1].trim() : undefined;
+}
+
 /** Classifies the newest turn: routine, asked by a teammate bot, or for the user. */
-export function classifyWork(source: string, lastUser: string): { kind: WorkKind; from?: string } {
+export function classifyWork(
+  source: string,
+  lastUser: string,
+  title?: string
+): { kind: WorkKind; from?: string; routine?: string } {
   const text = (lastUser || "").trim();
   if (
     source === "cron" ||
     /^\[IMPORTANT:\s*You are running as a scheduled cron job/i.test(text) ||
     /^(?:Cronjob Response:|\[Cronjob\s+")/i.test(text)
   ) {
-    return { kind: "routine" };
+    const routine = routineNameFrom(source === "cron" ? title : undefined, text);
+    return { kind: "routine", ...(routine ? { routine } : {}) };
   }
   const dm = text.match(BOT_DM_RE);
   if (dm) return { kind: "bot", from: dm[1] };
@@ -69,7 +89,7 @@ export function classifyWork(source: string, lastUser: string): { kind: WorkKind
 
 async function newestMessage(dbPath: string): Promise<NewestRow | null> {
   const sql =
-    "SELECT m.timestamp AS ts, m.role AS role, m.finish_reason AS fr, s.source AS source, " +
+    "SELECT m.timestamp AS ts, m.role AS role, m.finish_reason AS fr, s.source AS source, s.title AS title, " +
     "(SELECT substr(u.content,1,240) FROM messages u WHERE u.session_id = m.session_id AND u.role = 'user' ORDER BY u.id DESC LIMIT 1) AS lastUser " +
     "FROM messages m JOIN sessions s ON s.id = m.session_id ORDER BY m.id DESC LIMIT 1";
   try {
@@ -82,6 +102,7 @@ async function newestMessage(dbPath: string): Promise<NewestRow | null> {
       role?: string;
       fr?: string;
       source?: string;
+      title?: string;
       lastUser?: string;
     }[];
     const row = rows[0];
@@ -90,6 +111,7 @@ async function newestMessage(dbPath: string): Promise<NewestRow | null> {
       seconds: row.ts,
       source: String(row.source || ""),
       lastUser: String(row.lastUser || ""),
+      title: row.title || undefined,
       role: row.role || undefined,
       finishReason: row.fr || undefined,
     };
@@ -127,7 +149,7 @@ export async function readBotActivity(
       result[name] = {
         working,
         lastMs,
-        ...(working && row ? classifyWork(row.source, row.lastUser) : {}),
+        ...(working && row ? classifyWork(row.source, row.lastUser, row.title) : {}),
       };
     })
   );

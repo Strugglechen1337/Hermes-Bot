@@ -1007,7 +1007,7 @@ export async function sharedFilesAction(action: "mkdir" | "delete", filePath: st
 export type WorkKind = "user" | "bot" | "routine";
 export type BotActivityMap = Record<
   string,
-  { working: boolean; lastMs: number | null; kind?: WorkKind; from?: string }
+  { working: boolean; lastMs: number | null; kind?: WorkKind; from?: string; routine?: string }
 >;
 
 /** Which of these bots is working right now (yes/no only, private bots are never reported). */

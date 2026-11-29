@@ -36,11 +36,11 @@ export function attachmentSuggestions(hasImage: boolean): AttachmentSuggestion[]
 
 /** "arbeitet für dich" / "arbeitet für Mia" / "führt eine Routine aus". */
 export function workLabel(
-  activity: { kind?: "user" | "bot" | "routine"; from?: string } | undefined,
+  activity: { kind?: "user" | "bot" | "routine"; from?: string; routine?: string } | undefined,
   resolveBot: (handle: string) => string
 ): string {
   if (!activity) return "";
   if (activity.kind === "bot") return activity.from ? `arbeitet für ${resolveBot(activity.from)}` : "hilft einem Bot";
-  if (activity.kind === "routine") return "führt eine Routine aus";
+  if (activity.kind === "routine") return activity.routine ? `Routine: ${activity.routine}` : "führt eine Routine aus";
   return "arbeitet für dich";
 }

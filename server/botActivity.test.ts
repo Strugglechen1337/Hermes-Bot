@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyWork, dbPathForProfile, isWorking, readBotActivity } from "./botActivity.js";
+import { classifyWork, dbPathForProfile, isWorking, readBotActivity, routineNameFrom } from "./botActivity.js";
 
 describe("bot activity", () => {
   it("marks a bot as working only when its newest row is recent, skips private and unsafe names", async () => {
@@ -39,6 +39,16 @@ describe("bot activity", () => {
       from: "nina-recherche",
     });
     expect(classifyWork("cron", "irgendwas")).toEqual({ kind: "routine" });
+    expect(classifyWork("cron", "[IMPORTANT: You are running as a scheduled cron job", "Mika: Wichtige Mails melden · Nov 29 13:00")).toEqual({
+      kind: "routine",
+      routine: "Mika: Wichtige Mails melden",
+    });
+    expect(classifyWork("local", "Cronjob Response: Zählerstände Sonntag\n(job_id: 75a0)")).toEqual({
+      kind: "routine",
+      routine: "Zählerstände Sonntag",
+    });
+    expect(routineNameFrom("Kritische IT-Lücken – Warnung · Nov 29 08:00", "")).toBe("Kritische IT-Lücken – Warnung");
+    expect(routineNameFrom(undefined, "")).toBeUndefined();
     expect(classifyWork("local", "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: ...")).toEqual({
       kind: "routine",
     });
