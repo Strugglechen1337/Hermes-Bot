@@ -31,6 +31,7 @@ export const MemorySheet: React.FC<{ open: boolean; profile: string; label: stri
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ target: Target; text: string | null } | null>(null);
+  const [draft, setDraft] = useState("");
 
   const load = useCallback(async () => {
     setError(null);
@@ -71,6 +72,21 @@ export const MemorySheet: React.FC<{ open: boolean; profile: string; label: stri
     }
   }
 
+  async function addEntry(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setData(await request(profile, { target: "user", action: "add", text: draft }));
+      setDraft("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Konnte nicht gespeichert werden.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const section = (target: Target, title: string, hint: string, entries: string[]) => (
     <div style={{ marginTop: 16 }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
@@ -82,6 +98,22 @@ export const MemorySheet: React.FC<{ open: boolean; profile: string; label: stri
         )}
       </div>
       <p className="settings-hint" style={{ margin: "2px 0 8px" }}>{hint}</p>
+      {target === "user" && (
+        <form onSubmit={(e) => void addEntry(e)} style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+          <input
+            className="input"
+            style={{ flex: 1, minWidth: 0 }}
+            placeholder={`Etwas merken lassen, z. B. „Kleidergröße 52/54"`}
+            maxLength={400}
+            value={draft}
+            disabled={busy}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button type="submit" className="btn sm primary" disabled={busy || !draft.trim()}>
+            Merken
+          </button>
+        </form>
+      )}
       {entries.length === 0 ? (
         <div className="card" style={{ padding: "10px 12px", fontSize: "0.82rem", color: "var(--text-secondary)" }}>Noch nichts gemerkt.</div>
       ) : (

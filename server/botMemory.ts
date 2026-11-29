@@ -55,7 +55,25 @@ export function readMemory(profile: string, home = hermesHome()): Record<MemoryT
   return { memory: read("memory"), user: read("user") };
 }
 
-export type MemoryChange = { action: "remove"; text: string } | { action: "clear" };
+/** Hermes' default budgets (characters); an entry that would push a file over them is refused. */
+export const MEMORY_LIMITS: Record<MemoryTarget, number> = { memory: 2200, user: 1375 };
+export const MAX_ENTRY_CHARS = 400;
+
+export type MemoryChange = { action: "remove"; text: string } | { action: "clear" } | { action: "add"; text: string };
+
+/** Result of an add: ok, or why it was refused. */
+export type AddResult = "ok" | "duplicate" | "full" | "invalid" | "missing";
+
+export function cleanEntry(raw: string): string {
+  return raw
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .filter((l) => !/^\s*§\s*$/.test(l))
+    .map((l) => l.trimEnd())
+    .join("\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .trim();
+}
 
 /** Applies one change. Returns false when the entry is gone already or the bot does not exist. */
 export function changeMemory(
@@ -63,19 +81,26 @@ export function changeMemory(
   target: MemoryTarget,
   change: MemoryChange,
   opts: { home?: string; backupDir?: string; now?: number } = {}
-): boolean {
+): boolean | AddResult {
   const dir = memoryDir(profile, opts.home);
-  if (!dir) return false;
+  if (!dir) return change.action === "add" ? "missing" : false;
   const file = path.join(dir, FILES[target]);
-  let raw: string;
+  let raw = "";
   try {
     raw = fs.readFileSync(file, "utf8");
   } catch {
-    return false;
+    if (change.action !== "add") return false;
   }
   const entries = parseMemory(raw);
   let next: string[];
-  if (change.action === "clear") {
+  if (change.action === "add") {
+    const text = cleanEntry(change.text);
+    if (!text || text.length > MAX_ENTRY_CHARS) return "invalid";
+    if (entries.includes(text)) return "duplicate";
+    next = [...entries, text];
+    if (serializeMemory(next).length > MEMORY_LIMITS[target]) return "full";
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  } else if (change.action === "clear") {
     next = [];
   } else {
     const i = entries.findIndex((e) => e === change.text.trim());
@@ -85,7 +110,7 @@ export function changeMemory(
   const backups = opts.backupDir ?? path.join(getPushDataDir(), "memory-backups");
   fs.mkdirSync(backups, { recursive: true, mode: 0o700 });
   const stamp = new Date(opts.now ?? Date.now()).toISOString().replace(/[-:T]/g, "").slice(0, 14);
-  fs.writeFileSync(path.join(backups, `${profile}-${FILES[target]}-${stamp}`), raw, { mode: 0o600 });
+  if (raw) fs.writeFileSync(path.join(backups, `${profile}-${FILES[target]}-${stamp}`), raw, { mode: 0o600 });
   const tmp = `${file}.pocket-tmp`;
   fs.writeFileSync(tmp, serializeMemory(next), { mode: 0o600 });
   fs.renameSync(tmp, file);
@@ -93,7 +118,7 @@ export function changeMemory(
   const prefix = `${profile}-${FILES[target]}-`;
   const old = fs.readdirSync(backups).filter((f) => f.startsWith(prefix)).sort();
   for (const f of old.slice(0, Math.max(0, old.length - 30))) fs.rmSync(path.join(backups, f), { force: true });
-  return true;
+  return change.action === "add" ? "ok" : true;
 }
 
 function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
@@ -154,12 +179,28 @@ export async function handlePocketMemoryRoute(
       ? { action: "clear" }
       : body.action === "remove" && typeof body.text === "string" && body.text.trim()
         ? { action: "remove", text: body.text }
-        : null;
+        : body.action === "add" && typeof body.text === "string"
+          ? { action: "add", text: body.text }
+          : null;
   if (!profile || !target || !change) {
     sendJson(res, 400, { error: "bad_request" });
     return true;
   }
-  if (!changeMemory(profile, target, change)) {
+  const result = changeMemory(profile, target, change);
+  if (change.action === "add") {
+    const messages: Record<AddResult, [number, string]> = {
+      ok: [200, ""],
+      duplicate: [409, "Das steht schon im Gedächtnis."],
+      full: [409, "Das Gedächtnis ist voll – lösche erst etwas."],
+      invalid: [400, `Bitte einen kurzen Satz eingeben (höchstens ${MAX_ENTRY_CHARS} Zeichen).`],
+      missing: [404, "Bot nicht gefunden."],
+    };
+    const [status, detail] = messages[result as AddResult];
+    if (status !== 200) {
+      sendJson(res, status, { error: result as string, detail });
+      return true;
+    }
+  } else if (!result) {
     sendJson(res, 404, { error: "not_found", detail: "Eintrag nicht mehr vorhanden." });
     return true;
   }
