@@ -27,6 +27,7 @@ import {
   Paperclip,
   Plug,
   Plus,
+  RefreshCw,
   Reply,
   Search,
   Settings2,
@@ -743,7 +744,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     };
     const onResume = () => syncLatestMessages(true);
     const onKick = () => syncLatestMessages(false);
+    const onForce = () => syncLatestMessages(true);
     window.addEventListener("hp:chat-sync", onKick);
+    window.addEventListener("hp:chat-sync-force", onForce);
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("online", onResume);
     const pollTimer = window.setInterval(() => syncLatestMessages(false), 8_000);
@@ -751,6 +754,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("online", onResume);
       window.removeEventListener("hp:chat-sync", onKick);
+      window.removeEventListener("hp:chat-sync-force", onForce);
       window.clearInterval(pollTimer);
     };
   }, [onMarkBotRead, profile.name, scrollIfNearBottom]);
@@ -989,7 +993,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           });
         }
         if (loaded.length > 0 || !silentReattach) {
-          setMessages(loaded);
+          // A silent re-attach must never replace a fuller history with an older, shorter snapshot.
+          setMessages((prev) => (silentReattach && prev.length > loaded.length ? prev : loaded));
         }
         onRegisterSession?.(profile.name, resolvedSid);
         onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
@@ -1089,9 +1094,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // right away so nothing that arrived meanwhile (routine results, teammate replies) is missing.
   useEffect(() => {
     if (loadingChat || !activeSessionId) return;
-    const t = window.setTimeout(() => window.dispatchEvent(new Event("hp:chat-sync")), 800);
-    return () => window.clearTimeout(t);
-  }, [loadingChat, activeSessionId]);
+    const timers = [window.setTimeout(() => window.dispatchEvent(new Event("hp:chat-sync")), 800)];
+    if (initialSessionId) {
+      // Opened from a push: the live snapshot can be older than the stored chat. Re-check twice,
+      // even if the chat thinks a reply is streaming.
+      for (const delay of [1800, 5000]) {
+        timers.push(window.setTimeout(() => window.dispatchEvent(new Event("hp:chat-sync-force")), delay));
+      }
+    }
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [loadingChat, activeSessionId, initialSessionId]);
 
   // Hand-offs to other bots: newest one from the history plus the ones seen live in this turn.
   const latestHistoryHandoffIdx = useMemo(() => {
@@ -2149,6 +2161,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           </button>
         </div>
 
+        <button
+          type="button"
+          className="glass-circle-btn"
+          aria-label="Verlauf neu laden"
+          title="Verlauf neu laden"
+          onClick={() => window.dispatchEvent(new Event("hp:chat-sync-force"))}
+        >
+          <RefreshCw size={18} />
+        </button>
         <button
           type="button"
           className="glass-circle-btn"

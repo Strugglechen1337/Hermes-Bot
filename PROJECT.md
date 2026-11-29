@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v2.8.1 — Production Live & Active**  
+Current Status: **v2.8.2 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -50,3 +50,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **New chat for all bots (v2.7.0):** Account sheet → "Neues Modell übernehmen" → "Alle Bots: neuer Chat" (`src/lib/freshSessions.ts`): per bot the current canonical chat is renamed (stays in history) and a new one is created so the bot's currently configured model applies; working bots are skipped, private bots get "Privater Chat".
 - **One chat per bot (v2.8.0):** `pickPreferredBotSession(sessions, canonicalTitle)` is the single rule for chat view, unread badge and pushes: canonical chat ("Bot Chat"/"Privater Chat") first, else newest session with messages, never routine/helper/unknown-source or empty sessions; the unread poll lists non-routine sessions too. The open chat re-syncs with the stored history 0.8 s after loading and every 8 s.
 - **Side-chat hint (v2.8.1):** a chat opened from a push link/search/history that is not the bot's main chat shows a slim notice with "Hauptchat öffnen"; push-opened sessions show their real title instead of "Suchtreffer".
+- **Stale history guard (v2.8.2):** header button "Verlauf neu laden" (forced re-read from storage, event `hp:chat-sync-force`); chats opened from a push re-check storage at 1.8 s and 5 s even while "streaming"; a silent WS re-attach never replaces a fuller history with a shorter live snapshot.
