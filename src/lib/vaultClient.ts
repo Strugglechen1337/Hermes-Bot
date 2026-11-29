@@ -86,3 +86,48 @@ export async function removeVaultItem(profile: string, id: string): Promise<bool
   });
   return Boolean(res?.removed);
 }
+
+
+/**
+ * Hermes fills a saved card or address only on the exact site it was saved for (scheme + host), so those
+ * items need a shop website. "otto.de, www.zalando.de" becomes every origin to save, with the `www.` and
+ * bare variants of a shop both included because shops redirect between them.
+ */
+export function parseShopOrigins(raw: string): string[] {
+  const out = new Set<string>();
+  for (const part of raw.split(/[\s,;]+/)) {
+    const value = part.trim();
+    if (!value) continue;
+    let url: URL;
+    try {
+      url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+    } catch {
+      continue;
+    }
+    const host = url.hostname.toLowerCase();
+    if (!host.includes(".") || !/^[a-z0-9.-]+$/.test(host)) continue;
+    const base = `${url.protocol}//`;
+    const port = url.port ? `:${url.port}` : "";
+    out.add(`${base}${host}${port}`);
+    if (host.startsWith("www.")) out.add(`${base}${host.slice(4)}${port}`);
+    else if (host.split(".").length === 2) out.add(`${base}www.${host}${port}`);
+  }
+  return Array.from(out);
+}
+
+/** Saves one vault item per shop origin (same secret), in each of the given bot profiles. */
+export async function addVaultItemForOrigins(
+  profiles: string[],
+  payload: VaultAddPayload,
+  origins: string[]
+): Promise<{ saved: number; failed: number }> {
+  let saved = 0;
+  let failed = 0;
+  for (const origin of origins) {
+    const host = origin.replace(/^https?:\/\//i, "");
+    const res = await addVaultItemToProfiles(profiles, { ...payload, origin, label: `${payload.label} · ${host}` });
+    saved += res.savedProfiles.length;
+    failed += res.failedProfiles.length;
+  }
+  return { saved, failed };
+}

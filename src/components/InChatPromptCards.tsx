@@ -44,6 +44,8 @@ import {
   addVaultItemToProfiles,
   buildSafeCardLabel,
   type VaultAddPayload,
+  addVaultItemForOrigins,
+  parseShopOrigins,
 } from "../lib/vaultClient";
 
 // ── 1. Clarify (Interactive Yes/No & Multiple-Choice Card) ────────────────────
@@ -1109,6 +1111,9 @@ export const VaultFormCard: React.FC<VaultFormCardProps> = ({
   const [addrCity, setAddrCity] = useState("");
   const [addrCountry, setAddrCountry] = useState("Deutschland");
 
+  // Shop website(s) a card or address is saved for (Hermes fills them only there)
+  const [shopSites, setShopSites] = useState(request.origin || "");
+
   // Login
   const [loginOrigin, setLoginOrigin] = useState(request.origin || "");
   const [loginIdentifier, setLoginIdentifier] = useState("");
@@ -1127,6 +1132,14 @@ export const VaultFormCard: React.FC<VaultFormCardProps> = ({
     setError(null);
 
     let payload: VaultAddPayload | null = null;
+    let shopOrigins: string[] = [];
+    if (request.kind !== "login") {
+      shopOrigins = parseShopOrigins(shopSites);
+      if (shopOrigins.length === 0) {
+        setError("Bitte die Shop-Website angeben (z. B. otto.de) – nur dort darf der Eintrag eingesetzt werden.");
+        return;
+      }
+    }
     if (request.kind === "payment") {
       const digits = cardNumber.replace(/\D+/g, "");
       if (digits.length < 12 || !expMonth.trim() || !expYear.trim() || !cvc.trim()) {
@@ -1183,11 +1196,16 @@ export const VaultFormCard: React.FC<VaultFormCardProps> = ({
 
     setSaving(true);
     try {
-      if (syncAllBots && !isPrivateBot && allPublicProfileNames.length > 0) {
-        const targets = Array.from(new Set([profileName, "default", ...allPublicProfileNames]));
-        await addVaultItemToProfiles(targets, payload);
+      const targets =
+        syncAllBots && !isPrivateBot && allPublicProfileNames.length > 0
+          ? Array.from(new Set([profileName, "default", ...allPublicProfileNames]))
+          : [profileName];
+      if (request.kind === "login") {
+        if (targets.length > 1) await addVaultItemToProfiles(targets, payload);
+        else await addVaultItem(profileName, payload);
       } else {
-        await addVaultItem(profileName, payload);
+        const res = await addVaultItemForOrigins(targets, payload, shopOrigins);
+        if (res.saved === 0) throw new Error("Konnte nicht im Tresor gespeichert werden.");
       }
       setCardNumber("");
       setCvc("");
@@ -1229,6 +1247,24 @@ export const VaultFormCard: React.FC<VaultFormCardProps> = ({
           {request.prompt} · Wird verschlüsselt im Hermes-Tresor abgelegt – {botLabel} füllt damit
           Bestellformulare direkt im Browser aus, ohne jemals Klartextdaten im Chat zu sehen.
         </p>
+
+        {request.kind !== "login" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 8 }}>
+            <input
+              className="prompt-input"
+              placeholder="Shop-Website, z. B. otto.de"
+              aria-label="Shop-Website"
+              inputMode="url"
+              autoCapitalize="none"
+              value={shopSites}
+              onChange={(e) => setShopSites(e.target.value)}
+              disabled={saving}
+            />
+            <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+              Mehrere Shops mit Komma trennen. Nur dort wird der Eintrag eingesetzt – so landet er nie auf einer falschen Seite.
+            </span>
+          </div>
+        )}
 
         {request.kind === "payment" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

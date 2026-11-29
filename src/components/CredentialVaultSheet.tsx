@@ -22,6 +22,8 @@ import {
   type VaultAddPayload,
   type VaultItemKind,
   type VaultItemMeta,
+  addVaultItemForOrigins,
+  parseShopOrigins,
 } from "../lib/vaultClient";
 import { Sheet } from "./Sheet";
 
@@ -62,6 +64,9 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
   const [addrZip, setAddrZip] = useState("");
   const [addrCity, setAddrCity] = useState("");
   const [addrCountry, setAddrCountry] = useState("Deutschland");
+
+  // Shop website(s) for a card or address (Hermes fills them only there)
+  const [shopSites, setShopSites] = useState("");
 
   // Login fields
   const [loginLabel, setLoginLabel] = useState("");
@@ -105,6 +110,7 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
     setAddrZip("");
     setAddrCity("");
     setAddrCountry("Deutschland");
+    setShopSites("");
     setLoginLabel("");
     setLoginOrigin("");
     setLoginIdentifier("");
@@ -118,6 +124,14 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
     setFeedback(null);
 
     let payload: VaultAddPayload | null = null;
+    let shopOrigins: string[] = [];
+    if (addingKind === "payment" || addingKind === "address") {
+      shopOrigins = parseShopOrigins(shopSites);
+      if (shopOrigins.length === 0) {
+        setError("Bitte die Shop-Website angeben (z. B. otto.de) – nur dort darf der Eintrag eingesetzt werden.");
+        return;
+      }
+    }
     if (addingKind === "payment") {
       const digits = cardNumber.replace(/\D+/g, "");
       if (digits.length < 12 || !expMonth.trim() || !expYear.trim() || !cvc.trim()) {
@@ -179,7 +193,11 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
       const targets = syncAllBots
         ? ["default", ...publicProfiles.map((p) => p.name)]
         : ["default"];
-      if (targets.length > 1) {
+      if (payload.kind !== "login") {
+        const res = await addVaultItemForOrigins(targets, payload, shopOrigins);
+        if (res.saved === 0) throw new Error("Konnte nicht im Tresor gespeichert werden.");
+        setFeedback(`„${payload.label}“ für ${shopOrigins.length} Shop-Adresse(n) verschlüsselt gespeichert.`);
+      } else if (targets.length > 1) {
         const res = await addVaultItemToProfiles(targets, payload);
         setFeedback(
           `„${payload.label}“ verschlüsselt im Tresor gespeichert (${res.savedProfiles.length} Bot-Profile).`
@@ -317,10 +335,11 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
                       </div>
                       <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {item.kind === "payment"
-                          ? "Zahlungskarte (verschlüsselt)"
+                          ? ["Zahlungskarte (verschlüsselt)", item.origin?.replace(/^https?:\/\//i, "")].filter(Boolean).join(" · ")
                           : item.kind === "address"
-                            ? "Lieferadresse (verschlüsselt)"
+                            ? ["Lieferadresse (verschlüsselt)", item.origin?.replace(/^https?:\/\//i, "")].filter(Boolean).join(" · ")
                             : [item.identifier, item.origin].filter(Boolean).join(" · ")}
+                        {(item.kind === "payment" || item.kind === "address") && !item.origin ? " · ohne Shop – wird nicht eingesetzt" : ""}
                       </div>
                     </div>
                   </div>
@@ -359,6 +378,24 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
               Zurück
             </button>
           </div>
+
+          {(addingKind === "payment" || addingKind === "address") && (
+            <div className="field">
+              <label htmlFor="vault-shop">Shop-Website(s)</label>
+              <input
+                id="vault-shop"
+                className="input"
+                inputMode="url"
+                autoCapitalize="none"
+                placeholder="z. B. otto.de, zalando.de"
+                value={shopSites}
+                onChange={(e) => setShopSites(e.target.value)}
+              />
+              <span className="settings-hint">
+                Mehrere Shops mit Komma trennen. Der Eintrag wird nur auf diesen Seiten eingesetzt – so landet er nie auf einer falschen Seite.
+              </span>
+            </div>
+          )}
 
           {addingKind === "payment" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
