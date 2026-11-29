@@ -12,7 +12,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-3.5.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-3.5.1-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
@@ -41,6 +41,10 @@
 - **Privater Bereich (Bot-Tresor):** Isoliere private Bots hinter einer serverseitig gehashten PIN – unsichtbar in der Hauptliste, ausgeschlossen aus Briefings und **serverseitig hart gegen Web-Push &amp; Siri gesperrt**.
 - **Feinsteuerbare Push-Benachrichtigungen:** Master-Schalter + Einzelschalter pro Bot, Ungelesen-Zähler, In-App-Toast und App-Icon-Badge.
 - **iPhone- &amp; iPhone-Duo-Komfort:** Wischen vom linken Rand zum Zurückgehen, Pull-to-Refresh, automatische Entwürfe pro Bot, Suche direkt im Chat, Antworten/Zitieren, konfigurierbare 1-Tipp-Schnellaktionen und 2-Spalten-Split-Screen auf breiten/faltbaren Displays.
+- **Live-Status auf einen Blick:** Ein atmender Ring um den Avatar, solange ein Bot arbeitet: **orange** für dich, **grün** für einen anderen Bot, **violett** für eine Routine. Dazu eine Live-Leiste mit aktuellem Schritt und der Seite, auf der er gerade ist.
+- **Bots arbeiten zusammen:** Übergabe-Karten („Nina → Mia“), ein **gemeinsamer Ordner** für dich und alle Bots, Zusammenfassung-Karten nach größeren Aufgaben und eine Aufgabenübersicht (jetzt aktiv, nächste Routinen, zuletzt gelaufen).
+- **Live-Browser zum Mithelfen:** Im echten Browser der Bots zuschauen und helfen, per **„Ich bin fertig“** zurückgeben oder eine **Aufgabe vormachen** (Passwörter werden nie aufgezeichnet).
+- **Ruhiges, modernes Design:** Animierte Menüs, gruppierte Listen, leise Töne bei Antworten, Schnellaktionen sowie Systemcheck und Absturz-Meldung für den Server.
 
 ---
 

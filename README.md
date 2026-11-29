@@ -12,7 +12,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-3.5.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-3.5.1-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
@@ -41,6 +41,10 @@
 - **Private Bot Vault:** Isolate sensitive bots behind a server-synced PIN hash — hidden from the main list, excluded from Briefings, and **hard-blocked from Web Push &amp; Siri on the server**.
 - **Granular Web Push:** Master toggle + per-bot push switches, unread counters, floating in-app toasts, and iOS Home Screen badges.
 - **iPhone &amp; iPhone Duo Ready:** Edge swipe-back gesture, pull-to-refresh, per-bot draft auto-save, in-chat search with jump-to-match, message quote-reply, and adaptive 2-column split-screen layout for wide/foldable screens.
+- **Live status you can read at a glance:** a breathing ring around a bot's avatar while it works — **orange** for you, **green** for another bot, **violet** for a routine — plus a live strip with the current step and the page it is on.
+- **Bots that work together:** hand-off cards ("Nina → Mia"), a **shared folder** you and all bots can read and write, summary cards after bigger tasks, and a tasks overview (working now, next routines, last runs).
+- **Live shared browser:** watch and help in the bots' real browser, tap **"I'm done"** to hand back, or **teach a task** by doing it once (passwords are never recorded).
+- **Calm, modern design:** animated sheets, grouped lists, soft sounds for replies, quick actions, and a self-check plus crash notification for the server.
 
 ---
 
