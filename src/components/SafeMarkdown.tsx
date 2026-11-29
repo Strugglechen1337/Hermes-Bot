@@ -897,6 +897,16 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text }) => {
         flushPara(`p-${segIdx}-${lineIdx}`);
         orderedItems.push(orderedMatch[1]);
       } else if (line.trim() === "") {
+        // A "loose" list (blank lines between items) is still one list: look at the next non-empty line.
+        let next = lineIdx + 1;
+        while (next < lines.length && lines[next].trim() === "") next++;
+        const nextLineText = next < lines.length ? lines[next] : "";
+        if (
+          (listItems.length > 0 && /^\s*[-*•]\s+/.test(nextLineText)) ||
+          (orderedItems.length > 0 && /^\s*\d+[.)]\s+/.test(nextLineText))
+        ) {
+          continue;
+        }
         flushList(`ul-${segIdx}-${lineIdx}`);
         flushOrderedList(`ol-${segIdx}-${lineIdx}`);
         flushPara(`p-${segIdx}-${lineIdx}`);

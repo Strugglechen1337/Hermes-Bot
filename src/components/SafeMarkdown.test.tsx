@@ -160,3 +160,16 @@ describe("SafeMarkdown", () => {
     expect(screen.getByRole("button", { name: /Teilen \/ Sichern/i })).toBeInTheDocument();
   });
 });
+
+describe("loose lists with link items", () => {
+  it("keeps items separated by blank lines in one list and shows them as cards", () => {
+    const text =
+      "Diese drei:\n\n" +
+      "1. [Rosa Babydoll mit String](https://shop.de/a) – kurz und weit schwingend, mit Spitze. **34,95 €**\n\n" +
+      "1. [Schwarzes Tüll-Babydoll](https://shop.de/b) – elegant mit zartem Tüll und Trägern. **52,00 €**\n\n" +
+      "1. [Babydoll mit Spitze](https://shop.de/c) – in Rot oder Schwarz, tiefer Ausschnitt. **17,95 €**";
+    const { container } = render(<SafeMarkdown text={text} />);
+    expect(container.querySelectorAll("a.md-product-card")).toHaveLength(3);
+    expect(container.querySelectorAll("ol")).toHaveLength(0);
+  });
+});
