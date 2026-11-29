@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v3.2.0 — Production Live & Active**  
+Current Status: **v3.3.0 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -56,3 +56,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Design & motion (v3.0.0):** sheets slide up/down (`Sheet.tsx`, drag the grabber down to close; no full-screen blur), blur radii lowered, soft press feedback on buttons, messages fade in, `prefers-reduced-motion` respected. Account sheet = unfolding `SettingsSection` rows (Systemcheck, new chat for all, notifications, approvals); chat options = 3-column tile grid (`.action-grid`). CSS additions live at the end of `src/styles/app.css`.
 - **Sounds & live status (v3.1.0):** `src/lib/sounds.ts` (WebAudio, no files): soft two-note tone on a finished bot reply / new-message toast, tiny tick on send; only while the app is open, rate-limited, unlocked on first touch, follows the iPhone silent switch; account sheet → "Töne" (on/off, Leise/Normal). Web-push sounds are controlled by iOS and cannot be changed by the app. Avatars get a breathing ring while a bot works (`BotAvatar working`, `useBotActivity` → `/api/pocket/bot-activity`) in the bot list and the chat header.
 - **Summary, tasks, history (v3.2.0):** bots end bigger tasks with `[SUMMARY: Erledigt: a; b | Offen: c]` → `SummaryCard` (`extractSummaryCards`, stripped from the text, guidance in `shared/botAutonomy.ts`). Header icon "Aufgaben" opens `TasksSheet`: bots working now (`/api/pocket/bot-activity`), next routines and last runs (`fetchCronJobs`, only visible bots). Chat history is grouped Heute/Gestern/Diese Woche/Älter (`src/lib/sessionGroups.ts`). Inputs, notices and chips got rounder focus/press styles; vault intro shortened.
+- **Live progress, attachments, taught tasks (v3.3.0):** while a bot works the chat shows a live strip ("Schritt N", friendly tool label, and when it drives the shared browser the page host + title from `/api/pocket/browser-desktop` → `page`, polled every 3 s, no path/query). A photo/file added without text offers one-tap suggestions (`src/lib/liveActivity.ts`); guidance tells bots to file receipts in `~/hermes-shared/Belege/`. A task taught via "Aufgabe vormachen" is saved as a ▶ quick action for that bot. Tab bar and chips got softer press/active styling.

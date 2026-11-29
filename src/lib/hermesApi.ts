@@ -801,6 +801,8 @@ export interface BrowserDesktopInfo {
   label?: string;
   online?: boolean;
   tabs?: number;
+  /** The page the bot is looking at right now (host and title only). */
+  page?: { host: string; title: string } | null;
   recording?: boolean;
 }
 

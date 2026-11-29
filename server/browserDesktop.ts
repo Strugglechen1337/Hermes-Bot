@@ -65,6 +65,23 @@ export function resolveBrowserDesktop(
   }
 }
 
+/** Host and title of the page a bot is looking at (no path, no query string). */
+export function describeCurrentPage(
+  list: { type?: string; url?: string; title?: string }[]
+): { host: string; title: string } | null {
+  for (const t of list) {
+    if (t.type !== "page" || !t.url) continue;
+    try {
+      const u = new URL(t.url);
+      if (u.protocol !== "http:" && u.protocol !== "https:") continue;
+      return { host: u.hostname.replace(/^www\./, ""), title: (t.title || "").replace(/\s+/g, " ").trim().slice(0, 80) };
+    } catch {
+      // not a URL
+    }
+  }
+  return null;
+}
+
 interface CdpTarget {
   type?: string;
   webSocketDebuggerUrl?: string;
@@ -279,14 +296,16 @@ export async function handlePocketBrowserDesktopRoute(
   // Live status for the bot profile: is the browser up and how many tabs are open?
   let online = false;
   let tabs = 0;
+  let page: { host: string; title: string } | null = null;
   try {
     const r = await fetch(`http://127.0.0.1:${info.id}/json/list`, { signal: AbortSignal.timeout(1500) });
-    const list = (await r.json()) as { type?: string }[];
+    const list = (await r.json()) as { type?: string; url?: string; title?: string }[];
     online = true;
     tabs = list.filter((t) => t.type === "page").length;
+    page = describeCurrentPage(list);
   } catch {
     // container down
   }
-  sendJson(res, 200, { ...info, online, tabs, recording: isRecording(Number(info.id)) });
+  sendJson(res, 200, { ...info, online, tabs, page, recording: isRecording(Number(info.id)) });
   return true;
 }

@@ -36,7 +36,6 @@ import {
   Square,
   Trash2,
   Volume2,
-  Wrench,
   X,
 } from "lucide-react";
 import type {
@@ -63,6 +62,7 @@ import { handoffFromArgs, resolveHandoffTarget, type BotHandoff } from "../lib/b
 import { HandoffCard } from "./HandoffCard";
 import { SummaryCard } from "./SummaryCard";
 import { groupSessionsByDay } from "../lib/sessionGroups";
+import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
 import { useBotActivity } from "../lib/useBotActivity";
 import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
@@ -258,6 +258,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [isStreaming, setIsStreaming] = useState(false);
   const [liveStatus, setLiveStatus] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [toolSteps, setToolSteps] = useState(0);
+  const [livePage, setLivePage] = useState<{ host: string; title: string } | null>(null);
   const ownActivity = useBotActivity(useMemo(() => [profile.name], [profile.name]), 5000, !isPrivateBot);
   const [mainChatId, setMainChatId] = useState<string | null>(null);
   // Long chats render only the newest messages first (a phone struggles with 600 bubbles).
@@ -1104,6 +1106,26 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   loadingChatRef.current = loadingChat;
 
+  // While a bot drives the shared browser, show which page it is on (polled, host + title only).
+  const browserBusy = isStreaming && Boolean(activeTool && /browser|page|web|fetch|navigate/i.test(activeTool));
+  useEffect(() => {
+    if (!browserBusy || !browserDesktop?.available) return;
+    let cancelled = false;
+    const tick = () => {
+      void fetchBrowserDesktop(profile.name)
+        .then((info) => {
+          if (!cancelled && info.page) setLivePage(info.page);
+        })
+        .catch(() => undefined);
+    };
+    tick();
+    const timer = window.setInterval(tick, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [browserBusy, browserDesktop?.available, profile.name]);
+
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE_MESSAGES);
   }, [profile.name, activeSessionId]);
@@ -1295,6 +1317,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       if (ev.type === "message.start") {
         setIsStreaming(true);
         setLiveStatus(null);
+        setToolSteps(0);
+        setLivePage(null);
         setMessages((prev) => {
           if (prev.length > 0 && prev[prev.length - 1].streaming) return prev;
           return [
@@ -1361,6 +1385,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           (typeof ev.payload.name === "string" && ev.payload.name) ||
           "Werkzeug";
         setActiveTool(toolName);
+        if (ev.type === "tool.start") setToolSteps((n) => n + 1);
         if (toolName === "message_agent") {
           const p = ev.payload as Record<string, unknown>;
           const handoff = handoffFromArgs(p.args ?? p.arguments ?? p.input ?? p.params);
@@ -2763,11 +2788,18 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         )}
 
         {(activeTool || liveStatus) && (
-          <div style={{ alignSelf: "flex-start" }}>
-            <span className="pill accent">
-              <Wrench size={13} />
-              {activeTool ? `${activeTool}…` : liveStatus}
+          <div className="live-strip" role="status" aria-live="polite">
+            <span className="pulse-dot" />
+            <span className="live-strip-main">
+              {toolSteps > 0 && <strong>Schritt {toolSteps}</strong>}
+              <span>{activeTool ? toolActivityLabel(activeTool) : liveStatus}</span>
             </span>
+            {livePage && (
+              <span className="live-strip-page" title={livePage.title}>
+                {livePage.host}
+                {livePage.title ? ` · ${livePage.title}` : ""}
+              </span>
+            )}
           </div>
         )}
 
@@ -3038,6 +3070,29 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             <ChevronRight size={13} />
           </span>
         </button>
+
+        {attachments.length > 0 && !input.trim() && (
+          <div className="quick-prompts-bar" aria-label="Vorschläge für den Anhang">
+            {attachmentSuggestions(attachments.some((a) => a.isImage)).map((sg) => (
+              <button
+                key={sg.label}
+                type="button"
+                className="quick-prompt-chip"
+                onClick={() => {
+                  setInput(sg.prompt);
+                  requestAnimationFrame(() => {
+                    if (textareaRef.current) {
+                      textareaRef.current.focus();
+                      autoResizeInput(textareaRef.current);
+                    }
+                  });
+                }}
+              >
+                {sg.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {attachments.length > 0 && (
           <div className="attachment-tray">
@@ -3466,6 +3521,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           }}
           onTeach={(name, steps) => {
             setShowBrowserDesktop(false);
+            // Keep the taught task as a one-tap quick action for this bot.
+            const label = `▶ ${name.trim().slice(0, 22)}`;
+            if (!botQuickPrompts.some((q) => q.label === label)) {
+              const nextList = [
+                ...botQuickPrompts,
+                { label, prompt: `Führe den gelernten Ablauf „${name.trim()}“ jetzt aus.` },
+              ].slice(-8);
+              const nextMap = { ...allQuickPrompts, [profile.name]: nextList };
+              setAllQuickPrompts(nextMap);
+              void updateServerUiPreferences({ quickPrompts: nextMap }).catch(() => null);
+            }
             void handleSend(
               `Ich habe dir im Browser eine Aufgabe vorgemacht: „${name}“.
 

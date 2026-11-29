@@ -1,0 +1,35 @@
+/** Friendly German label for the tool a bot is using right now. */
+export function toolActivityLabel(tool: string): string {
+  const t = tool.toLowerCase();
+  if (t.includes("message_agent") || t === "dm" || t.includes("_dm")) return "fragt Teamkollegen…";
+  if (t.includes("search") || t.includes("web") || t.includes("fetch")) return "sucht im Web…";
+  if (t.includes("browser") || t.includes("page") || t.includes("navigate")) return "bedient den Browser…";
+  if (t.includes("image") || t.includes("codex") || t.includes("draw")) return "erstellt ein Bild…";
+  if (t.includes("mail") || t.includes("gmail") || t.includes("imap")) return "prüft E-Mails…";
+  if (t.includes("cron")) return "prüft Routinen…";
+  if (t.includes("write") || t.includes("patch") || t.includes("edit")) return "bearbeitet eine Datei…";
+  if (t.includes("terminal") || t.includes("exec") || t.includes("bash")) return "führt einen Befehl aus…";
+  return "arbeitet…";
+}
+
+export interface AttachmentSuggestion {
+  label: string;
+  prompt: string;
+}
+
+/** One-tap instructions for a photo or file that was added without any text. */
+export function attachmentSuggestions(hasImage: boolean): AttachmentSuggestion[] {
+  return hasImage
+    ? [
+        { label: "Was ist das?", prompt: "Was siehst du hier? Erkläre es kurz." },
+        { label: "Text abtippen", prompt: "Tippe den Text aus dem Bild ab." },
+        { label: "Beleg ablegen", prompt: "Das ist ein Beleg. Lies Händler, Datum und Betrag aus und lege ihn im gemeinsamen Ordner ab." },
+        { label: "Als Aufgabe merken", prompt: "Mach daraus eine Aufgabe oder Erinnerung für mich." },
+      ]
+    : [
+        { label: "Zusammenfassen", prompt: "Fasse diese Datei kurz zusammen." },
+        { label: "Beleg ablegen", prompt: "Das ist ein Beleg oder eine Rechnung. Lies Händler, Datum und Betrag aus und lege sie im gemeinsamen Ordner ab." },
+        { label: "Wichtiges", prompt: "Was ist hier wichtig? Fristen, Beträge, offene Punkte." },
+        { label: "Als Aufgabe merken", prompt: "Mach daraus eine Aufgabe oder Erinnerung für mich." },
+      ];
+}
