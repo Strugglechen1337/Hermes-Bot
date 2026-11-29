@@ -32,6 +32,20 @@ export interface NewestRow {
   seconds: number;
   source: string;
   lastUser: string;
+  /** Newest stored row: who wrote it and why the model stopped ("stop" = final answer, "tool_calls" = still working). */
+  role?: string;
+  finishReason?: string;
+}
+
+/**
+ * A bot is working while its newest row is recent, unless that row is its finished answer
+ * (assistant + finish_reason "stop"). A pending tool step may legitimately be silent for a while.
+ */
+export function isWorking(row: NewestRow, ageMs: number): boolean {
+  if (row.role === "assistant" && row.finishReason && row.finishReason !== "tool_calls") return false;
+  if (row.role === "tool" || row.finishReason === "tool_calls") return ageMs < 180_000;
+  if (row.role === "user") return ageMs < 120_000;
+  return ageMs < WORKING_WINDOW_S * 1000;
 }
 
 type NewestQuery = (dbPath: string) => Promise<NewestRow | null>;
@@ -55,7 +69,7 @@ export function classifyWork(source: string, lastUser: string): { kind: WorkKind
 
 async function newestMessage(dbPath: string): Promise<NewestRow | null> {
   const sql =
-    "SELECT m.timestamp AS ts, s.source AS source, " +
+    "SELECT m.timestamp AS ts, m.role AS role, m.finish_reason AS fr, s.source AS source, " +
     "(SELECT substr(u.content,1,240) FROM messages u WHERE u.session_id = m.session_id AND u.role = 'user' ORDER BY u.id DESC LIMIT 1) AS lastUser " +
     "FROM messages m JOIN sessions s ON s.id = m.session_id ORDER BY m.id DESC LIMIT 1";
   try {
@@ -63,10 +77,22 @@ async function newestMessage(dbPath: string): Promise<NewestRow | null> {
       timeout: 3000,
       maxBuffer: 16 * 1024,
     });
-    const rows = JSON.parse((stdout || "").trim() || "[]") as { ts?: number; source?: string; lastUser?: string }[];
+    const rows = JSON.parse((stdout || "").trim() || "[]") as {
+      ts?: number;
+      role?: string;
+      fr?: string;
+      source?: string;
+      lastUser?: string;
+    }[];
     const row = rows[0];
     if (!row || typeof row.ts !== "number") return null;
-    return { seconds: row.ts, source: String(row.source || ""), lastUser: String(row.lastUser || "") };
+    return {
+      seconds: row.ts,
+      source: String(row.source || ""),
+      lastUser: String(row.lastUser || ""),
+      role: row.role || undefined,
+      finishReason: row.fr || undefined,
+    };
   } catch {
     return null;
   }
@@ -97,7 +123,7 @@ export async function readBotActivity(
       if (opts.isPrivate?.(name)) return;
       const row = await query(dbPathForProfile(hermesHome, name));
       const lastMs = row === null ? null : Math.round(row.seconds * 1000);
-      const working = lastMs !== null && now - lastMs < WORKING_WINDOW_S * 1000;
+      const working = lastMs !== null && row !== null && isWorking(row, now - lastMs);
       result[name] = {
         working,
         lastMs,

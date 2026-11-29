@@ -11,6 +11,7 @@ import { syncGuidanceToAllProfiles } from "./guidanceSync.js";
 import { installCrashHandlers, reportPreviousCrash } from "./crashReport.js";
 import { logSelfCheckProblems } from "./selfCheck.js";
 import { startBrowserAutoSync } from "./browserConfig.js";
+import { startTabJanitor } from "./tabJanitor.js";
 import { handleDeskHttp, handleDeskUpgrade, isDeskUpgrade } from "./deskProxy.js";
 
 const MIME_TYPES: Record<string, string> = {
@@ -118,6 +119,7 @@ if (isEntrypoint) {
   const pushWatcher = startHermesPushWatcher();
   const loginWatcher = startLoginWatcher();
   const browserAutoSync = startBrowserAutoSync();
+  const tabJanitor = startTabJanitor();
   const startupChecks = setTimeout(() => {
     void reportPreviousCrash();
     void logSelfCheckProblems();
@@ -127,6 +129,7 @@ if (isEntrypoint) {
     pushWatcher.stop();
     loginWatcher.stop();
     browserAutoSync.stop();
+    tabJanitor.stop();
   });
   server.listen(config.port, config.host, () => {
     // Log only bind host/port — never log secrets, tokens, or upstream credentials

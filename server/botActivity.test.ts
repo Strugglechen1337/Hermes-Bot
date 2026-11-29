@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyWork, dbPathForProfile, readBotActivity } from "./botActivity.js";
+import { classifyWork, dbPathForProfile, isWorking, readBotActivity } from "./botActivity.js";
 
 describe("bot activity", () => {
   it("marks a bot as working only when its newest row is recent, skips private and unsafe names", async () => {
@@ -42,5 +42,17 @@ describe("bot activity", () => {
     expect(classifyWork("local", "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: ...")).toEqual({
       kind: "routine",
     });
+  });
+
+  it("stops right after the final answer and tolerates long tool steps", () => {
+    const base = { seconds: 0, source: "local", lastUser: "x" };
+    expect(isWorking({ ...base, role: "assistant", finishReason: "stop" }, 2_000)).toBe(false);
+    expect(isWorking({ ...base, role: "assistant", finishReason: "tool_calls" }, 100_000)).toBe(true);
+    expect(isWorking({ ...base, role: "tool" }, 150_000)).toBe(true);
+    expect(isWorking({ ...base, role: "tool" }, 200_000)).toBe(false);
+    expect(isWorking({ ...base, role: "user" }, 90_000)).toBe(true);
+    expect(isWorking({ ...base, role: "user" }, 130_000)).toBe(false);
+    expect(isWorking({ ...base }, 30_000)).toBe(true);
+    expect(isWorking({ ...base }, 50_000)).toBe(false);
   });
 });
