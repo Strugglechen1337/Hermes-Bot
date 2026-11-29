@@ -43,11 +43,14 @@ import {
 } from "../lib/groupAvatars";
 import { hermesWs, type WsConnectionState } from "../lib/hermesWs";
 import {
+  extractBotReactions,
   extractPackageCards,
   extractPocketPages,
   stripSecretRequestTag,
   type DetectedPocketPage,
 } from "../lib/secretDetection";
+import { buildReactionNotice, isReactionNotice } from "../lib/reactionNotice";
+import { fetchSessionReactions, toggleSessionReaction } from "../lib/hermesApi";
 import type { GroupUnreadInfo } from "../lib/unreadStore";
 import { BotAvatar } from "./BotAvatar";
 import { ChatBackground } from "./ChatBackground";
@@ -509,7 +512,17 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [disbanding, setDisbanding] = useState(false);
   const [openPocketPage, setOpenPocketPage] = useState<DetectedPocketPage | null>(null);
   const [replyTo, setReplyTo] = useState<{ author: string; excerpt: string } | null>(null);
-  const [contextMsg, setContextMsg] = useState<{ author: string; text: string } | null>(null);
+  const [contextMsg, setContextMsg] = useState<{ author: string; text: string; eventId?: string; bot?: string } | null>(null);
+  const [roomReactions, setRoomReactions] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    let cancelled = false;
+    void fetchSessionReactions(room.room_id).then((r) => {
+      if (!cancelled) setRoomReactions(r);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [room.room_id]);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   useEffect(() => {
     const unsub = subscribeTtsState(setSpeakingKey);
@@ -554,7 +567,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   }, []);
 
   const startLongPress = useCallback(
-    (e: React.TouchEvent, author: string, text: string) => {
+    (e: React.TouchEvent, author: string, text: string, eventId?: string, bot?: string) => {
       if (e.touches.length !== 1 || !text.trim()) return;
       cancelLongPress();
       const t = e.touches[0];
@@ -567,7 +580,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
         } catch {
           // ignore
         }
-        setContextMsg({ author, text });
+        setContextMsg({ author, text, eventId, bot });
       }, 420);
     },
     [cancelLongPress]
@@ -878,18 +891,86 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     }
   }
 
+  const eventText = (ev: (typeof events)[number]): string => {
+    const p = ev.payload as Record<string, unknown>;
+    return typeof p.text === "string" ? p.text : typeof p.content === "string" ? p.content : typeof p.message === "string" ? p.message : "";
+  };
   const visibleEvents = useMemo(
     () =>
-      events.filter(
-        (ev) =>
-          ev.kind === "message.user" ||
-          ev.kind === "message.member" ||
-          ev.kind === "room.context_set" ||
-          ev.kind === "turn.failed" ||
-          ev.kind === "member.unavailable"
-      ),
+      events.filter((ev) => {
+        if (ev.kind === "message.user") return !isReactionNotice(eventText(ev));
+        if (ev.kind === "message.member") {
+          const t = eventText(ev).trim();
+          return !/^(?:\[SILENT\]|NO_REPLY)$/i.test(t) && !/^(?:\[REACT:\s*[^\]]+\]\s*)+$/i.test(t);
+        }
+        return ev.kind === "room.context_set" || ev.kind === "turn.failed" || ev.kind === "member.unavailable";
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [events]
   );
+  const botReactionsByEvent = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    let lastUser: string | null = null;
+    for (const ev of events) {
+      if (ev.kind === "message.user" && !isReactionNotice(eventText(ev))) lastUser = ev.event_id;
+      else if (ev.kind === "message.member" && lastUser) {
+        const emojis = extractBotReactions(eventText(ev));
+        if (emojis.length) map[lastUser] = Array.from(new Set([...(map[lastUser] || []), ...emojis]));
+      }
+    }
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events]);
+
+  const toggleRoomReaction = (eventId: string, emoji: string) => {
+    setRoomReactions((prev) => {
+      const cur = prev[eventId] || [];
+      const next = cur.includes(emoji) ? cur.filter((e) => e !== emoji) : [...cur, emoji];
+      const copy = { ...prev };
+      if (next.length) copy[eventId] = next;
+      else delete copy[eventId];
+      return copy;
+    });
+    void toggleSessionReaction(room.room_id, eventId, emoji)
+      .then(setRoomReactions)
+      .catch(() => null);
+  };
+
+  /** Sends the hidden note to the room, addressed to the bot whose message got the emoji. */
+  const notifyBotOfReaction = (emoji: string, text: string, bot: string, label: string) => {
+    if (wsState !== "connected") return;
+    const note =
+      buildReactionNotice([{ emoji, text }]) +
+      ` Gemeint ist nur ${label} (@${bot}); alle anderen Bots antworten darauf mit [SILENT].`;
+    void hermesWs
+      .call("groups.send", {
+        room_id: room.room_id,
+        event_id: randomClientId("msg"),
+        payload: { text: note, thread_id: room.room_id },
+      })
+      .then(() => syncRoom(true))
+      .catch(() => null);
+  };
+
+  const renderReactionPills = (eventId: string) => {
+    const mine = roomReactions[eventId] || [];
+    const all = Array.from(new Set([...mine, ...(botReactionsByEvent[eventId] || [])]));
+    if (all.length === 0) return null;
+    return (
+      <div className="msg-reactions-row" aria-label="Reaktionen">
+        {all.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            className={`msg-reaction-pill${mine.includes(emoji) ? " mine" : ""}`}
+            onClick={() => toggleRoomReaction(eventId, emoji)}
+          >
+            <span>{emoji}</span>
+          </button>
+        ))}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -1004,19 +1085,20 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                 <div key={ev.event_id} className="msg-row user">
                   <div
                     className="msg-bubble"
-                    onTouchStart={(e) => startLongPress(e, "Du", payloadText)}
+                    onTouchStart={(e) => startLongPress(e, "Du", payloadText, ev.event_id)}
                     onTouchMove={moveLongPress}
                     onTouchEnd={cancelLongPress}
                     onTouchCancel={cancelLongPress}
                     onContextMenu={(e) => {
                       if (!payloadText.trim()) return;
                       e.preventDefault();
-                      setContextMsg({ author: "Du", text: payloadText });
+                      setContextMsg({ author: "Du", text: payloadText, eventId: ev.event_id });
                     }}
                   >
                     <SafeMarkdown text={payloadText} />
                   </div>
                   <div className="msg-time">{formatShortTime(ev.created_at)}</div>
+                  {renderReactionPills(ev.event_id)}
                 </div>
               );
             }
@@ -1039,14 +1121,14 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                   </div>
                   <div
                     className="msg-bubble"
-                    onTouchStart={(e) => startLongPress(e, memberLabel, cleanText)}
+                    onTouchStart={(e) => startLongPress(e, memberLabel, cleanText, ev.event_id, ev.actor.profile || undefined)}
                     onTouchMove={moveLongPress}
                     onTouchEnd={cancelLongPress}
                     onTouchCancel={cancelLongPress}
                     onContextMenu={(e) => {
                       if (!cleanText.trim()) return;
                       e.preventDefault();
-                      setContextMsg({ author: memberLabel, text: cleanText });
+                      setContextMsg({ author: memberLabel, text: cleanText, eventId: ev.event_id, bot: ev.actor.profile || undefined });
                     }}
                   >
                     {cleanText && <SafeMarkdown text={cleanText} />}
@@ -1064,6 +1146,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                       />
                     ))}
                   </div>
+                  {renderReactionPills(ev.event_id)}
                   {cleanText && (
                     <div className="msg-actions-row">
                       <button
@@ -1475,6 +1558,29 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
               {contextMsg.text.slice(0, 220)}
               {contextMsg.text.length > 220 ? "…" : ""}
             </div>
+            {contextMsg.eventId && (
+              <div className="reaction-picker-bar" aria-label="Mit Emoji reagieren">
+                {["👍", "❤️", "😂", "🔥", "✅"].map((emoji) => {
+                  const eventId = contextMsg.eventId!;
+                  const active = (roomReactions[eventId] || []).includes(emoji);
+                  return (
+                    <button
+                      key={emoji}
+                      type="button"
+                      className={`reaction-pick-btn${active ? " active" : ""}`}
+                      aria-label={`Mit ${emoji} reagieren`}
+                      onClick={() => {
+                        toggleRoomReaction(eventId, emoji);
+                        if (!active && contextMsg.bot) notifyBotOfReaction(emoji, contextMsg.text, contextMsg.bot, contextMsg.author);
+                        setContextMsg(null);
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="card-stack">
               <button
                 type="button"

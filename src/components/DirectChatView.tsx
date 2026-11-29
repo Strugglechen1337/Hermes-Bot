@@ -68,6 +68,7 @@ import { useBotActivity } from "../lib/useBotActivity";
 import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore";
+import { buildReactionNotice } from "../lib/reactionNotice";
 import {
   formatChatDividerTime,
   formatRelativeTime,
@@ -436,6 +437,50 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     },
     []
   );
+
+  // Emoji reactions on bot messages go to the bot right away (hidden note); it answers how it sees fit.
+  const pendingReactionNoticesRef = useRef<{ emoji: string; text: string }[]>([]);
+  const reactionFlushTimerRef = useRef<number | null>(null);
+  const flushReactionNotices = useCallback(() => {
+    const sid = activeSessionRef.current;
+    if (!sid || wsState !== "connected" || isStreamingRef.current) return;
+    const items = pendingReactionNoticesRef.current.splice(0);
+    if (items.length === 0) return;
+    setIsStreaming(true);
+    void hermesWs
+      .call("prompt.submit", {
+        session_id: sid,
+        profile: profile.name,
+        submission_id: randomClientId("sub"),
+        text: buildReactionNotice(items),
+        ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
+      })
+      .catch(() => {
+        setIsStreaming(false);
+      });
+  }, [wsState, profile.name, activeModelOverride]);
+  const queueReactionNotice = useCallback(
+    (emoji: string, text: string) => {
+      pendingReactionNoticesRef.current.push({ emoji, text });
+      // a short pause bundles several quick taps into one note
+      if (reactionFlushTimerRef.current) window.clearTimeout(reactionFlushTimerRef.current);
+      reactionFlushTimerRef.current = window.setTimeout(() => {
+        reactionFlushTimerRef.current = null;
+        flushReactionNotices();
+      }, 1200);
+    },
+    [flushReactionNotices]
+  );
+  useEffect(() => {
+    if (!isStreaming && pendingReactionNoticesRef.current.length > 0 && !reactionFlushTimerRef.current) flushReactionNotices();
+  }, [isStreaming, flushReactionNotices]);
+  useEffect(() => {
+    pendingReactionNoticesRef.current = [];
+    return () => {
+      if (reactionFlushTimerRef.current) window.clearTimeout(reactionFlushTimerRef.current);
+      reactionFlushTimerRef.current = null;
+    };
+  }, [activeSessionId]);
 
   // Map bot `[REACT: 👍]` directives onto the immediately preceding user message index
   const botReactionsByMsgIdx = useMemo(() => {
@@ -3374,6 +3419,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     aria-label={`Mit ${emoji} reagieren`}
                     onClick={() => {
                       handleToggleReaction(contextMsg.msgKey, emoji);
+                      if (!active && contextMsg.role === "assistant") queueReactionNotice(emoji, contextMsg.text);
                       setContextMsg(null);
                     }}
                   >
