@@ -200,7 +200,7 @@ if [ "$WANT_BROWSERS" = "1" ]; then
     SHOP="$(ask "Which bot should do the shopping and keep shop logins? (name, empty = decide later in the app):")"
   fi
   if [ -n "$SHOP" ]; then
-    bash "$HOME/hermes-browser/connect-bot.sh" "$SHOP" shopping || say "⚠️   Could not connect '$SHOP' (set it later: bot menu -> Browser -> Einkauf)."
+    bash "${HERMES_BROWSER_DIR:-$HOME/hermes-browser}/connect-bot.sh" "$SHOP" shopping || say "⚠️   Could not connect '$SHOP' (set it later: bot menu -> Browser -> Einkauf)."
   fi
 fi
 

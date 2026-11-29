@@ -20,8 +20,8 @@ usage() { echo "usage: $0 <profile|default> <shopping|research|PORT> [--dry-run]
 [[ "$profile" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$ ]] || { echo "❌  invalid profile name"; exit 1; }
 
 case "$target" in
-  shopping) port=9223 ;;
-  research) port=9224 ;;
+  shopping) port="${HB_SHOP_CDP:-9223}" ;;
+  research) port="${HB_RES_CDP:-9224}" ;;
   *[!0-9]*|"") usage ;;
   *) port="$target" ;;
 esac
