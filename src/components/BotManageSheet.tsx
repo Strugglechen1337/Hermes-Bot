@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Bell,
   BellOff,
+  Brain,
   Camera,
   Cpu,
   EyeOff,
@@ -25,6 +26,7 @@ import { SettingsSection } from "./SettingsSection";
 import { UiGroup, UiRow, UiSwitchRow } from "./UiList";
 import { BotStyleEditor } from "./BotStyleEditor";
 import { ImageGenSheet } from "./ImageGenSheet";
+import { MemorySheet } from "./MemorySheet";
 
 export interface BotManageSheetProps {
   profile: HermesProfile;
@@ -103,6 +105,7 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
 }) => {
   const vis = getBotVisual(profile);
   const [showAvatarGen, setShowAvatarGen] = useState(false);
+  const [showMemory, setShowMemory] = useState(false);
 
   return (
     <>
@@ -213,6 +216,15 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
         </UiGroup>
       )}
 
+      <UiGroup title="Gedächtnis">
+        <UiRow
+          icon={<Brain size={18} />}
+          label="Was der Bot sich merkt"
+          value="ansehen & löschen"
+          onClick={() => setShowMemory(true)}
+        />
+      </UiGroup>
+
       <BotStyleEditor profile={profile.name} disabled={saving} onSoulChanged={onReloadSoul} />
 
       <form onSubmit={onSave} className="edit-fields">
@@ -315,6 +327,7 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
         )}
       </UiGroup>
     </Sheet>
+    <MemorySheet open={showMemory} profile={profile.name} label={vis.label} onClose={() => setShowMemory(false)} />
     {onGeneratedAvatar && (
       <ImageGenSheet
         open={showAvatarGen}
