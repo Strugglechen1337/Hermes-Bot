@@ -222,11 +222,8 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
         </button>
       </div>
 
-      <p style={{ margin: "0 0 12px", fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-        Verschlüsselter Browser-Tresor für <strong>Zahlungskarten</strong>,{" "}
-        <strong>Lieferadressen</strong> und <strong>Shop-Logins</strong>. Bots füllen damit
-        Bestellformulare im Browser direkt aus, ohne jemals deine Kartennummer oder Passwörter im
-        Chat zu sehen.
+      <p className="settings-hint" style={{ marginBottom: 12 }}>
+        Verschlüsselt: Karten, Adressen und Logins. Bots füllen damit Formulare aus, ohne sie im Chat zu sehen.
       </p>
 
       {wsState !== "connected" && (

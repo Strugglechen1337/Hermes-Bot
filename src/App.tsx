@@ -11,6 +11,7 @@ import {
   CreditCard,
   FileText,
   FolderOpen,
+  ListChecks,
   Lock,
   LogOut,
   Plug,
@@ -52,6 +53,9 @@ const GroupsView = lazy(() =>
 );
 const BookmarksSheet = lazy(() =>
   import("./components/BookmarksSheet").then((m) => ({ default: m.BookmarksSheet }))
+);
+const TasksSheet = lazy(() =>
+  import("./components/TasksSheet").then((m) => ({ default: m.TasksSheet }))
 );
 const SharedFilesSheet = lazy(() =>
   import("./components/SharedFilesSheet").then((m) => ({ default: m.SharedFilesSheet }))
@@ -185,6 +189,7 @@ export const App: React.FC = () => {
   const [showPagesArchive, setShowPagesArchive] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
   const [showSharedFiles, setShowSharedFiles] = useState(false);
+  const [showTasks, setShowTasks] = useState(false);
   const [showAiProviders, setShowAiProviders] = useState(false);
   const [shortcutConfig, setShortcutConfig] = useState<{ token: string; endpoint: string } | null>(null);
   const [shortcutCopied, setShortcutCopied] = useState(false);
@@ -467,6 +472,7 @@ export const App: React.FC = () => {
       setShowCredentialVault(false);
       setShowPagesArchive(false);
       setShowBookmarks(false);
+      setShowTasks(false);
       setShowAiProviders(false);
       setTab("bots");
       setSelectedBotName(clean);
@@ -1314,6 +1320,15 @@ export const App: React.FC = () => {
         <button
           type="button"
           className="icon-btn ghost"
+          aria-label="Aufgaben"
+          title="Aufgaben"
+          onClick={() => setShowTasks(true)}
+        >
+          <ListChecks size={18} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn ghost"
           aria-label="Gemeinsamer Ordner"
           title="Gemeinsamer Ordner"
           onClick={() => setShowSharedFiles(true)}
@@ -2068,7 +2083,7 @@ export const App: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v3.1.0"}
+                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v3.2.0"}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
                 {updateStatus
@@ -2194,6 +2209,22 @@ export const App: React.FC = () => {
             privateProfileNames={privateProfileNames}
             avatars={avatars}
             onClose={() => setShowPagesArchive(false)}
+          />
+        </Suspense>
+      )}
+      {showTasks && (
+        <Suspense fallback={null}>
+          <TasksSheet
+            open={showTasks}
+            onClose={() => setShowTasks(false)}
+            profiles={publicProfiles}
+            avatars={avatars}
+            onOpenBot={(botName) => {
+              setShowTasks(false);
+              setTab("bots");
+              setSelectedBotName(botName);
+              markBotRead(botName);
+            }}
           />
         </Suspense>
       )}

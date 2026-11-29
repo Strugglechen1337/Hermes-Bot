@@ -245,3 +245,16 @@ describe("browser help tag", () => {
     expect(stripSecretRequestTag("Hallo [BROWSER_HELP: x]")).toBe("Hallo");
   });
 });
+
+describe("summary card tag", () => {
+  it("parses Erledigt/Offen items and strips the tag", async () => {
+    const { extractSummaryCards, stripSecretRequestTag } = await import("./secretDetection");
+    const text = "Fertig! [SUMMARY: Erledigt: Preise verglichen; Bestellung vorbereitet | Offen: Zahlung bestätigen]";
+    expect(extractSummaryCards(text)).toEqual([
+      { done: ["Preise verglichen", "Bestellung vorbereitet"], open: ["Zahlung bestätigen"] },
+    ]);
+    expect(extractSummaryCards("[SUMMARY: Erledigt: nur eins]")).toEqual([{ done: ["nur eins"], open: [] }]);
+    expect(extractSummaryCards("[SUMMARY: Blabla]")).toEqual([]);
+    expect(stripSecretRequestTag(text)).toBe("Fertig!");
+  });
+});

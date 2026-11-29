@@ -61,6 +61,8 @@ import {
 import { getBotVisual } from "../lib/botTheme";
 import { handoffFromArgs, resolveHandoffTarget, type BotHandoff } from "../lib/botHandoff";
 import { HandoffCard } from "./HandoffCard";
+import { SummaryCard } from "./SummaryCard";
+import { groupSessionsByDay } from "../lib/sessionGroups";
 import { useBotActivity } from "../lib/useBotActivity";
 import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
@@ -110,6 +112,7 @@ import {
   extractChecklists,
   extractInlineChoiceCard,
   extractPackageCards,
+  extractSummaryCards,
   extractPocketPages,
   extractProductDeals,
   parseCronjobResponseMessage,
@@ -2527,6 +2530,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                               pkg={pkg}
                             />
                           ))}
+                        {msg.role === "assistant" &&
+                          extractSummaryCards(msg.content).map((sm, sIdx) => (
+                            <SummaryCard key={`sum-${sIdx}`} summary={sm} />
+                          ))}
                         {(msg.role === "assistant" || msg.role === "user") &&
                           extractChecklists(msg.content).map((cl) => (
                             <InteractiveChecklistCard
@@ -3644,48 +3651,48 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
             <p>Noch keine gespeicherten Chats für {visual.label}.</p>
           </div>
         ) : (
-          <div className="card-stack">
-            {sessions.map((s) => {
-              const isCurrent = s.id === activeSessionId;
-              return (
-                <div
-                  key={s.id}
-                  className="card"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "10px 12px",
-                    borderColor: isCurrent ? "rgba(255,255,255,0.4)" : undefined,
-                  }}
-                >
-                  <button
-                    type="button"
-                    style={{ flex: 1, textAlign: "left", minWidth: 0 }}
-                    onClick={() => {
-                      setShowSessionsSheet(false);
-                      void loadSessionHistory(s.id, s.title);
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, fontSize: "0.9rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {s.title?.trim() || `Chat ${s.id.slice(0, 8)}`}
-                    </div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
-                      {s.message_count ? `${s.message_count} Nachrichten` : "Session"}
-                      {s.last_active ? ` · ${formatRelativeTime(s.last_active)}` : ""}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn ghost"
-                    aria-label="Chat löschen"
-                    onClick={() => setSessionToDelete(s)}
-                  >
-                    <Trash2 size={16} style={{ color: "var(--text-muted)" }} />
-                  </button>
+          <div className="history-groups">
+            {groupSessionsByDay(sessions).map((group) => (
+              <section key={group.label}>
+                <div className="task-section-title">{group.label}</div>
+                <div className="task-list">
+                  {group.items.map((s) => {
+                    const isCurrent = s.id === activeSessionId;
+                    return (
+                      <div key={s.id} className={`history-row${isCurrent ? " current" : ""}`}>
+                        <button
+                          type="button"
+                          className="history-row-main"
+                          onClick={() => {
+                            setShowSessionsSheet(false);
+                            void loadSessionHistory(s.id, s.title);
+                          }}
+                        >
+                          <span className="history-row-title">
+                            {(s.title || "").trim() === canonicalTitle
+                              ? "Hauptchat"
+                              : s.title?.trim() || `Chat ${s.id.slice(0, 8)}`}
+                          </span>
+                          <span className="history-row-sub">
+                            {s.message_count ? `${s.message_count} Nachrichten` : "leer"}
+                            {s.last_active ? ` · ${formatRelativeTime(s.last_active)}` : ""}
+                          </span>
+                        </button>
+                        {isCurrent && <span className="pill ok">Offen</span>}
+                        <button
+                          type="button"
+                          className="icon-btn ghost"
+                          aria-label="Chat löschen"
+                          onClick={() => setSessionToDelete(s)}
+                        >
+                          <Trash2 size={16} style={{ color: "var(--text-muted)" }} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              </section>
+            ))}
           </div>
         )}
       </Sheet>

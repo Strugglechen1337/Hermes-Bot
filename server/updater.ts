@@ -60,7 +60,7 @@ function readLocalVersion(): string {
       // continue
     }
   }
-  return "3.1.0";
+  return "3.2.0";
 }
 
 function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {

@@ -378,6 +378,7 @@ export interface DetectedPackageCard {
 
 const CHECKLIST_TAG_GLOBAL_RE = /\[CHECKLIST:\s*([^\]]+)\]/gi;
 const PACKAGE_CARD_GLOBAL_RE = /\[PACKAGE_CARD:\s*([^\]]+)\]/gi;
+const SUMMARY_CARD_GLOBAL_RE = /\[SUMMARY:\s*([^\]]+)\]/gi;
 const REACT_TAG_GLOBAL_RE = /\[REACT:\s*([^\]]+)\]/gi;
 
 /**
@@ -455,6 +456,41 @@ export function extractPackageCards(text: string): DetectedPackageCard[] {
       ...(trackingUrl ? { trackingUrl } : {}),
       progress: inferPackageProgress(status),
     });
+  }
+  return out;
+}
+
+export interface DetectedSummaryCard {
+  done: string[];
+  open: string[];
+}
+
+function splitSummaryItems(raw: string): string[] {
+  return raw
+    .split(/[;\n]/)
+    .map((p) => p.replace(/^[-•*]\s*/, "").trim())
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
+/**
+ * Extracts a wrap-up card a bot appends after a bigger task:
+ * `[SUMMARY: Erledigt: Punkt 1; Punkt 2 | Offen: Punkt 3]` ("Offen" is optional).
+ */
+export function extractSummaryCards(text: string): DetectedSummaryCard[] {
+  if (!text) return [];
+  const out: DetectedSummaryCard[] = [];
+  for (const m of text.matchAll(SUMMARY_CARD_GLOBAL_RE)) {
+    let done: string[] = [];
+    let open: string[] = [];
+    for (const part of m[1].split("|")) {
+      const labelled = part.trim().match(/^(erledigt|fertig|ergebnis|offen|noch offen|nächste schritte?)\s*:\s*([\s\S]*)$/i);
+      if (!labelled) continue;
+      const items = splitSummaryItems(labelled[2]);
+      if (/^(offen|noch offen|nächste)/i.test(labelled[1])) open = items;
+      else done = items;
+    }
+    if (done.length > 0 || open.length > 0) out.push({ done, open });
   }
   return out;
 }
@@ -656,6 +692,7 @@ export function stripSecretRequestTag(text: string): string {
     .replace(CHECKLIST_TAG_GLOBAL_RE, "")
     .replace(CHOICE_CARD_GLOBAL_RE, "")
     .replace(PACKAGE_CARD_GLOBAL_RE, "")
+    .replace(SUMMARY_CARD_GLOBAL_RE, "")
     .replace(REACT_TAG_GLOBAL_RE, "")
     .replace(EXPLICIT_DEAL_GLOBAL_RE, "")
     .replace(POCKET_PAGE_GLOBAL_RE, "")
