@@ -1281,16 +1281,7 @@ export const App: React.FC = () => {
 
   const renderTopbar = () => (
     <header className="topbar">
-      <div className="topbar-title-group">
-        <img
-          src="/icon-180.png"
-          alt=""
-          width={26}
-          height={26}
-          style={{ borderRadius: 7, flexShrink: 0 }}
-        />
-        <h1 className="topbar-title">{TAB_TITLES[tab]}</h1>
-      </div>
+      <h1 className="sr-only">{TAB_TITLES[tab]}</h1>
 
       <div className="topbar-actions">
         {wsState !== "connected" && (
@@ -2083,7 +2074,7 @@ export const App: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v3.3.0"}
+                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v3.3.1"}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
                 {updateStatus

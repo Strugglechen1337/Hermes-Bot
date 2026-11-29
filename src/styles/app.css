@@ -4043,3 +4043,18 @@ select:focus-visible {
 .tabbar-item.active svg { transform: translateY(-1px) scale(1.08); }
 .quick-prompt-chip { border-radius: 999px; transition: transform 0.16s var(--ease-out), background-color 0.18s ease; }
 .quick-prompt-chip:active { transform: scale(0.95); }
+
+/* Top bar: no logo or title, the buttons sit centered */
+.topbar { justify-content: center; }
+.topbar-actions { justify-content: center; gap: 10px; flex-shrink: 1; flex-wrap: nowrap; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
