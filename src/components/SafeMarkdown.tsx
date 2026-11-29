@@ -459,6 +459,55 @@ export async function shareOrSaveLocalMedia(src: string, filename: string): Prom
   }
 }
 
+/** Text file reader inside the app: formatted for .md, with copy and share. */
+export const TextFileViewer: React.FC<{ filename: string; text: string; onClose: () => void }> = ({
+  filename,
+  text,
+  onClose,
+}) => {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Sheet open onClose={onClose}>
+      <div className="sheet-header">
+        <h2 className="sheet-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {filename}
+        </h2>
+        <button type="button" className="icon-btn ghost" aria-label="Schließen" onClick={onClose}>
+          <X size={20} />
+        </button>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => {
+            void navigator.clipboard?.writeText(text).then(() => {
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1500);
+            });
+          }}
+        >
+          {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Kopiert" : "Kopieren"}
+        </button>
+        {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => void navigator.share({ title: filename, text }).catch(() => undefined)}
+          >
+            <Share2 size={14} /> Teilen
+          </button>
+        )}
+      </div>
+      {/\.md$/i.test(filename) ? (
+        <SafeMarkdown text={text} />
+      ) : (
+        <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: "0.82rem", margin: 0 }}>{text}</pre>
+      )}
+    </Sheet>
+  );
+};
+
 const LocalMediaBlock: React.FC<{
   item: ExtractedLocalMedia;
   onZoom: (img: ExtractedWebImage) => void;
@@ -467,7 +516,6 @@ const LocalMediaBlock: React.FC<{
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [viewerText, setViewerText] = useState<string | null>(null);
-  const [viewerCopied, setViewerCopied] = useState(false);
   const isTextFile = item.kind === "file" && /\.(md|txt|csv|json)$/i.test(item.filename);
 
   const handleAction = async () => {
@@ -618,44 +666,7 @@ const LocalMediaBlock: React.FC<{
         {isTextFile ? <FileText size={16} /> : <Download size={16} />}
       </button>
       {viewerText !== null && (
-        <Sheet open onClose={() => setViewerText(null)}>
-          <div className="sheet-header">
-            <h2 className="sheet-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {item.filename}
-            </h2>
-            <button type="button" className="icon-btn ghost" aria-label="Schließen" onClick={() => setViewerText(null)}>
-              <X size={20} />
-            </button>
-          </div>
-          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => {
-                void navigator.clipboard?.writeText(viewerText).then(() => {
-                  setViewerCopied(true);
-                  window.setTimeout(() => setViewerCopied(false), 1500);
-                });
-              }}
-            >
-              {viewerCopied ? <Check size={14} /> : <Copy size={14} />} {viewerCopied ? "Kopiert" : "Kopieren"}
-            </button>
-            {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => void navigator.share({ title: item.filename, text: viewerText }).catch(() => undefined)}
-              >
-                <Share2 size={14} /> Teilen
-              </button>
-            )}
-          </div>
-          {/\.md$/i.test(item.filename) ? (
-            <SafeMarkdown text={viewerText} />
-          ) : (
-            <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: "0.82rem", margin: 0 }}>{viewerText}</pre>
-          )}
-        </Sheet>
+        <TextFileViewer filename={item.filename} text={viewerText} onClose={() => setViewerText(null)} />
       )}
     </>
   );

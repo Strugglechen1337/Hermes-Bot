@@ -9,6 +9,7 @@ import {
 } from "../lib/hermesApi";
 import { formatRelativeTime } from "../lib/format";
 import { Sheet } from "./Sheet";
+import { TextFileViewer, shareOrSaveLocalMedia } from "./SafeMarkdown";
 
 interface SharedFilesSheetProps {
   open: boolean;
@@ -32,6 +33,22 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<{ name: string; text: string } | null>(null);
+
+  const openFile = async (entry: SharedFileEntry) => {
+    setError(null);
+    try {
+      if (/\.(md|txt|csv|json)$/i.test(entry.name)) {
+        const res = await fetch(sharedFileUrl(entry.path), { credentials: "same-origin" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setViewer({ name: entry.name, text: await res.text() });
+      } else {
+        await shareOrSaveLocalMedia(sharedFileUrl(entry.path), entry.name);
+      }
+    } catch {
+      setError("Datei konnte nicht geöffnet werden.");
+    }
+  };
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async (target: string) => {
@@ -169,27 +186,32 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
                 {entry.name}
               </button>
             ) : (
-              <a
-                href={sharedFileUrl(entry.path)}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: "inherit" }}
+              <button
+                type="button"
+                className="link-btn"
+                style={{ flex: 1, minWidth: 0, textAlign: "left", textDecoration: "none", color: "inherit", background: "transparent", border: 0, padding: 0 }}
+                onClick={() => void openFile(entry)}
               >
-                {entry.name}
+                <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis" }}>{entry.name}</span>
                 <span className="muted" style={{ display: "block", fontSize: 12 }}>
                   {formatSize(entry.size)} · {formatRelativeTime(entry.modified)}
                 </span>
-              </a>
+              </button>
             )}
             {entry.type === "file" && (
-              <a
+              <button
+                type="button"
                 className="icon-btn ghost"
-                href={sharedFileUrl(entry.path)}
-                download={entry.name}
-                aria-label={`${entry.name} herunterladen`}
+                aria-label={`${entry.name} teilen oder sichern`}
+                onClick={() => {
+                  setError(null);
+                  void shareOrSaveLocalMedia(sharedFileUrl(entry.path), entry.name).catch(() =>
+                    setError("Datei konnte nicht geladen werden.")
+                  );
+                }}
               >
                 <Download size={16} />
-              </a>
+              </button>
             )}
             {confirmDelete === entry.path ? (
               <button type="button" className="btn danger" onClick={() => void handleDelete(entry.path)}>
@@ -208,6 +230,7 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
           </li>
         ))}
       </ul>
+      {viewer && <TextFileViewer filename={viewer.name} text={viewer.text} onClose={() => setViewer(null)} />}
     </Sheet>
   );
 };
