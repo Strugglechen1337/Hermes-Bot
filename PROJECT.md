@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v2.4.0 — Production Live & Active**  
+Current Status: **v2.5.0 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -45,3 +45,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **Live browser extras (v2.4.0):** in the live view "Ich bin fertig" sends the bot a continue message; "Aufgabe vormachen" records clicks/typing/page changes over CDP (`server/browserRecorder.ts`, route `/api/pocket/browser-desktop/record`) and sends the steps to the bot, which builds a skill. Password/code/card fields are replaced in the page itself, values never leave the browser. The actions menu shows computer status (online, tabs). `server/guidanceSync.ts` refreshes the shared guidance in every existing profile's `SOUL.md` at startup (backup `SOUL.md.pocket-bak`).
 - **Approval rules (v2.4.0):** Account sheet → "Sicherheitsfreigaben" → "Eigene Regeln" (`src/lib/approvalPolicy.ts`, stored per device): text match → always allow or always ask (optionally per bot). "Ask" rules win; "allow" rules never lift the built-in protection for mail, deletions and sensitive files.
 - **v2.4.0 extras:** approval rules sync via `/api/pocket/preferences` (`approvalRules`, per bot optional); bots end help requests with `[BROWSER_HELP: hint]` → chat card with "Browser öffnen"; `server/loginWatcher.ts` checks shop-login cookies (names/expiry only) every 6 h and pushes when a login is missing or expires in <3 days (env `HERMES_POCKET_LOGIN_WATCH`, JSON array of `{cdp,host,cookies,label,bot}`, set via a systemd drop-in, empty = off); `deploy/hermes-browser/backup.sh` (daily, 7 archives, mode 0600, stays on the server) and `update.sh` now health-checks both containers and runs a backup first; `deploy/hermes-browser/test-update.sh` proves offline that a bad image is rolled back.
+- **Shared folder (v2.5.0):** folder icon in the header opens `SharedFilesSheet` (upload, subfolders, download, delete→hidden `.papierkorb`). Server `server/sharedFiles.ts`, route `/api/pocket/files` (GET list/download, PUT upload ≤50 MB, POST mkdir/delete), root `~/hermes-shared` (env `HERMES_POCKET_SHARED_DIR`). Path traversal/symlink-safe, files always served as attachment (images/PDF inline) with nosniff + sandbox CSP. Bots use it through normal file tools; guidance in `shared/botAutonomy.ts` (never store secrets/private content there).

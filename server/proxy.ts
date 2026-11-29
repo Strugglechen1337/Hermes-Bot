@@ -7,6 +7,7 @@ import { appendAutonomousGuidance } from "../shared/botAutonomy.js";
 import { handlePocketBrowserDesktopRoute, handlePocketBrowserTextRoute } from "./browserDesktop.js";
 import { handlePocketChecklistsRoute } from "./checklists.js";
 import { handlePocketBookmarksRoute } from "./bookmarks.js";
+import { handlePocketFilesRoute } from "./sharedFiles.js";
 import { handlePocketMediaRoute } from "./media.js";
 import { handlePocketPagesRoute } from "./pages.js";
 import { handlePocketPreferencesRoute } from "./preferences.js";
@@ -814,6 +815,10 @@ export async function handleHermesHttpProxy(
 
   if (pathname.startsWith("/api/pocket/reactions/")) {
     return handlePocketReactionsRoute(req, res, config, pathname);
+  }
+
+  if (pathname === "/api/pocket/files") {
+    return handlePocketFilesRoute(req, res, config, parsedUrl);
   }
 
   if (pathname === "/api/pocket/bookmarks" || pathname.startsWith("/api/pocket/bookmarks/")) {

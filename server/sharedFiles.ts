@@ -1,0 +1,259 @@
+import fs from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import type { ServerConfig } from "./config.js";
+import { isSameOriginRequest } from "./security.js";
+import { verifyHermesSession } from "./push.js";
+
+/**
+ * Shared folder: one plain directory on the server that the user (via the app) and all bots
+ * (via their normal file tools, path `~/hermes-shared`) can read and write.
+ *
+ * Security model:
+ * - Only an authenticated Hermes session may use the API; writes also need a same-origin request.
+ * - Every path is resolved inside the root; `..`, absolute paths, NUL bytes and symlink escapes are refused.
+ * - Files are always served as attachments (images/PDF inline) with `nosniff` and a sandbox CSP,
+ *   so an uploaded HTML file can never run with the app's origin.
+ * - "Delete" moves to a hidden `.papierkorb` inside the root; nothing is destroyed by one tap.
+ */
+
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const TRASH_DIR = ".papierkorb";
+const MAX_NAME_LENGTH = 120;
+const MAX_PATH_DEPTH = 6;
+
+export function getSharedRoot(): string {
+  const configured = process.env.HERMES_POCKET_SHARED_DIR?.trim();
+  return configured ? path.resolve(configured) : path.join(os.homedir(), "hermes-shared");
+}
+
+export interface SharedEntry {
+  name: string;
+  path: string;
+  type: "file" | "dir";
+  size: number;
+  modified: number;
+}
+
+/** Normalizes a user-given relative path ("a/b.txt"). Returns null if it is unsafe. */
+export function cleanRelativePath(input: string): string | null {
+  if (typeof input !== "string") return null;
+  if (input.includes("\0") || input.includes("\\")) return null;
+  const parts = input.split("/").filter((p) => p !== "");
+  if (parts.length > MAX_PATH_DEPTH) return null;
+  for (const part of parts) {
+    if (part === "." || part === ".." || part.length > MAX_NAME_LENGTH) return null;
+    if (part.startsWith(".")) return null; // hidden files (incl. trash) are not reachable
+    if (/[<>:"|?*\u0000-\u001f]/.test(part)) return null;
+  }
+  return parts.join("/");
+}
+
+/** Resolves a clean relative path inside the root, rejecting symlinks that leave it. */
+export function resolveInside(root: string, rel: string): string | null {
+  const clean = cleanRelativePath(rel);
+  if (clean === null) return null;
+  const target = path.join(root, ...clean.split("/").filter(Boolean));
+  if (target !== root && !target.startsWith(root + path.sep)) return null;
+  try {
+    const realRoot = fs.realpathSync(root);
+    let probe = target;
+    while (!fs.existsSync(probe) && probe !== root) probe = path.dirname(probe);
+    const realProbe = fs.realpathSync(probe);
+    if (realProbe !== realRoot && !realProbe.startsWith(realRoot + path.sep)) return null;
+  } catch {
+    return null;
+  }
+  return target;
+}
+
+export function listFolder(root: string, rel: string): SharedEntry[] | null {
+  const dir = resolveInside(root, rel);
+  if (!dir) return null;
+  let names: string[];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return null;
+  }
+  const base = cleanRelativePath(rel) || "";
+  const entries: SharedEntry[] = [];
+  for (const name of names) {
+    if (name.startsWith(".")) continue;
+    try {
+      const st = fs.lstatSync(path.join(dir, name));
+      if (st.isSymbolicLink()) continue;
+      if (!st.isFile() && !st.isDirectory()) continue;
+      entries.push({
+        name,
+        path: base ? `${base}/${name}` : name,
+        type: st.isDirectory() ? "dir" : "file",
+        size: st.isDirectory() ? 0 : st.size,
+        modified: Math.floor(st.mtimeMs),
+      });
+    } catch {
+      /* ignore vanished entries */
+    }
+  }
+  entries.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name, "de") : a.type === "dir" ? -1 : 1));
+  return entries;
+}
+
+/** Moves a file or folder into the hidden trash. Returns the new trash name or null. */
+export function moveToTrash(root: string, rel: string): string | null {
+  const clean = cleanRelativePath(rel);
+  if (!clean) return null;
+  const target = resolveInside(root, clean);
+  if (!target || !fs.existsSync(target)) return null;
+  const trash = path.join(root, TRASH_DIR);
+  fs.mkdirSync(trash, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const dest = path.join(trash, `${stamp}__${clean.replace(/\//g, "__")}`);
+  fs.renameSync(target, dest);
+  return path.basename(dest);
+}
+
+const INLINE_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".pdf": "application/pdf",
+};
+
+function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(payload));
+}
+
+async function readBody(req: IncomingMessage, limit: number): Promise<Buffer | null> {
+  const declared = Number(req.headers["content-length"] || 0);
+  if (declared > limit) return null;
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > limit) return null;
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
+}
+
+export async function handlePocketFilesRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  config: ServerConfig,
+  parsedUrl: URL
+): Promise<boolean> {
+  const method = (req.method || "GET").toUpperCase();
+  if (!(await verifyHermesSession(req, config))) {
+    sendJson(res, 401, { error: "unauthorized", detail: "Anmeldung bei Hermes erforderlich." });
+    return true;
+  }
+  const root = getSharedRoot();
+  fs.mkdirSync(root, { recursive: true });
+  const rel = parsedUrl.searchParams.get("path") || "";
+
+  if (method === "GET") {
+    const target = resolveInside(root, rel);
+    if (!target) {
+      sendJson(res, 400, { error: "bad_path", detail: "Ungültiger Pfad." });
+      return true;
+    }
+    let st: fs.Stats;
+    try {
+      st = fs.statSync(target);
+    } catch {
+      sendJson(res, 404, { error: "not_found" });
+      return true;
+    }
+    if (st.isDirectory()) {
+      const entries = listFolder(root, rel) ?? [];
+      sendJson(res, 200, { ok: true, path: cleanRelativePath(rel) || "", entries, hint: "~/hermes-shared" });
+      return true;
+    }
+    const ext = path.extname(target).toLowerCase();
+    const inlineType = INLINE_TYPES[ext];
+    const safeName = path.basename(target).replace(/[^\w.\- äöüÄÖÜß()]/g, "_");
+    res.writeHead(200, {
+      "Content-Type": inlineType || "application/octet-stream",
+      "Content-Length": String(st.size),
+      "Content-Disposition": `${inlineType ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+    });
+    fs.createReadStream(target).pipe(res);
+    return true;
+  }
+
+  if (!isSameOriginRequest(req)) {
+    sendJson(res, 403, { error: "forbidden_origin", detail: "Cross-Origin-Anfrage abgelehnt." });
+    return true;
+  }
+
+  if (method === "PUT") {
+    const clean = cleanRelativePath(rel);
+    const target = clean ? resolveInside(root, clean) : null;
+    if (!clean || !target) {
+      sendJson(res, 400, { error: "bad_path", detail: "Ungültiger Dateiname." });
+      return true;
+    }
+    if (fs.existsSync(target) && fs.statSync(target).isDirectory()) {
+      sendJson(res, 409, { error: "is_directory" });
+      return true;
+    }
+    const body = await readBody(req, MAX_UPLOAD_BYTES);
+    if (!body) {
+      sendJson(res, 413, { error: "too_large", detail: "Datei ist größer als 50 MB." });
+      return true;
+    }
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, body, { mode: 0o664 });
+    sendJson(res, 200, { ok: true, path: clean, size: body.length });
+    return true;
+  }
+
+  if (method === "POST") {
+    const raw = await readBody(req, 64 * 1024);
+    let payload: { action?: string; path?: string } = {};
+    try {
+      payload = raw ? JSON.parse(raw.toString("utf8")) : {};
+    } catch {
+      sendJson(res, 400, { error: "bad_json" });
+      return true;
+    }
+    const clean = cleanRelativePath(payload.path || "");
+    if (!clean) {
+      sendJson(res, 400, { error: "bad_path", detail: "Ungültiger Pfad." });
+      return true;
+    }
+    if (payload.action === "mkdir") {
+      const target = resolveInside(root, clean);
+      if (!target) {
+        sendJson(res, 400, { error: "bad_path" });
+        return true;
+      }
+      fs.mkdirSync(target, { recursive: true, mode: 0o775 });
+      sendJson(res, 200, { ok: true, path: clean });
+      return true;
+    }
+    if (payload.action === "delete") {
+      const moved = moveToTrash(root, clean);
+      if (!moved) {
+        sendJson(res, 404, { error: "not_found" });
+        return true;
+      }
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
+    sendJson(res, 400, { error: "bad_action" });
+    return true;
+  }
+
+  sendJson(res, 405, { error: "method_not_allowed" });
+  return true;
+}

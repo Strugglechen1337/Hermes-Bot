@@ -10,6 +10,7 @@ import {
   Cpu,
   CreditCard,
   FileText,
+  FolderOpen,
   Lock,
   LogOut,
   Plug,
@@ -50,6 +51,9 @@ const GroupsView = lazy(() =>
 );
 const BookmarksSheet = lazy(() =>
   import("./components/BookmarksSheet").then((m) => ({ default: m.BookmarksSheet }))
+);
+const SharedFilesSheet = lazy(() =>
+  import("./components/SharedFilesSheet").then((m) => ({ default: m.SharedFilesSheet }))
 );
 const PagesArchiveSheet = lazy(() =>
   import("./components/PagesArchiveSheet").then((m) => ({ default: m.PagesArchiveSheet }))
@@ -175,6 +179,7 @@ export const App: React.FC = () => {
   const [showCredentialVault, setShowCredentialVault] = useState(false);
   const [showPagesArchive, setShowPagesArchive] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
+  const [showSharedFiles, setShowSharedFiles] = useState(false);
   const [showAiProviders, setShowAiProviders] = useState(false);
   const [shortcutConfig, setShortcutConfig] = useState<{ token: string; endpoint: string } | null>(null);
   const [shortcutCopied, setShortcutCopied] = useState(false);
@@ -1292,6 +1297,15 @@ export const App: React.FC = () => {
         >
           <FileText size={18} />
         </button>
+        <button
+          type="button"
+          className="icon-btn ghost"
+          aria-label="Gemeinsamer Ordner"
+          title="Gemeinsamer Ordner"
+          onClick={() => setShowSharedFiles(true)}
+        >
+          <FolderOpen size={18} />
+        </button>
         {tab === "bots" && (
           <button
             type="button"
@@ -1959,7 +1973,7 @@ export const App: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v2.4.0"}
+                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v2.5.0"}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
                 {updateStatus
@@ -2081,6 +2095,11 @@ export const App: React.FC = () => {
             avatars={avatars}
             onClose={() => setShowPagesArchive(false)}
           />
+        </Suspense>
+      )}
+      {showSharedFiles && (
+        <Suspense fallback={null}>
+          <SharedFilesSheet open={showSharedFiles} onClose={() => setShowSharedFiles(false)} />
         </Suspense>
       )}
       {showBookmarks && (

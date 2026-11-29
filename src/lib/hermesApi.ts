@@ -942,3 +942,42 @@ export async function deleteBookmark(id: string): Promise<void> {
     method: "DELETE",
   });
 }
+
+export interface SharedFileEntry {
+  name: string;
+  path: string;
+  type: "file" | "dir";
+  size: number;
+  modified: number;
+}
+
+export async function fetchSharedFiles(folder: string): Promise<SharedFileEntry[]> {
+  const data = await requestJson<{ entries?: SharedFileEntry[] }>(
+    `/api/pocket/files?path=${encodeURIComponent(folder)}`
+  );
+  return Array.isArray(data.entries) ? data.entries : [];
+}
+
+export function sharedFileUrl(filePath: string): string {
+  return `/api/pocket/files?path=${encodeURIComponent(filePath)}`;
+}
+
+export async function uploadSharedFile(filePath: string, file: Blob): Promise<void> {
+  const res = await fetch(sharedFileUrl(filePath), {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(body.detail || `HTTP ${res.status}`);
+  }
+}
+
+export async function sharedFilesAction(action: "mkdir" | "delete", filePath: string): Promise<void> {
+  await requestJson<{ ok: boolean }>("/api/pocket/files", {
+    method: "POST",
+    body: JSON.stringify({ action, path: filePath }),
+  });
+}
