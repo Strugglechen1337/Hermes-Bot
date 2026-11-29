@@ -699,6 +699,7 @@ export interface ServerUiPreferences {
   vaultPinHash: string | null;
   quickPrompts: Record<string, QuickPromptItem[]>;
   hidePushPreview: boolean;
+  pagesMonthlyCleanup: boolean;
   updatedAt: number;
 }
 
@@ -711,12 +712,13 @@ export async function fetchServerUiPreferences(): Promise<ServerUiPreferences> {
     quickPrompts:
       data.quickPrompts && typeof data.quickPrompts === "object" ? data.quickPrompts : {},
     hidePushPreview: data.hidePushPreview === true,
+    pagesMonthlyCleanup: data.pagesMonthlyCleanup !== false,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
   };
 }
 
 export async function updateServerUiPreferences(
-  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview">>
+  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup">>
 ): Promise<ServerUiPreferences> {
   const data = await requestJson<Partial<ServerUiPreferences>>("/api/pocket/preferences", {
     method: "PUT",
@@ -729,6 +731,7 @@ export async function updateServerUiPreferences(
     quickPrompts:
       data.quickPrompts && typeof data.quickPrompts === "object" ? data.quickPrompts : {},
     hidePushPreview: data.hidePushPreview === true,
+    pagesMonthlyCleanup: data.pagesMonthlyCleanup !== false,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
   };
 }

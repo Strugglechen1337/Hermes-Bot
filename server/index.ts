@@ -13,6 +13,7 @@ import { logSelfCheckProblems } from "./selfCheck.js";
 import { startBrowserAutoSync } from "./browserConfig.js";
 import { startTabJanitor } from "./tabJanitor.js";
 import { startBackupScheduler } from "./appBackup.js";
+import { startPagesCleanup } from "./pagesCleanup.js";
 import { startCompatWatcher } from "./hermesCompat.js";
 import { handleDeskHttp, handleDeskUpgrade, isDeskUpgrade } from "./deskProxy.js";
 
@@ -123,6 +124,7 @@ if (isEntrypoint) {
   const browserAutoSync = startBrowserAutoSync();
   const tabJanitor = startTabJanitor();
   const backupScheduler = startBackupScheduler();
+  const pagesCleanup = startPagesCleanup();
   const compatWatcher = startCompatWatcher(config.hermesBaseUrl);
   const startupChecks = setTimeout(() => {
     void reportPreviousCrash();
@@ -135,6 +137,7 @@ if (isEntrypoint) {
     browserAutoSync.stop();
     tabJanitor.stop();
     backupScheduler.stop();
+    pagesCleanup.stop();
     compatWatcher.stop();
   });
   server.listen(config.port, config.host, () => {

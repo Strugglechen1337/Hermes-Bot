@@ -12,7 +12,7 @@ import {
 import type { HermesProfile } from "../../shared/types";
 import { getBotVisual } from "../lib/botTheme";
 import { formatRelativeTime } from "../lib/format";
-import { fetchPocketPages, type PocketPageSummary } from "../lib/hermesApi";
+import { fetchPocketPages, fetchServerUiPreferences, updateServerUiPreferences, type PocketPageSummary } from "../lib/hermesApi";
 import type { DetectedPocketPage } from "../lib/secretDetection";
 import { BotAvatar } from "./BotAvatar";
 import { PocketPageViewer, sharePocketPage } from "./InChatPromptCards";
@@ -39,6 +39,24 @@ export const PagesArchiveSheet: React.FC<PagesArchiveSheetProps> = ({
   const [query, setQuery] = useState("");
   const [activePage, setActivePage] = useState<DetectedPocketPage | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [monthlyCleanup, setMonthlyCleanup] = useState(true);
+
+  useEffect(() => {
+    if (!open) return;
+    void fetchServerUiPreferences()
+      .then((p) => setMonthlyCleanup(p.pagesMonthlyCleanup !== false))
+      .catch(() => undefined);
+  }, [open]);
+
+  const startOfThisMonth = useMemo(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  }, []);
+  const nextMonthLabel = useMemo(() => {
+    const d = new Date();
+    return new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long" }).format(new Date(d.getFullYear(), d.getMonth() + 1, 1));
+  }, []);
+  const oldCount = pages.filter((p) => typeof p.createdAt === "number" && p.createdAt > 0 && p.createdAt < startOfThisMonth).length;
 
   const loadPages = useCallback(async () => {
     setLoading(true);
@@ -220,6 +238,32 @@ export const PagesArchiveSheet: React.FC<PagesArchiveSheetProps> = ({
             })}
           </div>
         )}
+        <div className="ui-group" style={{ marginTop: 14 }}>
+          <div className="ui-row ui-row-static">
+            <span className="ui-row-label">
+              Jeden Monat neu anfangen
+              <span className="ui-row-hint">
+                {monthlyCleanup
+                  ? `Am ${nextMonthLabel} werden die Briefings dieses Monats gelöscht${oldCount > 0 ? `, ${oldCount} ältere sind schon dran` : ""}.`
+                  : "Briefings bleiben, bis du sie selbst entfernst."}
+              </span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={monthlyCleanup}
+              aria-label="Jeden Monat neu anfangen"
+              className={`push-toggle-switch ${monthlyCleanup ? "on" : ""}`}
+              onClick={() => {
+                const next = !monthlyCleanup;
+                setMonthlyCleanup(next);
+                void updateServerUiPreferences({ pagesMonthlyCleanup: next }).catch(() => setMonthlyCleanup(!next));
+              }}
+            >
+              <span className="push-toggle-knob" />
+            </button>
+          </div>
+        </div>
       </Sheet>
 
       <PocketPageViewer page={activePage} onClose={() => setActivePage(null)} />

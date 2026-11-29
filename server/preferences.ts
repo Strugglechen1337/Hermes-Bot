@@ -33,6 +33,8 @@ export interface PocketUiPreferences {
   quickPrompts: Record<string, QuickPromptItem[]>;
   /** Notifications show only "Neue Nachricht" instead of the message text. */
   hidePushPreview: boolean;
+  /** Briefings & Seiten from before the current month are deleted automatically (default on). */
+  pagesMonthlyCleanup: boolean;
   updatedAt: number;
 }
 
@@ -107,17 +109,18 @@ export function loadServerUiPreferences(): PocketUiPreferences {
         vaultPinHash: normalizePinHash(parsed.vaultPinHash),
         quickPrompts: normalizeQuickPrompts(parsed.quickPrompts),
         hidePushPreview: parsed.hidePushPreview === true,
+        pagesMonthlyCleanup: parsed.pagesMonthlyCleanup !== false,
         updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0,
       };
     }
   } catch {
     // Fall back to empty defaults
   }
-  return { hiddenProfiles: [], approvalRules: [], vaultPinHash: null, quickPrompts: {}, hidePushPreview: false, updatedAt: 0 };
+  return { hiddenProfiles: [], approvalRules: [], vaultPinHash: null, quickPrompts: {}, hidePushPreview: false, pagesMonthlyCleanup: true, updatedAt: 0 };
 }
 
 export function saveServerUiPreferences(
-  patch: Partial<Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview">>
+  patch: Partial<Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup">>
 ): PocketUiPreferences {
   const current = loadServerUiPreferences();
   const next: PocketUiPreferences = {
@@ -136,6 +139,8 @@ export function saveServerUiPreferences(
         ? normalizeQuickPrompts(patch.quickPrompts)
         : current.quickPrompts,
     hidePushPreview: patch.hidePushPreview !== undefined ? patch.hidePushPreview === true : current.hidePushPreview,
+    pagesMonthlyCleanup:
+      patch.pagesMonthlyCleanup !== undefined ? patch.pagesMonthlyCleanup !== false : current.pagesMonthlyCleanup,
     updatedAt: Date.now(),
   };
 
@@ -216,7 +221,7 @@ export async function handlePocketPreferencesRoute(
   }
 
   const patch: Partial<
-    Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview">
+    Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup">
   > = {};
   if ("approvalRules" in body) {
     patch.approvalRules = normalizeApprovalRules(body.approvalRules);
@@ -236,6 +241,9 @@ export async function handlePocketPreferencesRoute(
   }
   if ("hidePushPreview" in body) {
     patch.hidePushPreview = body.hidePushPreview === true;
+  }
+  if ("pagesMonthlyCleanup" in body) {
+    patch.pagesMonthlyCleanup = body.pagesMonthlyCleanup !== false;
   }
 
   const updated = saveServerUiPreferences(patch);
