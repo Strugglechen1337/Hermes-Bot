@@ -64,3 +64,33 @@ describe("assigning browsers", () => {
     expect(syncAutoBrowser({ hermesHome: home, isPrivate: (n) => n === "geheim" })).toEqual([]);
   });
 });
+
+describe("own browser for a private bot", () => {
+  it("is allowed for the owner only, and only when it was provisioned", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "hp-own-"));
+    fs.mkdirSync(path.join(home, "profiles", "emma"), { recursive: true });
+    fs.writeFileSync(path.join(home, "profiles", "emma", "config.yaml"), "model: x\n");
+    const registry = path.join(home, "own-browsers.json");
+    const prev = process.env.HERMES_POCKET_OWN_BROWSERS;
+    process.env.HERMES_POCKET_OWN_BROWSERS = registry;
+    try {
+      const isPrivate = () => true;
+      // not provisioned yet
+      expect(applyBrowserKind("emma", "own", { hermesHome: home, isPrivate })).toEqual({ ok: false, error: "no_own_browser" });
+      // a private bot never gets a shared browser
+      expect(applyBrowserKind("emma", "shopping", { hermesHome: home, isPrivate })).toEqual({ ok: false, error: "private_bot" });
+      fs.writeFileSync(registry, JSON.stringify({ emma: { cdpPort: 9225, deskPort: 3020, label: "Emmas Browser" } }));
+      // the registry is cached for a few seconds; a new file path avoids that in this test
+      const registry2 = path.join(home, "own-browsers-2.json");
+      fs.copyFileSync(registry, registry2);
+      process.env.HERMES_POCKET_OWN_BROWSERS = registry2;
+      const res = applyBrowserKind("emma", "own", { hermesHome: home, isPrivate });
+      expect(res).toEqual({ ok: true, changed: true, kind: "own" });
+      expect(fs.readFileSync(path.join(home, "profiles", "emma", "config.yaml"), "utf8")).toContain("cdp_url: http://127.0.0.1:9225");
+      expect(readBrowserKind("emma", home)).toBe("own");
+    } finally {
+      if (prev === undefined) delete process.env.HERMES_POCKET_OWN_BROWSERS;
+      else process.env.HERMES_POCKET_OWN_BROWSERS = prev;
+    }
+  });
+});

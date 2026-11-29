@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ServerConfig } from "./config.js";
 import { parseBrowserCdpPort } from "./browserDesktop.js";
+import { type OwnBrowser, ownBrowserFor } from "./ownBrowsers.js";
 import { isBotPrivateOnServer, verifyHermesSession } from "./push.js";
 import { isSameOriginRequest } from "./security.js";
 
@@ -12,11 +13,12 @@ import { isSameOriginRequest } from "./security.js";
  * browser (9224, read-only) or none. Stored where Hermes reads it: `browser.cdp_url` in the bot's config.yaml.
  * Changes write a timestamped backup first. Private bots never get a browser.
  */
-export type BrowserKind = "none" | "research" | "shopping";
-export const KIND_PORT: Record<Exclude<BrowserKind, "none">, number> = { shopping: 9223, research: 9224 };
+export type BrowserKind = "none" | "research" | "shopping" | "own";
+export const KIND_PORT: Record<"shopping" | "research", number> = { shopping: 9223, research: 9224 };
 const SAFE_PROFILE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 
-export function kindFromPort(port: number | null): BrowserKind {
+export function kindFromPort(port: number | null, profile?: string): BrowserKind {
+  if (profile && port !== null && ownBrowserFor(profile)?.cdpPort === port) return "own";
   if (port === KIND_PORT.shopping) return "shopping";
   if (port === KIND_PORT.research) return "research";
   return "none";
@@ -84,7 +86,7 @@ export function readBrowserKind(profile: string, hermesHome?: string): BrowserKi
   const file = configPathFor(profile, hermesHome);
   if (!file) return "none";
   try {
-    return kindFromPort(parseBrowserCdpPort(fs.readFileSync(file, "utf8")));
+    return kindFromPort(parseBrowserCdpPort(fs.readFileSync(file, "utf8")), profile);
   } catch {
     return "none";
   }
@@ -92,7 +94,7 @@ export function readBrowserKind(profile: string, hermesHome?: string): BrowserKi
 
 export type AssignResult = { ok: true; changed: boolean; kind: BrowserKind } | { ok: false; error: string };
 
-/** Points a bot at a browser kind. Refuses private bots and unknown profiles. */
+/** Points a bot at a browser kind. A private bot may only have no browser or its very own one. */
 export function applyBrowserKind(
   profile: string,
   kind: BrowserKind,
@@ -100,14 +102,17 @@ export function applyBrowserKind(
 ): AssignResult {
   const file = configPathFor(profile, opts.hermesHome);
   if (!file) return { ok: false, error: "invalid_profile" };
-  if (kind !== "none" && (opts.isPrivate ?? isBotPrivateOnServer)(profile)) return { ok: false, error: "private_bot" };
+  if (kind !== "none" && kind !== "own" && (opts.isPrivate ?? isBotPrivateOnServer)(profile)) return { ok: false, error: "private_bot" };
+  const own = kind === "own" ? ownBrowserFor(profile) : null;
+  if (kind === "own" && !own) return { ok: false, error: "no_own_browser" };
   let text: string;
   try {
     text = fs.readFileSync(file, "utf8");
   } catch {
     return { ok: false, error: "not_found" };
   }
-  const next = setCdpUrl(text, kind === "none" ? null : `http://127.0.0.1:${KIND_PORT[kind]}`);
+  const port = kind === "none" ? null : kind === "own" ? (own as OwnBrowser).cdpPort : KIND_PORT[kind];
+  const next = setCdpUrl(text, port === null ? null : `http://127.0.0.1:${port}`);
   if (next === text) return { ok: true, changed: false, kind };
   const stamp = new Date(opts.now ?? Date.now()).toISOString().replace(/[-:T]/g, "").slice(0, 14);
   fs.copyFileSync(file, `${file}.bak-${stamp}`);
@@ -210,10 +215,12 @@ export async function handlePocketBrowserAssignRoute(
   if (method === "GET") {
     const profile = (parsedUrl.searchParams.get("profile") || "").trim();
     const [shop, research] = await Promise.all([cdpUp(KIND_PORT.shopping), cdpUp(KIND_PORT.research)]);
+    const own = ownBrowserFor(profile);
     sendJson(res, 200, {
       ok: true,
       kind: readBrowserKind(profile),
       installed: shop || research,
+      own: own ? { available: await cdpUp(own.cdpPort), label: own.label } : null,
       private: profile !== "default" && isBotPrivateOnServer(profile),
     });
     return true;
@@ -228,14 +235,15 @@ export async function handlePocketBrowserAssignRoute(
   }
   const body = await readJsonBody(req);
   const profile = typeof body.profile === "string" ? body.profile.trim() : "";
-  const kind = body.kind === "shopping" || body.kind === "research" || body.kind === "none" ? body.kind : null;
+  const kind =
+    body.kind === "shopping" || body.kind === "research" || body.kind === "own" || body.kind === "none" ? body.kind : null;
   if (!profile || !kind) {
     sendJson(res, 400, { error: "bad_request" });
     return true;
   }
   const result = applyBrowserKind(profile, kind);
   if (!result.ok) {
-    sendJson(res, result.error === "private_bot" ? 403 : 404, { error: result.error });
+    sendJson(res, result.error === "private_bot" ? 403 : result.error === "no_own_browser" ? 409 : 404, { error: result.error });
     return true;
   }
   sendJson(res, 200, { ok: true, kind: result.kind, changed: result.changed });

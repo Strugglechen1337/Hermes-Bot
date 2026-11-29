@@ -1043,12 +1043,12 @@ export async function fetchSelfCheck(): Promise<{ ok: boolean; checkedAt: number
   return requestJson("/api/pocket/selfcheck");
 }
 
-export type BrowserKind = "none" | "research" | "shopping";
+export type BrowserKind = "none" | "research" | "shopping" | "own";
 
 /** Which shared browser a bot uses, and whether the browsers are installed at all. */
 export async function fetchBrowserAssignment(
   profile: string
-): Promise<{ kind: BrowserKind; installed: boolean; private: boolean }> {
+): Promise<{ kind: BrowserKind; installed: boolean; private: boolean; own?: { available: boolean; label: string } | null }> {
   return requestJson(`/api/pocket/browser-assign?profile=${encodeURIComponent(profile)}`);
 }
 

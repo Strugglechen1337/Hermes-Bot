@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { readOwnBrowsers } from "./ownBrowsers.js";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
@@ -121,6 +122,9 @@ export async function runSelfCheck(
     checkWritable("Gemeinsamer Ordner", getSharedRoot()),
     await checkCdp(9223, "Einkaufs-Browser"),
     await checkCdp(9224, "Recherche-Browser"),
+    ...(await Promise.all(
+      Object.entries(readOwnBrowsers()).map(([profile, b]) => checkCdp(b.cdpPort, `Eigener Browser (${profile})`))
+    )),
     ...checkBackupAndCompat(),
     ...(await checkBotChats(hermesHome)),
   ];

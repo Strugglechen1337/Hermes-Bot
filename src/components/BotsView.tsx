@@ -193,13 +193,17 @@ export const BotsView: React.FC<BotsViewProps> = ({
   // Manage / Edit Bot Sheet
   const [manageProfile, setManageProfile] = useState<HermesProfile | null>(null);
   const [manageBrowser, setManageBrowser] = useState<BrowserKind | undefined>(undefined);
+  const [manageOwnBrowser, setManageOwnBrowser] = useState<string | null>(null);
   useEffect(() => {
     setManageBrowser(undefined);
+    setManageOwnBrowser(null);
     if (!manageProfile) return;
     let cancelled = false;
     void fetchBrowserAssignment(manageProfile.name)
       .then((r) => {
-        if (!cancelled && r.installed && !r.private) setManageBrowser(r.kind);
+        if (cancelled) return;
+        if (r.own) setManageOwnBrowser(r.own.label);
+        if ((r.installed && !r.private) || r.own) setManageBrowser(r.kind);
       })
       .catch(() => undefined);
     return () => {
@@ -721,6 +725,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
             }
             pushGlobalEnabled={pushPreferences.globalEnabled}
             browserKind={manageBrowser}
+            ownBrowserLabel={manageOwnBrowser}
             onChangeBrowserKind={(kind) => {
               const target = manageProfile;
               const previous = manageBrowser;

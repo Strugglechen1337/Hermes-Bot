@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
 import type { ServerConfig } from "./config.js";
+import { readOwnBrowsers } from "./ownBrowsers.js";
 import { verifyHermesSession } from "./push.js";
 
 /**
@@ -19,6 +20,8 @@ export interface DeskTarget {
   /** Local port of the desktop (KasmVNC HTTP). */
   upstreamPort: number;
   label: string;
+  /** Set for a bot's own browser: only that bot's chat may show it. */
+  owner?: string;
 }
 
 /** Desk id = the CDP port the bots attach to (`browser.cdp_url`), e.g. `9223`. */
@@ -27,7 +30,7 @@ const DEFAULT_DESKS: Record<string, DeskTarget> = {
   "9224": { upstreamPort: 3010, label: "Gemeinsamer Recherche-Browser" },
 };
 
-export function deskMap(): Record<string, DeskTarget> {
+function sharedDesks(): Record<string, DeskTarget> {
   const raw = process.env.HERMES_POCKET_BROWSER_DESKTOPS?.trim();
   if (!raw) return DEFAULT_DESKS;
   try {
@@ -36,6 +39,15 @@ export function deskMap(): Record<string, DeskTarget> {
   } catch {
     return DEFAULT_DESKS;
   }
+}
+
+/** Shared desktops plus every bot's own browser from the registry. */
+export function deskMap(): Record<string, DeskTarget> {
+  const map = { ...sharedDesks() };
+  for (const [profile, b] of Object.entries(readOwnBrowsers())) {
+    map[String(b.cdpPort)] = { upstreamPort: b.deskPort, label: b.label, owner: profile };
+  }
+  return map;
 }
 
 export function parseDeskPath(url: string | undefined): { id: string; target: DeskTarget } | null {

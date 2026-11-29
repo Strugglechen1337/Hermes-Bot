@@ -54,8 +54,10 @@ export interface BotManageSheetProps {
   pushEnabled?: boolean;
   pushGlobalEnabled?: boolean;
   /** Which shared browser the bot uses; undefined = browsers are not installed. */
-  browserKind?: "none" | "research" | "shopping";
-  onChangeBrowserKind?: (kind: "none" | "research" | "shopping") => void;
+  browserKind?: "none" | "research" | "shopping" | "own";
+  /** Name of this bot's own browser container, when one was set up for it. */
+  ownBrowserLabel?: string | null;
+  onChangeBrowserKind?: (kind: "none" | "research" | "shopping" | "own") => void;
   onTogglePush?: () => void;
   onToggleChief?: () => void;
   onTogglePin?: () => void;
@@ -90,6 +92,7 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
   pushEnabled = true,
   pushGlobalEnabled = true,
   browserKind,
+  ownBrowserLabel,
   onChangeBrowserKind,
   onTogglePush,
   onToggleChief,
@@ -167,7 +170,7 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
         </UiGroup>
       )}
 
-      {browserKind !== undefined && onChangeBrowserKind && !isPrivate && (
+      {browserKind !== undefined && onChangeBrowserKind && (!isPrivate || Boolean(ownBrowserLabel)) && (
         <UiGroup title="Browser">
           <div className="ui-row ui-row-static">
             <span className="ui-row-icon">
@@ -176,11 +179,13 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
             <span className="ui-row-label">
               Browser dieses Bots
               <span className="ui-row-hint">
-                {browserKind === "shopping"
-                  ? "Einkauf, mit deinen Anmeldungen"
-                  : browserKind === "research"
-                    ? "Recherche, nur lesen"
-                    : "kein Browser"}
+                {browserKind === "own"
+                  ? `${ownBrowserLabel || "Eigener Browser"} – nur dieser Bot, mit eigenen Anmeldungen`
+                  : browserKind === "shopping"
+                    ? "Einkauf, mit deinen Anmeldungen"
+                    : browserKind === "research"
+                      ? "Recherche, nur lesen"
+                      : "kein Browser"}
               </span>
             </span>
           </div>
@@ -189,9 +194,9 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
               {(
                 [
                   ["none", "Kein"],
-                  ["research", "Recherche"],
-                  ["shopping", "Einkauf"],
-                ] as const
+                  ...(isPrivate ? [] : ([["research", "Recherche"], ["shopping", "Einkauf"]] as const)),
+                  ...(ownBrowserLabel ? ([["own", "Eigener"]] as const) : []),
+                ] as readonly (readonly [("none" | "research" | "shopping" | "own"), string])[]
               ).map(([value, label]) => (
                 <button
                   key={value}

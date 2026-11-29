@@ -1,4 +1,5 @@
 import { readBotActivity } from "./botActivity.js";
+import { readOwnBrowsers } from "./ownBrowsers.js";
 import { isRecording } from "./browserRecorder.js";
 import { discoverHermesProfileDbs } from "./pushWatcher.js";
 import os from "node:os";
@@ -117,7 +118,14 @@ export function startTabJanitor(): { stop: () => void } {
   if ((process.env.HERMES_POCKET_TAB_CLEANUP || "").trim().toLowerCase() === "off") return { stop: () => undefined };
   const seen = new Map<number, Map<string, number>>();
   const run = () => {
-    void runTabJanitorOnce(seen)
+    const own: JanitorRule[] = Object.entries(readOwnBrowsers()).map(([profile, b]) => ({
+      name: `own-${profile}`,
+      port: b.cdpPort,
+      idleMs: 20 * 60_000,
+      minAgeMs: 30 * 60_000,
+      keep: 2,
+    }));
+    void runTabJanitorOnce(seen, [...DEFAULT_RULES, ...own])
       .then((closed) => {
         const parts = Object.entries(closed).map(([n, c]) => `${c} in ${n}`);
         if (parts.length) console.log(`[hermes-pocket] closed idle browser tabs: ${parts.join(", ")}`);

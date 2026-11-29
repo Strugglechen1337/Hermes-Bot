@@ -49,7 +49,7 @@ export function resolveBrowserDesktop(
   opts: { hermesHome?: string; isPrivate?: boolean } = {}
 ): { available: boolean; id?: string; path?: string; label?: string } {
   const clean = profileName.trim();
-  if (!clean || !SAFE_PROFILE_NAME_RE.test(clean) || opts.isPrivate) return { available: false };
+  if (!clean || !SAFE_PROFILE_NAME_RE.test(clean)) return { available: false };
   const hermesHome = opts.hermesHome || process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
   try {
     const file = path.join(hermesHome, "profiles", clean, "config.yaml");
@@ -57,6 +57,8 @@ export function resolveBrowserDesktop(
     const cdpPort = parseBrowserCdpPort(fs.readFileSync(file, "utf8"));
     if (cdpPort === null) return { available: false };
     const entry = deskMap()[String(cdpPort)];
+    // A private bot never shows a shared browser, only its very own one.
+    if (opts.isPrivate && entry?.owner !== clean) return { available: false };
     return entry
       ? { available: true, id: String(cdpPort), path: `/desk/${cdpPort}/`, label: entry.label }
       : { available: false };
