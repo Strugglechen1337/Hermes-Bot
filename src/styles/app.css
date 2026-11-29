@@ -4124,3 +4124,38 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .task-row, .history-row { min-width: 0; max-width: 100%; }
 .task-row-time { flex-shrink: 0; }
 .sheet { overflow-x: hidden; }
+
+/* OAuth sign-in */
+.oauth-block { margin-bottom: 6px; }
+.oauth-steps ol { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 12px; font-size: 0.88rem; line-height: 1.4; }
+.oauth-code {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px;
+  padding: 12px 16px; border-radius: 16px; background: var(--bg-surface); border: 1px solid var(--border-strong);
+  font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700; letter-spacing: 0.12em; color: var(--text-primary);
+}
+.oauth-wait { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); }
+
+/* ───────── Desktop / big windows: scale up instead of floating in a small box ───────── */
+@media (min-width: 1100px) {
+  html { font-size: 17px; }
+  .app-shell { max-width: 1000px; }
+  .app-shell.wide-split { max-width: min(1800px, 100vw); }
+  .desktop-sidebar { width: clamp(340px, 27vw, 460px); }
+  /* messages and composer sit in one calm centered column */
+  .desktop-main .chat-messages {
+    padding-left: max(20px, calc((100% - 960px) / 2));
+    padding-right: max(20px, calc((100% - 960px) / 2));
+  }
+  .desktop-main .composer-wrap {
+    padding-left: max(16px, calc((100% - 960px) / 2));
+    padding-right: max(16px, calc((100% - 960px) / 2));
+  }
+  .desktop-main .chat-floating-header {
+    padding-left: max(16px, calc((100% - 960px) / 2));
+    padding-right: max(16px, calc((100% - 960px) / 2));
+  }
+  .sheet { max-width: 720px; }
+}
+@media (min-width: 1500px) {
+  html { font-size: 18px; }
+}

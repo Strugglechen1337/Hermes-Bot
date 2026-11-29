@@ -1046,3 +1046,52 @@ export async function fetchBrowserAssignment(
 export async function assignBrowser(profile: string, kind: BrowserKind): Promise<{ kind: BrowserKind }> {
   return requestJson("/api/pocket/browser-assign", { method: "POST", body: JSON.stringify({ profile, kind }) });
 }
+
+// ── AI provider sign-in with an account (device-code OAuth through Hermes) ────
+
+export interface OAuthProviderInfo {
+  id: string;
+  name: string;
+  flow: string;
+  disconnectable?: boolean;
+  status?: { logged_in?: boolean; source_label?: string } | null;
+}
+
+export interface OAuthDeviceStart {
+  session_id: string;
+  user_code: string;
+  verification_url: string;
+  expires_in: number;
+  poll_interval: number;
+}
+
+export async function fetchOAuthProviders(): Promise<OAuthProviderInfo[]> {
+  const data = await requestJson<{ providers?: OAuthProviderInfo[] }>("/api/providers/oauth");
+  return Array.isArray(data.providers) ? data.providers : [];
+}
+
+export async function startOAuthLogin(providerId: string): Promise<OAuthDeviceStart> {
+  return requestJson<OAuthDeviceStart>(`/api/providers/oauth/${encodeURIComponent(providerId)}/start`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+/** Long-poll: answers when the login leaves "pending" (approved, expired, error, cancelled) or after `waitSeconds`. */
+export async function pollOAuthLogin(
+  providerId: string,
+  sessionId: string,
+  waitSeconds = 20
+): Promise<{ status: string; error_message?: string | null }> {
+  return requestJson(
+    `/api/providers/oauth/${encodeURIComponent(providerId)}/poll/${encodeURIComponent(sessionId)}?wait=${waitSeconds}`
+  );
+}
+
+export async function cancelOAuthSession(sessionId: string): Promise<void> {
+  await requestJson(`/api/providers/oauth/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+}
+
+export async function disconnectOAuthProvider(providerId: string): Promise<void> {
+  await requestJson(`/api/providers/oauth/${encodeURIComponent(providerId)}`, { method: "DELETE" });
+}

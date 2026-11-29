@@ -104,3 +104,18 @@ describe("adaptSetCookieHeader", () => {
     expect(httpCookie).not.toContain("Secure");
   });
 });
+
+describe("account sign-in (OAuth) endpoints", () => {
+  it("allows exactly the device-code login routes and nothing wider", () => {
+    expect(isAllowedHermesPath("GET", "/api/providers/oauth")).toBe(true);
+    expect(isAllowedHermesPath("POST", "/api/providers/oauth/openai-codex/start")).toBe(true);
+    expect(isAllowedHermesPath("GET", "/api/providers/oauth/openai-codex/poll/abc123_DEF-456")).toBe(true);
+    expect(isAllowedHermesPath("DELETE", "/api/providers/oauth/sessions/abc123_DEF-456")).toBe(true);
+    expect(isAllowedHermesPath("DELETE", "/api/providers/oauth/openai-codex")).toBe(true);
+    expect(isAllowedHermesPath("GET", "/api/providers/oauth/openai-codex/start")).toBe(false);
+    expect(isAllowedHermesPath("POST", "/api/providers/oauth")).toBe(false);
+    expect(isAllowedHermesPath("POST", "/api/providers/oauth/../env/start")).toBe(false);
+    expect(isAllowedHermesPath("GET", "/api/providers/oauth/nous/handoff")).toBe(false);
+    expect(isAllowedHermesPath("GET", "/api/providers")).toBe(false);
+  });
+});

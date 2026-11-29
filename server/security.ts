@@ -32,6 +32,13 @@ const ALLOWED_HTTP_RULES: Array<{ methods: Set<string>; pattern: RegExp }> = [
   { methods: new Set(["GET"]), pattern: /^\/api\/model\/(info|options|recommended-default)$/ },
   { methods: new Set(["POST"]), pattern: /^\/api\/model\/set$/ },
 
+  // Sign in to AI providers with an account (device-code OAuth), e.g. a ChatGPT subscription
+  { methods: new Set(["GET"]), pattern: /^\/api\/providers\/oauth$/ },
+  { methods: new Set(["POST"]), pattern: /^\/api\/providers\/oauth\/[a-z0-9][a-z0-9-]{0,40}\/start$/ },
+  { methods: new Set(["GET"]), pattern: /^\/api\/providers\/oauth\/[a-z0-9][a-z0-9-]{0,40}\/poll\/[A-Za-z0-9_-]{6,80}$/ },
+  { methods: new Set(["DELETE"]), pattern: /^\/api\/providers\/oauth\/sessions\/[A-Za-z0-9_-]{6,80}$/ },
+  { methods: new Set(["DELETE"]), pattern: /^\/api\/providers\/oauth\/[a-z0-9][a-z0-9-]{0,40}$/ },
+
   // Routines (cron)
   { methods: new Set(["GET", "POST"]), pattern: /^\/api\/cron\/jobs$/ },
   { methods: new Set(["GET"]), pattern: /^\/api\/cron\/delivery-targets$/ },

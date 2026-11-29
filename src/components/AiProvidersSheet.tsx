@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { AlertCircle, Check, Cpu, KeyRound, ShieldCheck, X } from "lucide-react";
 import { savePocketSecret } from "../lib/hermesApi";
 import { Sheet } from "./Sheet";
+import { OAuthLoginCard } from "./OAuthLoginCard";
 
 export interface AiProviderPreset {
   id: string;
@@ -176,6 +177,9 @@ export const AiProvidersSheet: React.FC<AiProvidersSheetProps> = ({ open, onClos
           </div>
         </form>
       ) : (
+        <>
+        <OAuthLoginCard />
+        <div className="ui-group-title" style={{ marginTop: 18 }}>Mit API-Key</div>
         <div className="card-stack" style={{ maxHeight: "58vh", overflowY: "auto" }}>
           {TOP_AI_PROVIDERS.map((prov) => {
             const isSaved = savedIds.includes(prov.id);
@@ -212,6 +216,7 @@ export const AiProvidersSheet: React.FC<AiProvidersSheetProps> = ({ open, onClos
             );
           })}
         </div>
+        </>
       )}
     </Sheet>
   );
