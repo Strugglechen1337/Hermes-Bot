@@ -1,0 +1,105 @@
+import type { HermesChatMessage } from "../../shared/types";
+
+/**
+ * The last chat shown per bot, kept on the device so reopening a chat shows it at once while the fresh history
+ * loads in the background (which takes about a second: session list, main chat, then the messages).
+ * Only the newest messages are kept, long texts are shortened, private bots are never stored, and logging out
+ * empties it.
+ */
+
+const PREFIX = "hp.chatcache.v1.";
+const MAX_MESSAGES = 30;
+const MAX_CHARS = 4000;
+const MAX_BOTS = 12;
+
+export interface CachedChat {
+  sessionId: string;
+  title: string;
+  messages: HermesChatMessage[];
+  savedAt: number;
+}
+
+function key(profile: string): string {
+  return `${PREFIX}${profile}`;
+}
+
+export function loadCachedChat(profile: string): CachedChat | null {
+  try {
+    const raw = localStorage.getItem(key(profile));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedChat>;
+    if (typeof parsed.sessionId !== "string" || !Array.isArray(parsed.messages)) return null;
+    return {
+      sessionId: parsed.sessionId,
+      title: typeof parsed.title === "string" ? parsed.title : "",
+      messages: parsed.messages.filter((m) => m && typeof m === "object" && typeof m.content === "string"),
+      savedAt: typeof parsed.savedAt === "number" ? parsed.savedAt : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Trims a chat down to what is worth showing at once. */
+export function compactForCache(messages: HermesChatMessage[]): HermesChatMessage[] {
+  return messages
+    .filter((m) => !m.streaming && (m.role === "user" || m.role === "assistant" || m.role === "system"))
+    .slice(-MAX_MESSAGES)
+    .map((m) => {
+      const out: HermesChatMessage = m.content.length > MAX_CHARS ? { ...m, content: `${m.content.slice(0, MAX_CHARS)}…` } : { ...m };
+      delete out.reasoning;
+      // local previews (blob:/data:) of just-sent pictures are gone after a reload or too big to keep
+      if (out.attachments) out.attachments = out.attachments.map((a) => (a.previewUrl && !/^https?:|^\//.test(a.previewUrl) ? { ...a, previewUrl: undefined } : a));
+      return out;
+    });
+}
+
+function cachedProfiles(): { profile: string; savedAt: number }[] {
+  const out: { profile: string; savedAt: number }[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k?.startsWith(PREFIX)) continue;
+    const profile = k.slice(PREFIX.length);
+    out.push({ profile, savedAt: loadCachedChat(profile)?.savedAt ?? 0 });
+  }
+  return out.sort((a, b) => a.savedAt - b.savedAt);
+}
+
+export function saveCachedChat(profile: string, sessionId: string, title: string, messages: HermesChatMessage[], now = Date.now()): void {
+  const entry: CachedChat = { sessionId, title, messages: compactForCache(messages), savedAt: now };
+  const write = () => localStorage.setItem(key(profile), JSON.stringify(entry));
+  try {
+    write();
+  } catch {
+    // storage full: drop the oldest other bots and try once more
+    try {
+      for (const { profile: p } of cachedProfiles()) if (p !== profile) localStorage.removeItem(key(p));
+      write();
+    } catch {
+      // give up quietly; the chat simply loads as before
+    }
+    return;
+  }
+  try {
+    const all = cachedProfiles();
+    for (const { profile: p } of all.slice(0, Math.max(0, all.length - MAX_BOTS))) localStorage.removeItem(key(p));
+  } catch {
+    // ignore
+  }
+}
+
+export function forgetCachedChat(profile: string): void {
+  try {
+    localStorage.removeItem(key(profile));
+  } catch {
+    // ignore
+  }
+}
+
+export function clearChatCache(): void {
+  try {
+    for (const { profile } of cachedProfiles()) localStorage.removeItem(key(profile));
+  } catch {
+    // ignore
+  }
+}

@@ -69,6 +69,7 @@ import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import { buildReactionNotice } from "../lib/reactionNotice";
+import { loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
 import {
   formatChatDividerTime,
@@ -378,6 +379,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const execGenerationRef = useRef<number>(0);
   const sessionLoadGenRef = useRef<number>(0);
   const loadingChatRef = useRef<boolean>(true);
+  const cachedShownSidRef = useRef<string | null>(null);
   const scrollTimersRef = useRef<number[]>([]);
   const isNearBottomRef = useRef<boolean>(true);
   const longPressTimerRef = useRef<number | null>(null);
@@ -901,6 +903,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   const loadSessionHistory = useCallback(
     async (sessionId: string, titleHint?: string | null) => {
+      // keep the instantly shown cached chat only when it is the one being loaded
+      if (cachedShownSidRef.current !== sessionId) setMessages([]);
+      cachedShownSidRef.current = null;
       setLoadingChat(true);
       setChatError(null);
       setActiveSessionId(sessionId);
@@ -1092,12 +1097,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     async (autoOpenFirst = false) => {
       const myGen = autoOpenFirst ? ++sessionLoadGenRef.current : sessionLoadGenRef.current;
       try {
+        // The list and the main chat are independent: ask for both at once.
+        const mainIdPromise = autoOpenFirst ? fetchBotChatId(profile.name, canonicalTitle).catch(() => null) : null;
         const list = await fetchSessions(profile.name, 30, { excludeBackground: true });
         if (autoOpenFirst && sessionLoadGenRef.current !== myGen) return;
         setSessions(list);
         if (autoOpenFirst) {
           // The main chat straight from the store (the list API can order/filter differently).
-          const mainId = await fetchBotChatId(profile.name, canonicalTitle).catch(() => null);
+          const mainId = await mainIdPromise;
           if (sessionLoadGenRef.current !== myGen) return;
           setMainChatId(mainId);
           if (initialSessionId) {
@@ -1283,11 +1290,25 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, [loadingChat, activeSessionId, profile.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    setMessages([]);
+    const cached = isPrivateBot ? null : loadCachedChat(profile.name);
+    const useCached = cached && (!initialSessionId || cached.sessionId === initialSessionId);
+    setMessages(useCached ? cached.messages : []);
+    cachedShownSidRef.current = useCached ? cached.sessionId : null;
+    if (useCached && cached.messages.length > 0) {
+      if (cached.title) setActiveTitle(cached.title);
+      scrollToBottomWithSettle();
+    }
     setLoadingChat(true);
     attachedOnWsRef.current = false;
     void refreshSessionsList(true);
   }, [profile.name, initialSessionId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Remember what this chat shows, so the next open is instant (not for private bots).
+  useEffect(() => {
+    if (isPrivateBot || loadingChat || isStreaming || !activeSessionId) return;
+    const timer = window.setTimeout(() => saveCachedChat(profile.name, activeSessionId, activeTitle, messages), 600);
+    return () => window.clearTimeout(timer);
+  }, [isPrivateBot, loadingChat, isStreaming, activeSessionId, activeTitle, messages, profile.name]);
 
   useEffect(() => {
     if (wsState !== "connected") {
@@ -2451,7 +2472,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           </div>
         )}
 
-        {loadingChat ? (
+        {loadingChat && messages.length === 0 ? (
           <div className="empty-state" style={{ background: "transparent", border: "none" }}>
             <p>Lade Verlauf…</p>
           </div>

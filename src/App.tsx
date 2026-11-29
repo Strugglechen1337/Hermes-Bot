@@ -83,6 +83,7 @@ import {
   type ApprovalRule,
 } from "./lib/approvalPolicy";
 import { fetchBotAvatar, loadCachedAvatars, saveCachedAvatars } from "./lib/avatarStore";
+import { clearChatCache } from "./lib/chatCache";
 import { getBotVisual } from "./lib/botTheme";
 import { toTimestampMs } from "./lib/format";
 import {
@@ -1266,6 +1267,7 @@ export const App: React.FC = () => {
       setProfiles([]);
       setAvatars({});
       saveCachedAvatars({});
+      clearChatCache();
       setRecentByProfile({});
       setUnreadByBot({});
       setUnreadByGroup({});

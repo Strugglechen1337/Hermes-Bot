@@ -1,0 +1,37 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { clearChatCache, compactForCache, loadCachedChat, saveCachedChat } from "./chatCache";
+
+describe("chat cache", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("keeps the newest finished messages, shortened, without reasoning or local previews", () => {
+    const msgs = Array.from({ length: 40 }, (_, i) => ({ role: "user" as const, content: `m${i}` }));
+    msgs.push({ role: "assistant", content: "x".repeat(5000), streaming: false, reasoning: "geheim", attachments: [{ name: "a", isImage: true, previewUrl: "blob:abc" }] } as never);
+    msgs.push({ role: "assistant", content: "tippt…", streaming: true } as never);
+    const out = compactForCache(msgs);
+    expect(out).toHaveLength(30);
+    expect(out[0].content).toBe("m11");
+    const last = out[out.length - 1];
+    expect(last.content.length).toBe(4001);
+    expect(last.reasoning).toBeUndefined();
+    expect(last.attachments?.[0].previewUrl).toBeUndefined();
+  });
+
+  it("stores per bot and is emptied on logout", () => {
+    saveCachedChat("emma", "s1", "Bot Chat", [{ role: "user", content: "Hallo" }]);
+    saveCachedChat("mia", "s2", "Bot Chat", [{ role: "assistant", content: "Hi" }]);
+    expect(loadCachedChat("emma")?.sessionId).toBe("s1");
+    expect(loadCachedChat("mia")?.messages[0].content).toBe("Hi");
+    expect(loadCachedChat("nobody")).toBeNull();
+    clearChatCache();
+    expect(loadCachedChat("emma")).toBeNull();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("keeps at most 12 bots, dropping the oldest", () => {
+    for (let i = 0; i < 14; i++) saveCachedChat(`bot${i}`, "s", "t", [{ role: "user", content: "x" }], 1000 + i);
+    expect(loadCachedChat("bot0")).toBeNull();
+    expect(loadCachedChat("bot1")).toBeNull();
+    expect(loadCachedChat("bot13")).not.toBeNull();
+  });
+});
