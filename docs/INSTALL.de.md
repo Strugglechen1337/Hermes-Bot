@@ -100,7 +100,7 @@ nutzen (WireGuard, Tailscale, das VPN deines Routers). Der Proxy muss `Host`, `X
 | Browser aktualisieren | automatisch wöchentlich (sonntags 04:30, mit Zurückrollen bei Problemen), oder `bash ~/hermes-browser/update.sh` |
 | Login-Backup | täglich nach `~/hermes-browser/backups` (7 Stück, privat), oder `bash ~/hermes-browser/backup.sh` |
 | Browser entfernen | `cd ~/hermes-browser && docker compose down`, dann `systemctl --user disable --now hermes-browser-update.timer hermes-browser-backup.timer` |
-| Neuen Bots keinen Browser mehr geben | `HERMES_POCKET_AUTO_BROWSER` aus `~/hermes-bots/.env` löschen, Dienst neu starten |
+| Browser nicht mehr automatisch zuteilen | `HERMES_POCKET_AUTO_BROWSER=off` in `~/hermes-bots/.env` setzen, Dienst neu starten (sonst bekommen normale Bots den Recherche-Browser und private Bots automatisch einen eigenen) |
 
 ## App-Daten wiederherstellen
 

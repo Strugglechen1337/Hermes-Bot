@@ -10,7 +10,7 @@ import { startLoginWatcher } from "./loginWatcher.js";
 import { syncGuidanceToAllProfiles } from "./guidanceSync.js";
 import { installCrashHandlers, reportPreviousCrash } from "./crashReport.js";
 import { logSelfCheckProblems } from "./selfCheck.js";
-import { startBrowserAutoSync } from "./browserConfig.js";
+import { startBrowserAutoSync } from "./browserAuto.js";
 import { startTabJanitor } from "./tabJanitor.js";
 import { startBackupScheduler } from "./appBackup.js";
 import { startPagesCleanup } from "./pagesCleanup.js";

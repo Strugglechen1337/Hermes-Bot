@@ -148,28 +148,6 @@ export function syncAutoBrowser(opts: { hermesHome?: string; isPrivate?: (name: 
   return changed;
 }
 
-export function startBrowserAutoSync(): { stop: () => void } {
-  if ((process.env.HERMES_POCKET_AUTO_BROWSER || "").trim() !== "research") return { stop: () => undefined };
-  const run = () => {
-    try {
-      const changed = syncAutoBrowser();
-      if (changed.length) console.log(`[hermes-pocket] research browser assigned to: ${changed.join(", ")}`);
-    } catch {
-      // best effort
-    }
-  };
-  const first = setTimeout(run, 25_000);
-  const timer = setInterval(run, 10 * 60_000);
-  first.unref();
-  timer.unref();
-  return {
-    stop: () => {
-      clearTimeout(first);
-      clearInterval(timer);
-    },
-  };
-}
-
 async function cdpUp(port: number): Promise<boolean> {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1200) });

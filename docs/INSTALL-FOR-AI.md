@@ -42,7 +42,7 @@ want Tailscale touched, `--no-browsers` to skip Docker. The script:
 - finds Hermes, installs and starts the app (`hermes-bots.service`, enabled for reboots),
 - installs the shopping (9223) and research (9224) Docker browsers with a random desktop password in
   `~/hermes-browser/.env`, weekly update + daily login backup timers,
-- sets `HERMES_POCKET_AUTO_BROWSER=research`: every non-private bot without a browser gets the research browser by itself,
+- browsers are assigned automatically (switch off with `HERMES_POCKET_AUTO_BROWSER=off`): every non-private bot without a browser gets the research browser, every private bot gets its own browser container (`scripts/browser-add-own.sh`, at most `HERMES_POCKET_MAX_OWN_BROWSERS`, default 6),
 - connects `HB_SHOPPING_BOT` to the shopping browser,
 - runs `tailscale serve --bg --https=8444` if Tailscale is logged in and the port is free (otherwise it prints the command),
 - ends with `scripts/doctor.sh`.

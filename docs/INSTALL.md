@@ -100,7 +100,7 @@ VPN (WireGuard, Tailscale, your router's VPN). The proxy must pass `Host`, `X-Fo
 | Update the browsers | automatic weekly (Sun 04:30, rolls back if unhealthy), or `bash ~/hermes-browser/update.sh` |
 | Login backup | daily to `~/hermes-browser/backups` (7 kept, private), or `bash ~/hermes-browser/backup.sh` |
 | Remove the browsers | `cd ~/hermes-browser && docker compose down`, then `systemctl --user disable --now hermes-browser-update.timer hermes-browser-backup.timer` |
-| Stop giving new bots a browser | delete `HERMES_POCKET_AUTO_BROWSER` from `~/hermes-bots/.env`, restart the service |
+| Stop assigning browsers automatically | set `HERMES_POCKET_AUTO_BROWSER=off` in `~/hermes-bots/.env`, restart the service (otherwise normal bots get the research browser and private bots get their own one) |
 
 ## Restore app data
 
