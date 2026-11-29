@@ -35,6 +35,8 @@ export interface PocketUiPreferences {
   hidePushPreview: boolean;
   /** Briefings & Seiten from before the current month are deleted automatically (default on). */
   pagesMonthlyCleanup: boolean;
+  /** Saved chat wallpapers (the pictures live in the group-avatar store as `bg:<id>`). */
+  chatThemes: { id: string; name: string }[];
   updatedAt: number;
 }
 
@@ -98,6 +100,19 @@ function normalizeQuickPrompts(raw: unknown): Record<string, QuickPromptItem[]> 
   return out;
 }
 
+export function normalizeChatThemes(raw: unknown): { id: string; name: string }[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { id: string; name: string }[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { id, name } = item as { id?: unknown; name?: unknown };
+    if (typeof id !== "string" || !/^[a-z0-9]{6,16}$/.test(id) || out.some((t) => t.id === id)) continue;
+    out.push({ id, name: (typeof name === "string" ? name : "Hintergrund").replace(/\s+/g, " ").trim().slice(0, 40) || "Hintergrund" });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
 export function loadServerUiPreferences(): PocketUiPreferences {
   const filePath = getPrefsPath();
   try {
@@ -110,17 +125,18 @@ export function loadServerUiPreferences(): PocketUiPreferences {
         quickPrompts: normalizeQuickPrompts(parsed.quickPrompts),
         hidePushPreview: parsed.hidePushPreview === true,
         pagesMonthlyCleanup: parsed.pagesMonthlyCleanup !== false,
+        chatThemes: normalizeChatThemes(parsed.chatThemes),
         updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0,
       };
     }
   } catch {
     // Fall back to empty defaults
   }
-  return { hiddenProfiles: [], approvalRules: [], vaultPinHash: null, quickPrompts: {}, hidePushPreview: false, pagesMonthlyCleanup: true, updatedAt: 0 };
+  return { hiddenProfiles: [], approvalRules: [], vaultPinHash: null, quickPrompts: {}, hidePushPreview: false, pagesMonthlyCleanup: true, chatThemes: [], updatedAt: 0 };
 }
 
 export function saveServerUiPreferences(
-  patch: Partial<Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup">>
+  patch: Partial<Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup" | "chatThemes">>
 ): PocketUiPreferences {
   const current = loadServerUiPreferences();
   const next: PocketUiPreferences = {
@@ -141,6 +157,7 @@ export function saveServerUiPreferences(
     hidePushPreview: patch.hidePushPreview !== undefined ? patch.hidePushPreview === true : current.hidePushPreview,
     pagesMonthlyCleanup:
       patch.pagesMonthlyCleanup !== undefined ? patch.pagesMonthlyCleanup !== false : current.pagesMonthlyCleanup,
+    chatThemes: patch.chatThemes !== undefined ? normalizeChatThemes(patch.chatThemes) : current.chatThemes,
     updatedAt: Date.now(),
   };
 
@@ -221,7 +238,7 @@ export async function handlePocketPreferencesRoute(
   }
 
   const patch: Partial<
-    Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup">
+    Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup" | "chatThemes">
   > = {};
   if ("approvalRules" in body) {
     patch.approvalRules = normalizeApprovalRules(body.approvalRules);
@@ -241,6 +258,9 @@ export async function handlePocketPreferencesRoute(
   }
   if ("hidePushPreview" in body) {
     patch.hidePushPreview = body.hidePushPreview === true;
+  }
+  if ("chatThemes" in body) {
+    patch.chatThemes = normalizeChatThemes(body.chatThemes);
   }
   if ("pagesMonthlyCleanup" in body) {
     patch.pagesMonthlyCleanup = body.pagesMonthlyCleanup !== false;

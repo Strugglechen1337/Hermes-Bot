@@ -92,6 +92,10 @@ export async function runCompatCheck(
       }
     }
   }
+  const agentDir = path.join(home, "hermes-agent");
+  if (fs.existsSync(agentDir) && !fs.existsSync(path.join(agentDir, "plugins", "image_gen", "openai-codex", "__init__.py"))) {
+    failures.push("Bild-Erzeugung: Plugin openai-codex fehlt (Hermes-Update?)");
+  }
   return { ok: failures.length === 0, version, failures };
 }
 

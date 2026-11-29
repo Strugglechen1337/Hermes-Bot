@@ -68,6 +68,26 @@ export function isInsideHermesHome(file: string, home = hermesHome()): boolean {
   }
 }
 
+/** True when a config.yaml text sets `image_gen.provider: openai-codex`. */
+export function hasCodexImageProvider(configText: string): boolean {
+  return /^image_gen:[^\S\n]*\n(?:[ \t]+.*\n)*?[ \t]+provider:\s*["']?openai-codex["']?\s*$/m.test(configText);
+}
+
+/** A Hermes update or reset may drop the setting; put it back before asking for pictures. */
+function ensureImageProvider(): Promise<void> {
+  return new Promise((resolve) => {
+    const profile = imageProfile();
+    const cfg = profile ? path.join(hermesHome(), "profiles", profile, "config.yaml") : path.join(hermesHome(), "config.yaml");
+    try {
+      if (hasCodexImageProvider(fs.readFileSync(cfg, "utf8"))) return resolve();
+    } catch {
+      return resolve();
+    }
+    const args = [...(profile ? ["-p", profile] : []), "config", "set", "image_gen.provider", "openai-codex"];
+    execFile(resolveHermesBinary(), args, { timeout: 30_000, cwd: os.tmpdir() }, () => resolve());
+  });
+}
+
 function runOne(prompt: string): Promise<{ file?: string; refusal?: string }> {
   return new Promise((resolve) => {
     const profile = imageProfile();
@@ -107,7 +127,7 @@ export function startImageJob(kind: ImageKind, style: string, subject: string, c
   const job: ImageJob = { id: crypto.randomBytes(8).toString("hex"), status: "running", images: [], createdAt: Date.now() };
   jobs.set(job.id, job);
   fs.mkdirSync(getImageDir(), { recursive: true });
-  void Promise.all(prompts.map((p) => runOne(p))).then((results) => {
+  void ensureImageProvider().then(() => Promise.all(prompts.map((p) => runOne(p)))).then((results) => {
     results.forEach((r, i) => {
       if (!r.file) return;
       const name = `${job.id}-${i}`;

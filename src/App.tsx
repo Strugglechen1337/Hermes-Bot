@@ -54,8 +54,8 @@ const GroupsView = lazy(() =>
 const BookmarksSheet = lazy(() =>
   import("./components/BookmarksSheet").then((m) => ({ default: m.BookmarksSheet }))
 );
-const ImageGenSheet = lazy(() =>
-  import("./components/ImageGenSheet").then((m) => ({ default: m.ImageGenSheet }))
+const ChatThemesSheet = lazy(() =>
+  import("./components/ChatThemesSheet").then((m) => ({ default: m.ChatThemesSheet }))
 );
 const UsageSheet = lazy(() =>
   import("./components/UsageSheet").then((m) => ({ default: m.UsageSheet }))
@@ -107,8 +107,7 @@ import { SettingsSection } from "./components/SettingsSection";
 import { BotsLogoIcon } from "./components/BotsLogoIcon";
 import { UiGroup, UiRow, UiRowExtra } from "./components/UiList";
 import { CHAT_BG_ID } from "./components/ChatBackground";
-import { clearGroupAvatar, saveGroupAvatar, useGroupAvatars } from "./lib/groupAvatars";
-import { cropToJpeg } from "./lib/imageGen";
+import { useGroupAvatars } from "./lib/groupAvatars";
 import { runBackupNow, type BackupStatusDto } from "./lib/hermesApi";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
 import {
@@ -2123,21 +2122,13 @@ export const App: React.FC = () => {
           )}
           <UiRow
             icon={<Sparkles size={18} />}
-            label="Chat-Hintergrund"
+            label="Chat-Hintergründe"
             value={chatBgVersion ? "Eigenes Bild" : "Standard"}
             onClick={() => {
               setShowAccountSheet(false);
               setShowBgGen(true);
             }}
           />
-          {chatBgVersion && (
-            <UiRow
-              icon={<X size={18} />}
-              label="Chat-Hintergrund entfernen"
-              chevron={false}
-              onClick={() => void clearGroupAvatar(CHAT_BG_ID).catch(() => null)}
-            />
-          )}
           <UiRow
             icon={<BarChart3 size={18} />}
             label="Verbrauch"
@@ -2266,16 +2257,7 @@ export const App: React.FC = () => {
       )}
       {showBgGen && (
         <Suspense fallback={null}>
-          <ImageGenSheet
-            open={showBgGen}
-            kind="background"
-            title="Chat-Hintergrund erzeugen"
-            subjectLabel="Motiv / Stimmung (optional)"
-            onClose={() => setShowBgGen(false)}
-            onPick={async (blob) => {
-              await saveGroupAvatar(CHAT_BG_ID, await cropToJpeg(blob, 720, 1280, 0.72));
-            }}
-          />
+          <ChatThemesSheet open={showBgGen} onClose={() => setShowBgGen(false)} />
         </Suspense>
       )}
       {showUsage && (

@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.2.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.3.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
@@ -38,6 +38,7 @@
 - **Chief Bot &amp; Pinned Showcase:** Pin your primary coordinator bot (with ★ Chief badge) and favorite bots right at the top, synced across devices.
 - **Inline Bot Media &amp; Gallery:** Bot-generated images (`MEDIA:/...`), audio, video, and files render directly inside chat bubbles — with 1-tap **Copy Image**, native iOS **Share / Save to Photos**, and a per-bot **Media Gallery**.
 - **Interactive Briefings &amp; Checklists:** Sandboxed HTML briefings (weather, news, live rain radar) plus tappable **shopping &amp; to-do checklists** (`[CHECKLIST: ...]`) synced on your server.
+- **AI pictures &amp; saved wallpapers:** Generate bot profile pictures, group pictures and chat wallpapers (Anime, Fantasy, Cyberpunk, …) through your ChatGPT login via Hermes, keep several wallpapers and switch between them. Briefings start fresh every month, and the daily backup also keeps your bots' settings (never credentials).
 - **Voice Dictation &amp; iOS Siri Shortcuts:** Speak directly into the composer or trigger your bots via **“Hey Siri”**, iPhone Action Button, or CarPlay using a dedicated Bearer token.
 - **Private Bot Vault:** Isolate sensitive bots behind a server-synced PIN hash — hidden from the main list, excluded from Briefings, and **hard-blocked from Web Push &amp; Siri on the server**.
 - **Granular Web Push:** Master toggle + per-bot push switches, unread counters, floating in-app toasts, and iOS Home Screen badges.

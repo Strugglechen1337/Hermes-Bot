@@ -164,7 +164,8 @@ export function isNonNotifiableAssistantMessage(row: WatchedDbMessageRow): boole
   // Skip internal subagent sessions and isolated cron-only sessions (cron outputs
   // are delivered into the interactive Bot Chat as `Cronjob Response:` messages
   // where the user can actually see and reply to them).
-  if (source === "subagent" || source === "cron" || title.startsWith("subagent:")) {
+  // "oneshot" = one-off `hermes -z` runs (e.g. picture generation for the app): never a chat message.
+  if (source === "subagent" || source === "cron" || source === "oneshot" || title.startsWith("subagent:")) {
     return true;
   }
 

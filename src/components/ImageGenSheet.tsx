@@ -12,7 +12,7 @@ interface ImageGenSheetProps {
   defaultSubject?: string;
   subjectLabel?: string;
   /** Receives the chosen picture (original PNG/JPEG from the server). */
-  onPick: (image: Blob) => Promise<void> | void;
+  onPick: (image: Blob, info: { style: string; styleLabel: string; subject: string }) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -83,7 +83,11 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
     try {
       const res = await fetch(generatedImageUrl(name), { credentials: "same-origin" });
       if (!res.ok) throw new Error("Bild konnte nicht geladen werden.");
-      await onPick(await res.blob());
+      await onPick(await res.blob(), {
+        style,
+        styleLabel: styles.find((x) => x.id === style)?.label || style,
+        subject: subject.trim(),
+      });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bild konnte nicht übernommen werden.");

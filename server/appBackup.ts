@@ -72,8 +72,54 @@ function stamp(now: number): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+/**
+ * The bots' own settings (config, personality, profile pictures) are cheap to lose and annoying to rebuild,
+ * so a second small archive keeps them. Credentials (auth.json, .env) are deliberately left out.
+ */
+export function hermesConfigMembers(home: string): string[] {
+  const out: string[] = [];
+  const add = (rel: string) => {
+    if (fs.existsSync(path.join(home, rel))) out.push(rel);
+  };
+  add("config.yaml");
+  add("SOUL.md");
+  try {
+    for (const p of fs.readdirSync(path.join(home, "profiles"))) {
+      add(`profiles/${p}/config.yaml`);
+      add(`profiles/${p}/SOUL.md`);
+      add(`profiles/${p}/assets`);
+    }
+  } catch {
+    // no profiles
+  }
+  return out;
+}
+
+export async function runConfigBackup(dir: string, home: string, now: number): Promise<string | null> {
+  const members = hermesConfigMembers(home);
+  if (members.length === 0) return null;
+  const file = `hermes-config-${stamp(now)}.tgz`;
+  const out = path.join(dir, file);
+  const args = ["czf", out, "-C", home, ...members];
+  try {
+    try {
+      await execFileAsync("tar", args, { timeout: 60_000, maxBuffer: 1024 * 1024 });
+    } catch (first) {
+      if (process.platform !== "win32") throw first;
+      await execFileAsync("tar", ["--force-local", ...args], { timeout: 60_000, maxBuffer: 1024 * 1024 });
+    }
+    fs.chmodSync(out, 0o600);
+    const old = fs.readdirSync(dir).filter((f) => /^hermes-config-\d{8}-\d{6}\.tgz$/.test(f)).sort();
+    for (const f of old.slice(0, Math.max(0, old.length - KEEP_ARCHIVES))) fs.rmSync(path.join(dir, f), { force: true });
+    return file;
+  } catch {
+    fs.rmSync(out, { force: true });
+    return null;
+  }
+}
+
 export async function runBackup(
-  opts: { dir?: string; dataDir?: string; sharedDir?: string; now?: number } = {}
+  opts: { dir?: string; dataDir?: string; sharedDir?: string; hermesHome?: string; now?: number } = {}
 ): Promise<BackupStatus> {
   const dir = opts.dir ?? backupDir();
   const dataDir = opts.dataDir ?? getPushDataDir();
@@ -95,6 +141,11 @@ export async function runBackup(
       await execFileAsync("tar", ["--force-local", ...args], { timeout: 120_000, maxBuffer: 1024 * 1024 });
     }
     fs.chmodSync(out, 0o600);
+    await runConfigBackup(
+      dir,
+      opts.hermesHome ?? (process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes")),
+      now
+    ).catch(() => null);
     const bytes = fs.statSync(out).size;
     for (const old of listArchives(dir).slice(0, Math.max(0, listArchives(dir).length - KEEP_ARCHIVES))) {
       fs.rmSync(path.join(dir, old), { force: true });
