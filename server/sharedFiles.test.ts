@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { cleanRelativePath, listFolder, moveToTrash, resolveInside } from "./sharedFiles.js";
+import { cleanRelativePath, listFolder, moveToTrash, resolveInside, searchShared } from "./sharedFiles.js";
 
 function tmpRoot(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "hp-shared-"));
@@ -81,5 +81,23 @@ describe("shared folder HTTP route", () => {
       vi.doUnmock("./push.js");
       delete process.env.HERMES_POCKET_SHARED_DIR;
     }
+  });
+});
+
+describe("shared folder search", () => {
+  it("finds names and text, recursively, never the trash, and ignores too short terms", () => {
+    const root = tmpRoot();
+    fs.mkdirSync(path.join(root, "Recherche"), { recursive: true });
+    fs.mkdirSync(path.join(root, ".papierkorb"), { recursive: true });
+    fs.writeFileSync(path.join(root, "Recherche", "Kopfhoerer-Vergleich.md"), "Sony ist am besten bei Akkulaufzeit");
+    fs.writeFileSync(path.join(root, "notiz.txt"), "Termin beim Zahnarzt am Montag");
+    fs.writeFileSync(path.join(root, ".papierkorb", "alt.md"), "Zahnarzt alt");
+    const byName = searchShared(root, "kopfh");
+    expect(byName.map((h) => [h.path, h.match])).toEqual([["Recherche/Kopfhoerer-Vergleich.md", "name"]]);
+    const byText = searchShared(root, "zahnarzt");
+    expect(byText).toHaveLength(1);
+    expect(byText[0]).toMatchObject({ path: "notiz.txt", match: "text" });
+    expect(byText[0].snippet).toContain("Zahnarzt");
+    expect(searchShared(root, "a")).toEqual([]);
   });
 });

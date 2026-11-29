@@ -61,6 +61,7 @@ import { BotAvatar } from "./BotAvatar";
 import { BotManageSheet } from "./BotManageSheet";
 import { DirectChatView } from "./DirectChatView";
 import { useBotActivity } from "../lib/useBotActivity";
+import { GettingStartedCard } from "./GettingStartedCard";
 import { assignBrowser, fetchBrowserAssignment, type BrowserKind } from "../lib/hermesApi";
 import { workLabel } from "../lib/liveActivity";
 import { resolveHandoffTarget } from "../lib/botHandoff";
@@ -842,6 +843,12 @@ export const BotsView: React.FC<BotsViewProps> = ({
           </span>
         </div>
       )}
+      <GettingStartedCard
+        profiles={profiles}
+        onCreateBot={() => setShowCreateSheet(true)}
+        onOpenAiProviders={() => window.dispatchEvent(new Event("hp:open-ai"))}
+        onOpenAccount={() => window.dispatchEvent(new Event("hp:open-account"))}
+      />
       <div className="search-wrap">
         <Search size={15} className="search-icon" />
         <input

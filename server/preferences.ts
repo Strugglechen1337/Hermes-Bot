@@ -31,6 +31,8 @@ export interface PocketUiPreferences {
   approvalRules: ApprovalRuleItem[];
   vaultPinHash: string | null;
   quickPrompts: Record<string, QuickPromptItem[]>;
+  /** Notifications show only "Neue Nachricht" instead of the message text. */
+  hidePushPreview: boolean;
   updatedAt: number;
 }
 
@@ -104,17 +106,18 @@ export function loadServerUiPreferences(): PocketUiPreferences {
         approvalRules: normalizeApprovalRules(parsed.approvalRules),
         vaultPinHash: normalizePinHash(parsed.vaultPinHash),
         quickPrompts: normalizeQuickPrompts(parsed.quickPrompts),
+        hidePushPreview: parsed.hidePushPreview === true,
         updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0,
       };
     }
   } catch {
     // Fall back to empty defaults
   }
-  return { hiddenProfiles: [], approvalRules: [], vaultPinHash: null, quickPrompts: {}, updatedAt: 0 };
+  return { hiddenProfiles: [], approvalRules: [], vaultPinHash: null, quickPrompts: {}, hidePushPreview: false, updatedAt: 0 };
 }
 
 export function saveServerUiPreferences(
-  patch: Partial<Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules">>
+  patch: Partial<Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview">>
 ): PocketUiPreferences {
   const current = loadServerUiPreferences();
   const next: PocketUiPreferences = {
@@ -132,6 +135,7 @@ export function saveServerUiPreferences(
       patch.quickPrompts !== undefined
         ? normalizeQuickPrompts(patch.quickPrompts)
         : current.quickPrompts,
+    hidePushPreview: patch.hidePushPreview !== undefined ? patch.hidePushPreview === true : current.hidePushPreview,
     updatedAt: Date.now(),
   };
 
@@ -212,7 +216,7 @@ export async function handlePocketPreferencesRoute(
   }
 
   const patch: Partial<
-    Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules">
+    Pick<PocketUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview">
   > = {};
   if ("approvalRules" in body) {
     patch.approvalRules = normalizeApprovalRules(body.approvalRules);
@@ -229,6 +233,9 @@ export async function handlePocketPreferencesRoute(
   }
   if ("quickPrompts" in body) {
     patch.quickPrompts = normalizeQuickPrompts(body.quickPrompts);
+  }
+  if ("hidePushPreview" in body) {
+    patch.hidePushPreview = body.hidePushPreview === true;
   }
 
   const updated = saveServerUiPreferences(patch);

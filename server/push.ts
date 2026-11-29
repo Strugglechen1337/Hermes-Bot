@@ -5,6 +5,7 @@ import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import * as webpushNs from "web-push";
 import type { ServerConfig } from "./config.js";
+import { isPushPreviewHidden, maskPushBody } from "./pushPrivacy.js";
 import { isSameOriginRequest } from "./security.js";
 
 const webpush =
@@ -319,7 +320,7 @@ export async function dispatchPushNotification(payload: {
   configureVapid(store);
   const jsonPayload = JSON.stringify({
     title: payload.title.slice(0, 120),
-    body: payload.body.slice(0, 320),
+    body: maskPushBody(payload, isPushPreviewHidden()).slice(0, 320),
     bot: payload.bot || "",
     tag: payload.tag || (payload.bot ? `hermes-bot-${payload.bot}` : "hermes-pocket"),
     url: payload.url || (payload.bot ? `/?bot=${encodeURIComponent(payload.bot)}` : "/"),

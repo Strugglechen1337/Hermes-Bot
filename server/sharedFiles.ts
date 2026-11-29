@@ -100,6 +100,66 @@ export function listFolder(root: string, rel: string): SharedEntry[] | null {
   return entries;
 }
 
+export interface SharedSearchHit extends SharedEntry {
+  /** Where the term was found. */
+  match: "name" | "text";
+  snippet?: string;
+}
+
+const TEXT_EXT = /\.(md|txt|csv|json)$/i;
+const MAX_TEXT_SCAN_BYTES = 200 * 1024;
+
+/** Searches file and folder names and the text of small text files, recursively, newest first. */
+export function searchShared(root: string, query: string, limit = 40): SharedSearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const hits: SharedSearchHit[] = [];
+  const walk = (dir: string, rel: string, depth: number) => {
+    if (depth > MAX_PATH_DEPTH || hits.length >= limit * 3) return;
+    let names: string[];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (name.startsWith(".")) continue;
+      const full = path.join(dir, name);
+      let st: fs.Stats;
+      try {
+        st = fs.lstatSync(full);
+      } catch {
+        continue;
+      }
+      if (st.isSymbolicLink()) continue;
+      const relPath = rel ? `${rel}/${name}` : name;
+      const base: SharedEntry = {
+        name,
+        path: relPath,
+        type: st.isDirectory() ? "dir" : "file",
+        size: st.isDirectory() ? 0 : st.size,
+        modified: Math.floor(st.mtimeMs),
+      };
+      if (name.toLowerCase().includes(q)) hits.push({ ...base, match: "name" });
+      else if (st.isFile() && TEXT_EXT.test(name) && st.size <= MAX_TEXT_SCAN_BYTES) {
+        try {
+          const text = fs.readFileSync(full, "utf8");
+          const at = text.toLowerCase().indexOf(q);
+          if (at !== -1) {
+            const from = Math.max(0, at - 40);
+            hits.push({ ...base, match: "text", snippet: text.slice(from, at + q.length + 60).replace(/\s+/g, " ").trim() });
+          }
+        } catch {
+          // unreadable file
+        }
+      }
+      if (st.isDirectory()) walk(full, relPath, depth + 1);
+    }
+  };
+  walk(root, "", 0);
+  return hits.sort((a, b) => b.modified - a.modified).slice(0, limit);
+}
+
 /** Moves a file or folder into the hidden trash. Returns the new trash name or null. */
 export function moveToTrash(root: string, rel: string): string | null {
   const clean = cleanRelativePath(rel);
@@ -156,6 +216,12 @@ export async function handlePocketFilesRoute(
   const root = getSharedRoot();
   fs.mkdirSync(root, { recursive: true });
   const rel = parsedUrl.searchParams.get("path") || "";
+
+  const searchTerm = parsedUrl.searchParams.get("q");
+  if (method === "GET" && searchTerm !== null) {
+    sendJson(res, 200, { ok: true, results: searchShared(root, searchTerm) });
+    return true;
+  }
 
   if (method === "GET") {
     const target = resolveInside(root, rel);

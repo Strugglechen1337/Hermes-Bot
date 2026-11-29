@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Download, File as FileIcon, Folder, FolderPlus, Trash2, Upload, X } from "lucide-react";
 import {
   fetchSharedFiles,
+  searchSharedFiles,
+  type SharedSearchHitDto,
   sharedFileUrl,
   sharedFilesAction,
   uploadSharedFile,
@@ -34,6 +36,30 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ name: string; text: string } | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const [hits, setHits] = useState<SharedSearchHitDto[] | null>(null);
+
+  useEffect(() => {
+    const q = searchText.trim();
+    if (q.length < 2) {
+      setHits(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void searchSharedFiles(q)
+        .then((r) => {
+          if (!cancelled) setHits(r);
+        })
+        .catch(() => {
+          if (!cancelled) setHits([]);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchText]);
 
   const openFile = async (entry: SharedFileEntry) => {
     setError(null);
@@ -142,7 +168,46 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
         />
       </div>
 
-      {folder && (
+      <input
+        type="search"
+        className="input"
+        style={{ marginBottom: 10 }}
+        placeholder="Dateien und Inhalte suchen"
+        aria-label="Im gemeinsamen Ordner suchen"
+        value={searchText}
+        onChange={(e) => setSearchText(e.target.value)}
+      />
+
+      {hits !== null && (
+        <div className="task-list" style={{ marginBottom: 10 }}>
+          {hits.length === 0 && <p className="muted">Nichts gefunden.</p>}
+          {hits.map((h) => (
+            <button
+              key={h.path}
+              type="button"
+              className="task-row"
+              onClick={() => {
+                if (h.type === "dir") {
+                  setSearchText("");
+                  setFolder(h.path);
+                } else {
+                  void openFile(h);
+                }
+              }}
+            >
+              <span className="task-row-main">
+                <span className="task-row-title">{h.name}</span>
+                <span className="task-row-sub">
+                  {h.path.includes("/") ? h.path.slice(0, h.path.lastIndexOf("/")) : "Hauptordner"}
+                  {h.match === "text" && h.snippet ? ` · „…${h.snippet}…“` : ""}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {hits === null && folder && (
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, fontSize: 13 }}>
           <button
             type="button"
@@ -157,11 +222,12 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
       )}
 
       {error && <p className="error-text">{error}</p>}
-      {loading && entries.length === 0 && <p className="muted">Lädt…</p>}
-      {!loading && entries.length === 0 && !error && (
+      {hits === null && loading && entries.length === 0 && <p className="muted">Lädt…</p>}
+      {hits === null && !loading && entries.length === 0 && !error && (
         <p className="muted">Noch leer. Lade etwas hoch oder bitte einen Bot, etwas abzulegen.</p>
       )}
 
+      {hits === null && (
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
         {entries.map((entry) => (
           <li
@@ -230,6 +296,7 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
           </li>
         ))}
       </ul>
+      )}
       {viewer && <TextFileViewer filename={viewer.name} text={viewer.text} onClose={() => setViewer(null)} />}
     </Sheet>
   );

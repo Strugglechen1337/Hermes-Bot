@@ -12,6 +12,8 @@ import { installCrashHandlers, reportPreviousCrash } from "./crashReport.js";
 import { logSelfCheckProblems } from "./selfCheck.js";
 import { startBrowserAutoSync } from "./browserConfig.js";
 import { startTabJanitor } from "./tabJanitor.js";
+import { startBackupScheduler } from "./appBackup.js";
+import { startCompatWatcher } from "./hermesCompat.js";
 import { handleDeskHttp, handleDeskUpgrade, isDeskUpgrade } from "./deskProxy.js";
 
 const MIME_TYPES: Record<string, string> = {
@@ -120,6 +122,8 @@ if (isEntrypoint) {
   const loginWatcher = startLoginWatcher();
   const browserAutoSync = startBrowserAutoSync();
   const tabJanitor = startTabJanitor();
+  const backupScheduler = startBackupScheduler();
+  const compatWatcher = startCompatWatcher(config.hermesBaseUrl);
   const startupChecks = setTimeout(() => {
     void reportPreviousCrash();
     void logSelfCheckProblems();
@@ -130,6 +134,8 @@ if (isEntrypoint) {
     loginWatcher.stop();
     browserAutoSync.stop();
     tabJanitor.stop();
+    backupScheduler.stop();
+    compatWatcher.stop();
   });
   server.listen(config.port, config.host, () => {
     // Log only bind host/port — never log secrets, tokens, or upstream credentials

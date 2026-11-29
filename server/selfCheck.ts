@@ -8,6 +8,8 @@ import type { ServerConfig } from "./config.js";
 import { discoverHermesProfileDbs } from "./pushWatcher.js";
 import { getPushDataDir, verifyHermesSession } from "./push.js";
 import { getSharedRoot } from "./sharedFiles.js";
+import { getBackupStatus } from "./appBackup.js";
+import { readCompatState } from "./hermesCompat.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -96,6 +98,20 @@ async function checkCdp(port: number, label: string): Promise<CheckResult> {
   }
 }
 
+export function checkBackupAndCompat(now = Date.now()): CheckResult[] {
+  const out: CheckResult[] = [];
+  const b = getBackupStatus();
+  if (b.at === null) out.push({ name: "Daten-Backup", status: "warn", detail: "noch kein Backup (das erste läuft automatisch)" });
+  else if (!b.ok) out.push({ name: "Daten-Backup", status: "fail", detail: `letztes Backup fehlgeschlagen${b.error ? `: ${b.error}` : ""}` });
+  else if (now - b.at > 36 * 3_600_000) out.push({ name: "Daten-Backup", status: "warn", detail: "älter als 36 Stunden" });
+  else out.push({ name: "Daten-Backup", status: "ok", detail: `${b.count} Stände, zuletzt ${new Date(b.at).toLocaleString("de-DE")}` });
+  const c = readCompatState();
+  if (!c) out.push({ name: "Hermes-Schnittstellen", status: "warn", detail: "noch nicht geprüft (läuft automatisch)" });
+  else if (!c.ok) out.push({ name: "Hermes-Schnittstellen", status: "warn", detail: c.failures.slice(0, 2).join("; ") });
+  else out.push({ name: "Hermes-Schnittstellen", status: "ok", detail: `passen${c.version ? ` zu Hermes v${c.version}` : ""}` });
+  return out;
+}
+
 export async function runSelfCheck(
   hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes")
 ): Promise<{ ok: boolean; checkedAt: number; checks: CheckResult[] }> {
@@ -105,6 +121,7 @@ export async function runSelfCheck(
     checkWritable("Gemeinsamer Ordner", getSharedRoot()),
     await checkCdp(9223, "Einkaufs-Browser"),
     await checkCdp(9224, "Recherche-Browser"),
+    ...checkBackupAndCompat(),
     ...(await checkBotChats(hermesHome)),
   ];
   return { ok: checks.every((c) => c.status !== "fail"), checkedAt: Date.now(), checks };

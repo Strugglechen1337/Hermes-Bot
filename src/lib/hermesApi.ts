@@ -698,6 +698,7 @@ export interface ServerUiPreferences {
   approvalRules: ApprovalRuleDto[];
   vaultPinHash: string | null;
   quickPrompts: Record<string, QuickPromptItem[]>;
+  hidePushPreview: boolean;
   updatedAt: number;
 }
 
@@ -709,12 +710,13 @@ export async function fetchServerUiPreferences(): Promise<ServerUiPreferences> {
     vaultPinHash: typeof data.vaultPinHash === "string" ? data.vaultPinHash : null,
     quickPrompts:
       data.quickPrompts && typeof data.quickPrompts === "object" ? data.quickPrompts : {},
+    hidePushPreview: data.hidePushPreview === true,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
   };
 }
 
 export async function updateServerUiPreferences(
-  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules">>
+  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview">>
 ): Promise<ServerUiPreferences> {
   const data = await requestJson<Partial<ServerUiPreferences>>("/api/pocket/preferences", {
     method: "PUT",
@@ -726,6 +728,7 @@ export async function updateServerUiPreferences(
     vaultPinHash: typeof data.vaultPinHash === "string" ? data.vaultPinHash : null,
     quickPrompts:
       data.quickPrompts && typeof data.quickPrompts === "object" ? data.quickPrompts : {},
+    hidePushPreview: data.hidePushPreview === true,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
   };
 }
@@ -1114,4 +1117,48 @@ export async function saveBotStyle(profile: string, style: BotStyleValue): Promi
 
 export async function saveStyleForAllBots(style: BotStyleValue): Promise<{ changed: string[]; skipped: string[] }> {
   return requestJson("/api/pocket/bot-style", { method: "POST", body: JSON.stringify({ all: true, style }) });
+}
+
+// ── Backup, usage, shared-folder search ───────────────────────────────────────
+
+export interface BackupStatusDto {
+  at: number | null;
+  file: string | null;
+  bytes: number | null;
+  ok: boolean;
+  error?: string;
+  count: number;
+}
+
+export async function fetchBackupStatus(): Promise<BackupStatusDto> {
+  return requestJson<BackupStatusDto>("/api/pocket/backup");
+}
+
+export async function runBackupNow(): Promise<BackupStatusDto> {
+  return requestJson<BackupStatusDto>("/api/pocket/backup", { method: "POST", body: JSON.stringify({}) });
+}
+
+export interface UsageRowDto {
+  profile: string;
+  label: string;
+  sessions: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  private?: boolean;
+}
+
+export async function fetchUsage(days: number): Promise<UsageRowDto[]> {
+  const data = await requestJson<{ rows?: UsageRowDto[] }>(`/api/pocket/usage?days=${days}`);
+  return Array.isArray(data.rows) ? data.rows : [];
+}
+
+export interface SharedSearchHitDto extends SharedFileEntry {
+  match: "name" | "text";
+  snippet?: string;
+}
+
+export async function searchSharedFiles(query: string): Promise<SharedSearchHitDto[]> {
+  const data = await requestJson<{ results?: SharedSearchHitDto[] }>(`/api/pocket/files?q=${encodeURIComponent(query)}`);
+  return Array.isArray(data.results) ? data.results : [];
 }

@@ -102,6 +102,18 @@ VPN (WireGuard, Tailscale, your router's VPN). The proxy must pass `Host`, `X-Fo
 | Remove the browsers | `cd ~/hermes-browser && docker compose down`, then `systemctl --user disable --now hermes-browser-update.timer hermes-browser-backup.timer` |
 | Stop giving new bots a browser | delete `HERMES_POCKET_AUTO_BROWSER` from `~/hermes-bots/.env`, restart the service |
 
+## Restore app data
+
+The app writes a daily backup of its own data (push registrations, preferences, bookmarks, saved pages) and the shared folder to
+`~/hermes-pocket-data-backups` (newest 7, private). To restore, stop the app, then:
+
+```bash
+tar xzf ~/hermes-pocket-data-backups/hermes-pocket-data-<date>.tgz -C /tmp/restore   # look inside first
+cp -a /tmp/restore/.data/. ~/hermes-bots/.data/ && cp -a /tmp/restore/hermes-shared/. ~/hermes-shared/
+```
+
+Your chats stay in Hermes and are not part of it.
+
 ## Security notes
 
 - Everything listens on `127.0.0.1` only. **Never expose 9223/9224**: the Chrome DevTools port has no login and gives full control.

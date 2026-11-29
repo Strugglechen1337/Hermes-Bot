@@ -10,6 +10,7 @@ import {
   Cpu,
   CreditCard,
   FileText,
+  BarChart3,
   FolderOpen,
   ListChecks,
   Lock,
@@ -53,6 +54,9 @@ const GroupsView = lazy(() =>
 );
 const BookmarksSheet = lazy(() =>
   import("./components/BookmarksSheet").then((m) => ({ default: m.BookmarksSheet }))
+);
+const UsageSheet = lazy(() =>
+  import("./components/UsageSheet").then((m) => ({ default: m.UsageSheet }))
 );
 const TasksSheet = lazy(() =>
   import("./components/TasksSheet").then((m) => ({ default: m.TasksSheet }))
@@ -99,6 +103,7 @@ import { startFreshSessionsForAll } from "./lib/freshSessions";
 import { fetchSelfCheck, type SelfCheckItem } from "./lib/hermesApi";
 import { SettingsSection } from "./components/SettingsSection";
 import { UiGroup, UiRow, UiRowExtra } from "./components/UiList";
+import { runBackupNow, type BackupStatusDto } from "./lib/hermesApi";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
 import {
   getStoredVaultPinHash,
@@ -191,6 +196,10 @@ export const App: React.FC = () => {
   const [showBookmarks, setShowBookmarks] = useState(false);
   const [showSharedFiles, setShowSharedFiles] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
+  const [showUsage, setShowUsage] = useState(false);
+  const [hidePushPreview, setHidePushPreview] = useState(false);
+  const [backupInfo, setBackupInfo] = useState<BackupStatusDto | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
   const [showAiProviders, setShowAiProviders] = useState(false);
   const [shortcutConfig, setShortcutConfig] = useState<{ token: string; endpoint: string } | null>(null);
   const [shortcutCopied, setShortcutCopied] = useState(false);
@@ -231,6 +240,16 @@ export const App: React.FC = () => {
   const [soundPrefs, setSoundPrefs] = useState<SoundPrefs>(() => loadSoundPrefs());
   useEffect(() => {
     installSoundUnlock();
+  }, []);
+  useEffect(() => {
+    const openAi = () => setShowAiProviders(true);
+    const openAccount = () => setShowAccountSheet(true);
+    window.addEventListener("hp:open-ai", openAi);
+    window.addEventListener("hp:open-account", openAccount);
+    return () => {
+      window.removeEventListener("hp:open-ai", openAi);
+      window.removeEventListener("hp:open-account", openAccount);
+    };
   }, []);
   const [checkBusy, setCheckBusy] = useState(false);
   const [checkResult, setCheckResult] = useState<SelfCheckItem[] | null>(null);
@@ -846,6 +865,7 @@ export const App: React.FC = () => {
               const localRules = loadApprovalRules();
               if (localRules.length > 0) void updateServerUiPreferences({ approvalRules: localRules }).catch(() => null);
             }
+            setHidePushPreview(srvPrefs.hidePushPreview === true);
             if (srvPrefs.updatedAt > 0) {
               setHiddenProfiles(srvPrefs.hiddenProfiles);
               try {
@@ -1702,6 +1722,28 @@ export const App: React.FC = () => {
           >
             {checkBusy ? "Prüfe…" : "Jetzt prüfen"}
           </button>
+          <button
+            type="button"
+            className="btn sm"
+            style={{ marginLeft: 8 }}
+            disabled={backupBusy}
+            onClick={() => {
+              setBackupBusy(true);
+              void runBackupNow()
+                .then(setBackupInfo)
+                .catch(() => setBackupInfo({ at: Date.now(), file: null, bytes: null, ok: false, error: "nicht erreichbar", count: 0 }))
+                .finally(() => setBackupBusy(false));
+            }}
+          >
+            {backupBusy ? "Sichere…" : "Backup jetzt"}
+          </button>
+          {backupInfo && (
+            <p className="settings-hint" style={{ marginTop: 8, marginBottom: 0 }}>
+              {backupInfo.ok
+                ? `Backup fertig (${backupInfo.bytes ? Math.max(1, Math.round(backupInfo.bytes / 1024)) : 0} KB, ${backupInfo.count} Stände aufbewahrt).`
+                : `Backup fehlgeschlagen: ${backupInfo.error || "unbekannt"}`}
+            </p>
+          )}
           {checkResult && (
             <ul style={{ listStyle: "none", margin: "10px 0 0", padding: 0, display: "grid", gap: 4, fontSize: "0.78rem" }}>
               {checkResult.map((c) => (
@@ -1845,6 +1887,29 @@ export const App: React.FC = () => {
                 aria-label="Push für alle Bots umschalten"
                 className={`push-toggle-switch ${pushPreferences.globalEnabled ? "on" : ""}`}
                 onClick={() => void handleToggleGlobalPush(!pushPreferences.globalEnabled)}
+              >
+                <span className="push-toggle-knob" />
+              </button>
+            </div>
+
+            <div className="push-pref-row">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: "0.84rem" }}>Text in Mitteilungen verbergen</div>
+                <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                  Auf dem Sperrbildschirm steht nur „Neue Nachricht“
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hidePushPreview}
+                aria-label="Text in Mitteilungen verbergen"
+                className={`push-toggle-switch ${hidePushPreview ? "on" : ""}`}
+                onClick={() => {
+                  const next = !hidePushPreview;
+                  setHidePushPreview(next);
+                  void updateServerUiPreferences({ hidePushPreview: next }).catch(() => setHidePushPreview(!next));
+                }}
               >
                 <span className="push-toggle-knob" />
               </button>
@@ -2049,6 +2114,15 @@ export const App: React.FC = () => {
             </UiRowExtra>
           )}
           <UiRow
+            icon={<BarChart3 size={18} />}
+            label="Verbrauch"
+            value="je Bot"
+            onClick={() => {
+              setShowAccountSheet(false);
+              setShowUsage(true);
+            }}
+          />
+          <UiRow
             icon={<RefreshCw size={18} />}
             label={`Version ${updateStatus ? `v${updateStatus.currentVersion}` : "v3.5.0"}`}
             value={
@@ -2163,6 +2237,11 @@ export const App: React.FC = () => {
             avatars={avatars}
             onClose={() => setShowPagesArchive(false)}
           />
+        </Suspense>
+      )}
+      {showUsage && (
+        <Suspense fallback={null}>
+          <UsageSheet open={showUsage} onClose={() => setShowUsage(false)} />
         </Suspense>
       )}
       {showTasks && (

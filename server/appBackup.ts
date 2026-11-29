@@ -1,0 +1,172 @@
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import type { ServerConfig } from "./config.js";
+import { getPushDataDir, verifyHermesSession } from "./push.js";
+import { isSameOriginRequest } from "./security.js";
+import { getSharedRoot } from "./sharedFiles.js";
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * Daily backup of what only lives in this app: the shared folder (without its trash) and the app data
+ * (push registrations, preferences, bookmarks, reactions, saved pages). One .tgz per day, mode 0600 in a
+ * private folder, the newest 7 are kept. The Hermes chats themselves belong to Hermes and are not part of it.
+ * Restore: `tar xzf <archive> -C <folder>` (see docs/INSTALL.md).
+ */
+export const KEEP_ARCHIVES = 7;
+const RUN_EVERY_MS = 23 * 60 * 60 * 1000;
+
+export function backupDir(): string {
+  const configured = process.env.HERMES_POCKET_BACKUP_DIR?.trim();
+  return configured ? path.resolve(configured) : path.join(os.homedir(), "hermes-pocket-data-backups");
+}
+
+export interface BackupStatus {
+  at: number | null;
+  file: string | null;
+  bytes: number | null;
+  ok: boolean;
+  error?: string;
+  count: number;
+}
+
+function statePath(dir = backupDir()): string {
+  return path.join(dir, "last-backup.json");
+}
+
+function listArchives(dir: string): string[] {
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((f) => /^hermes-pocket-data-\d{8}-\d{6}\.tgz$/.test(f))
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+export function getBackupStatus(dir = backupDir()): BackupStatus {
+  const count = listArchives(dir).length;
+  try {
+    const s = JSON.parse(fs.readFileSync(statePath(dir), "utf8")) as Partial<BackupStatus>;
+    return {
+      at: typeof s.at === "number" ? s.at : null,
+      file: typeof s.file === "string" ? s.file : null,
+      bytes: typeof s.bytes === "number" ? s.bytes : null,
+      ok: s.ok !== false,
+      ...(typeof s.error === "string" ? { error: s.error } : {}),
+      count,
+    };
+  } catch {
+    return { at: null, file: null, bytes: null, ok: true, count };
+  }
+}
+
+function stamp(now: number): string {
+  const d = new Date(now);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+export async function runBackup(
+  opts: { dir?: string; dataDir?: string; sharedDir?: string; now?: number } = {}
+): Promise<BackupStatus> {
+  const dir = opts.dir ?? backupDir();
+  const dataDir = opts.dataDir ?? getPushDataDir();
+  const sharedDir = opts.sharedDir ?? getSharedRoot();
+  const now = opts.now ?? Date.now();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const roots = [dataDir, sharedDir].filter((p) => fs.existsSync(p));
+  const file = `hermes-pocket-data-${stamp(now)}.tgz`;
+  const out = path.join(dir, file);
+  const args = ["czf", out, "--exclude=.papierkorb", "--exclude=*.tmp"];
+  for (const r of roots) args.push("-C", path.dirname(r), path.basename(r));
+  try {
+    if (roots.length === 0) throw new Error("nothing to back up");
+    try {
+      await execFileAsync("tar", args, { timeout: 120_000, maxBuffer: 1024 * 1024 });
+    } catch (first) {
+      // GNU tar on Windows reads "C:\\..." as a remote host; --force-local fixes that (other tars ignore this path)
+      if (process.platform !== "win32") throw first;
+      await execFileAsync("tar", ["--force-local", ...args], { timeout: 120_000, maxBuffer: 1024 * 1024 });
+    }
+    fs.chmodSync(out, 0o600);
+    const bytes = fs.statSync(out).size;
+    for (const old of listArchives(dir).slice(0, Math.max(0, listArchives(dir).length - KEEP_ARCHIVES))) {
+      fs.rmSync(path.join(dir, old), { force: true });
+    }
+    const status: BackupStatus = { at: now, file, bytes, ok: true, count: listArchives(dir).length };
+    fs.writeFileSync(statePath(dir), JSON.stringify(status), { mode: 0o600 });
+    return status;
+  } catch (err) {
+    fs.rmSync(out, { force: true });
+    const status: BackupStatus = {
+      at: now,
+      file: null,
+      bytes: null,
+      ok: false,
+      error: (err instanceof Error ? err.message : String(err)).slice(0, 160),
+      count: listArchives(dir).length,
+    };
+    fs.writeFileSync(statePath(dir), JSON.stringify(status), { mode: 0o600 });
+    return status;
+  }
+}
+
+export function startBackupScheduler(): { stop: () => void } {
+  if ((process.env.HERMES_POCKET_BACKUP || "").trim().toLowerCase() === "off") return { stop: () => undefined };
+  const check = () => {
+    const s = getBackupStatus();
+    if (s.at === null || Date.now() - s.at >= RUN_EVERY_MS) {
+      void runBackup()
+        .then((r) => console.log(r.ok ? `[hermes-pocket] data backup ok: ${r.file}` : `[hermes-pocket] data backup failed: ${r.error}`))
+        .catch(() => undefined);
+    }
+  };
+  const first = setTimeout(check, 90_000);
+  const timer = setInterval(check, 30 * 60_000);
+  first.unref();
+  timer.unref();
+  return {
+    stop: () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    },
+  };
+}
+
+function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(payload));
+}
+
+/** GET -> status, POST -> run a backup now. */
+export async function handlePocketBackupRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  config: ServerConfig
+): Promise<boolean> {
+  if (!(await verifyHermesSession(req, config))) {
+    sendJson(res, 401, { error: "unauthorized", detail: "Anmeldung bei Hermes erforderlich." });
+    return true;
+  }
+  const method = (req.method || "GET").toUpperCase();
+  if (method === "GET") {
+    sendJson(res, 200, { ...getBackupStatus() });
+    return true;
+  }
+  if (method !== "POST") {
+    sendJson(res, 405, { error: "method_not_allowed" });
+    return true;
+  }
+  if (!isSameOriginRequest(req)) {
+    sendJson(res, 403, { error: "forbidden_origin" });
+    return true;
+  }
+  sendJson(res, 200, { ...(await runBackup()) });
+  return true;
+}
