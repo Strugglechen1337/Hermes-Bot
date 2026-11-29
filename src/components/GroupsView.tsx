@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   ArrowUp,
@@ -489,6 +490,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const roomPicVersion = useGroupAvatars(useMemo(() => [room.room_id], [room.room_id]))[room.room_id];
   const [savingPic, setSavingPic] = useState(false);
   const [showPicGen, setShowPicGen] = useState(false);
+  const [showPicLightbox, setShowPicLightbox] = useState(false);
   const picInputRef = useRef<HTMLInputElement | null>(null);
   const [roomState, setRoomState] = useState<HermesRoomState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -910,22 +912,41 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           <ChevronLeft size={22} />
         </button>
 
-        <button
-          type="button"
-          className="glass-title-pill"
-          onClick={() => setShowContextSheet(true)}
-        >
-          {roomPicVersion ? (
-            <img
-              src={groupAvatarUrl(room.room_id, roomPicVersion)}
-              alt=""
-              style={{ width: 24, height: 24, borderRadius: "50%", objectFit: "cover", display: "block" }}
-            />
-          ) : (
-            <Users size={16} />
-          )}
-          <span className="glass-title-pill-label">{room.name}</span>
-        </button>
+        <div className="glass-title-pill-group">
+          <button
+            type="button"
+            className="glass-avatar-trigger"
+            aria-label={`Gruppenbild von ${room.name} groß anzeigen`}
+            onClick={() => setShowPicLightbox(true)}
+          >
+            <div
+              className="avatar sm"
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: "50%",
+                overflow: "hidden",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: "linear-gradient(135deg, #6366f1 0%, #f59e0b 100%)",
+              }}
+            >
+              {roomPicVersion ? (
+                <img
+                  src={groupAvatarUrl(room.room_id, roomPicVersion)}
+                  alt=""
+                  style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                />
+              ) : (
+                <Users size={16} color="#090b10" />
+              )}
+            </div>
+          </button>
+          <button type="button" className="glass-title-trigger" onClick={() => setShowContextSheet(true)}>
+            <span className="glass-title-pill-label">{room.name}</span>
+          </button>
+        </div>
 
         <button
           type="button"
@@ -1336,6 +1357,57 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           </button>
         </div>
       </Sheet>
+
+      {showPicLightbox &&
+        createPortal(
+          <div
+            className="avatar-lightbox-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Gruppenbild von ${room.name}`}
+            onClick={() => setShowPicLightbox(false)}
+          >
+            <div className="avatar-lightbox-content" onClick={(e) => e.stopPropagation()}>
+              {roomPicVersion ? (
+                <img src={groupAvatarUrl(room.room_id, roomPicVersion)} alt={room.name} className="avatar-lightbox-photo" />
+              ) : (
+                <div
+                  className="avatar-lightbox-photo"
+                  style={{
+                    background: "linear-gradient(135deg, #6366f1 0%, #f59e0b 100%)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Users size={72} color="#090b10" />
+                </div>
+              )}
+              <div>
+                <div style={{ fontSize: "1.2rem", fontWeight: 700 }}>{room.name}</div>
+                <p style={{ margin: "6px 0 0", fontSize: "0.85rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                  {room.members.map((m) => m.display_name || m.profile || m.member_id || "Bot").join(" · ")}
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    setShowPicLightbox(false);
+                    setShowContextSheet(true);
+                  }}
+                >
+                  Gruppe bearbeiten
+                </button>
+                <button type="button" className="btn sm primary" onClick={() => setShowPicLightbox(false)}>
+                  Schließen
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       <ConfirmSheet
         open={confirmDisband}
