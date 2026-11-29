@@ -92,6 +92,7 @@ import {
 import { hermesWs, type WsConnectionState } from "./lib/hermesWs";
 import { startFreshSessionsForAll } from "./lib/freshSessions";
 import { fetchSelfCheck, type SelfCheckItem } from "./lib/hermesApi";
+import { SettingsSection } from "./components/SettingsSection";
 import {
   getStoredVaultPinHash,
   hasVaultPin,
@@ -1670,22 +1671,12 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        <div className="notice" style={{ marginBottom: 14 }}>
-          <Smartphone size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-          <span>
-            <strong>iPhone Home-Bildschirm:</strong> In Safari auf <em>Teilen</em> tippen und{" "}
-            <em>„Zum Home-Bildschirm“</em> wählen – Hermes Bots startet dann im Vollbildmodus.
-          </span>
-        </div>
-
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.9rem", marginBottom: 6 }}>
-            <ShieldCheck size={16} />
-            <span>Systemcheck</span>
-          </div>
-          <p style={{ margin: "0 0 10px", fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-            Prüft, ob jeder Bot seinen Hauptchat hat und ob Ordner, Browser und Datenbanken erreichbar sind.
-          </p>
+        <SettingsSection
+          icon={<ShieldCheck size={17} />}
+          title="Systemcheck"
+          status={checkResult ? (checkResult.every((c) => c.status === "ok") ? "Alles ok" : "Hinweise") : undefined}
+          statusTone={checkResult ? (checkResult.every((c) => c.status === "ok") ? "ok" : "warn") : ""}
+        >
           <button
             type="button"
             className="btn sm"
@@ -1710,18 +1701,10 @@ export const App: React.FC = () => {
               ))}
             </ul>
           )}
-        </div>
+        </SettingsSection>
 
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.9rem", marginBottom: 6 }}>
-            <RefreshCw size={16} />
-            <span>Neues Modell übernehmen</span>
-          </div>
-          <p style={{ margin: "0 0 10px", fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-            Ein laufender Chat behält sein altes Modell. Dieser Knopf startet für alle Bots einen neuen
-            Chat mit den aktuell eingestellten Modellen. Die alten Chats bleiben im Verlauf. Bots, die
-            gerade arbeiten, werden übersprungen.
-          </p>
+        <SettingsSection icon={<RefreshCw size={17} />} title="Neuer Chat für alle Bots">
+          <p className="settings-hint">Übernimmt die aktuell eingestellten Modelle. Alte Chats bleiben im Verlauf.</p>
           <button
             type="button"
             className="btn sm primary"
@@ -1749,26 +1732,14 @@ export const App: React.FC = () => {
           {freshFeedback && (
             <div style={{ marginTop: 8, fontSize: "0.76rem", color: "var(--accent-indigo)" }}>{freshFeedback}</div>
           )}
-        </div>
+        </SettingsSection>
 
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.9rem" }}>
-              {pushStatus?.subscribed ? (
-                <Bell size={16} style={{ color: "var(--status-ok)" }} />
-              ) : (
-                <BellOff size={16} style={{ color: "var(--text-secondary)" }} />
-              )}
-              <span>Push-Benachrichtigungen</span>
-            </div>
-            <span className={`pill ${pushStatus?.subscribed ? "ok" : ""}`}>
-              {pushStatus?.subscribed ? "Aktiv" : "Aus"}
-            </span>
-          </div>
-          <p style={{ margin: "0 0 10px", fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-            Erhalte native iPhone-Mitteilungen, wenn deine Bots antworten, Rückfragen stellen oder
-            dich proaktiv informieren.
-          </p>
+        <SettingsSection
+          icon={pushStatus?.subscribed ? <Bell size={17} /> : <BellOff size={17} />}
+          title="Benachrichtigungen"
+          status={pushStatus?.subscribed ? "Aktiv" : "Aus"}
+          statusTone={pushStatus?.subscribed ? "ok" : ""}
+        >
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button
               type="button"
@@ -1850,25 +1821,18 @@ export const App: React.FC = () => {
               </div>
             )}
           </div>
-        </div>
+        </SettingsSection>
 
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.9rem" }}>
-              <ShieldCheck
-                size={16}
-                style={{ color: autoApproveSafe ? "var(--status-ok)" : "var(--text-secondary)" }}
-              />
-              <span>Sicherheitsfreigaben</span>
-            </div>
-            <span className={`pill ${autoApproveSafe ? "ok" : ""}`}>
-              {autoApproveSafe ? "Auto (sicher)" : "Manuell"}
-            </span>
-          </div>
-          <p style={{ margin: "0 0 10px", fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+        <SettingsSection
+          icon={<ShieldCheck size={17} style={{ color: autoApproveSafe ? "var(--status-ok)" : undefined }} />}
+          title="Sicherheitsfreigaben"
+          status={autoApproveSafe ? "Auto (sicher)" : "Manuell"}
+          statusTone={autoApproveSafe ? "ok" : ""}
+        >
+          <p className="settings-hint">
             {autoApproveSafe
-              ? "Normale Aktionen werden automatisch akzeptiert. Bei E-Mails, Löschvorgängen und sensiblen Systemdateien wirst du weiterhin gefragt."
-              : "Jede geschützte Aktion muss einzeln per Klick im Chat bestätigt werden."}
+              ? "Normales wird automatisch erlaubt. Bei Mails, Löschen und Systemdateien fragt der Bot nach."
+              : "Jede geschützte Aktion bestätigst du einzeln im Chat."}
           </p>
           <button
             type="button"
@@ -1882,10 +1846,7 @@ export const App: React.FC = () => {
             {autoApproveSafe ? "Auf manuell umstellen" : "Automatisch aktivieren (außer Mails & Löschen)"}
           </button>
           <div style={{ marginTop: 12, fontWeight: 700, fontSize: "0.82rem" }}>Eigene Regeln</div>
-          <p style={{ margin: "4px 0 8px", fontSize: "0.74rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
-            Enthält eine Anfrage den Suchtext, wird sie immer erlaubt oder immer nachgefragt. „Fragen“ gilt vor allem
-            anderen; „Erlauben“ hebt den Schutz für E-Mails, Löschen und sensible Dateien nie auf.
-          </p>
+          <p className="settings-hint">Enthält eine Anfrage den Text, wird sie immer erlaubt oder immer nachgefragt. „Fragen“ gewinnt immer.</p>
           {approvalRules.map((r) => (
             <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, fontSize: "0.8rem" }}>
               <span className={`pill ${r.action === "allow" ? "ok" : ""}`}>{r.action === "allow" ? "Erlauben" : "Fragen"}</span>
@@ -1946,7 +1907,7 @@ export const App: React.FC = () => {
               Neu
             </button>
           </div>
-        </div>
+        </SettingsSection>
 
         <button
           type="button"
@@ -2052,7 +2013,7 @@ export const App: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>
-                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v2.9.0"}
+                Hermes Bots {updateStatus ? `v${updateStatus.currentVersion}` : "v3.0.0"}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
                 {updateStatus
@@ -2110,6 +2071,11 @@ export const App: React.FC = () => {
             Ausgeblendete Bots wieder anzeigen ({hiddenProfiles.length})
           </button>
         )}
+
+        <p className="settings-footnote">
+          <Smartphone size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
+          Tipp: In Safari „Teilen → Zum Home-Bildschirm“ für den Vollbildmodus.
+        </p>
 
         <button
           type="button"

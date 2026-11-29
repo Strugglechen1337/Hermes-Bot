@@ -3499,151 +3499,109 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
               </div>
             </div>
           )}
-          <button
-            type="button"
-            className="btn primary full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              imagePickerRef.current?.click();
-            }}
-          >
-            <ImageIcon size={17} /> Foto / Bild senden
-          </button>
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              filePickerRef.current?.click();
-            }}
-          >
-            <Paperclip size={17} /> Datei oder PDF senden
-          </button>
-          {browserDesktop?.available && browserDesktop.path && (
-            <button
-              type="button"
-              className="btn full"
-              onClick={() => {
-                setShowActionsSheet(false);
-                setShowBrowserDesktop(true);
-              }}
-            >
-              <Monitor size={17} /> Browser live öffnen &amp; helfen
-              {browserDesktop.label ? ` (${browserDesktop.label})` : ""}
-              {browserDesktop.online === false
-                ? " · nicht erreichbar"
-                : typeof browserDesktop.tabs === "number"
-                  ? ` · bereit, ${browserDesktop.tabs} Tab${browserDesktop.tabs === 1 ? "" : "s"}`
-                  : ""}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              setModelPickerState({ open: true, search: "", provider: "" });
-            }}
-          >
-            <Cpu size={17} /> Modell &amp; Anthropic-Fallback (
-            {currentActiveModel})
-          </button>
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              void refreshAccountUsage(activeSessionId);
-              setShowLimitSheet(true);
-            }}
-          >
-            <Gauge size={17} /> Chat-Limit &amp; Verbrauch
-          </button>
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              setManualSecret({ open: true, initialKey: "" });
-              scrollToBottomWithSettle();
-            }}
-          >
-            <KeyRound size={17} /> Passwort / API-Key sicher hinterlegen
-          </button>
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              void startNewChat();
-            }}
-          >
-            <MessageSquarePlus size={17} /> Neuen Chat starten
-          </button>
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              setInChatSearchOpen(true);
-              requestAnimationFrame(() => searchInputRef.current?.focus());
-            }}
-          >
-            <Search size={17} /> Im Chat suchen
-          </button>
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              setShowBotRoutines(true);
-            }}
-          >
-            <CalendarClock size={17} /> Routinen dieses Bots
-          </button>
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              setShowMediaGallery(true);
-            }}
-          >
-            <ImageIcon size={17} /> Medien &amp; Dateien dieses Bots
-          </button>
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              void refreshSessionsList(false);
-              setShowSessionsSheet(true);
-            }}
-          >
-            <History size={17} /> Chat-Verlauf ({sessions.length})
-          </button>
-          {onOpenConnectors && (
-            <button
-              type="button"
-              className="btn full"
-              onClick={() => {
-                setShowActionsSheet(false);
-                onOpenConnectors();
-              }}
-            >
-              <Plug size={17} /> Connectoren &amp; E-Mail
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn full"
-            onClick={() => {
-              setShowActionsSheet(false);
-              onOpenBotSettings();
-            }}
-          >
-            <Settings2 size={17} /> Bot &amp; Profilbild bearbeiten
-          </button>
+          <div className="action-grid">
+            {(
+              [
+                {
+                  key: "photo",
+                  icon: <ImageIcon size={20} />,
+                  label: "Foto",
+                  primary: true,
+                  run: () => imagePickerRef.current?.click(),
+                },
+                { key: "file", icon: <Paperclip size={20} />, label: "Datei / PDF", run: () => filePickerRef.current?.click() },
+                ...(browserDesktop?.available && browserDesktop.path
+                  ? [
+                      {
+                        key: "browser",
+                        icon: <Monitor size={20} />,
+                        label: "Browser live",
+                        sub:
+                          browserDesktop.online === false
+                            ? "nicht erreichbar"
+                            : typeof browserDesktop.tabs === "number"
+                              ? `bereit · ${browserDesktop.tabs} Tab${browserDesktop.tabs === 1 ? "" : "s"}`
+                              : browserDesktop.label || undefined,
+                        run: () => setShowBrowserDesktop(true),
+                      },
+                    ]
+                  : []),
+                {
+                  key: "model",
+                  icon: <Cpu size={20} />,
+                  label: "Modell",
+                  sub: String(currentActiveModel),
+                  run: () => setModelPickerState({ open: true, search: "", provider: "" }),
+                },
+                {
+                  key: "limit",
+                  icon: <Gauge size={20} />,
+                  label: "Limit",
+                  run: () => {
+                    void refreshAccountUsage(activeSessionId);
+                    setShowLimitSheet(true);
+                  },
+                },
+                {
+                  key: "secret",
+                  icon: <KeyRound size={20} />,
+                  label: "Geheimnis",
+                  sub: "sicher ablegen",
+                  run: () => {
+                    setManualSecret({ open: true, initialKey: "" });
+                    scrollToBottomWithSettle();
+                  },
+                },
+                { key: "new", icon: <MessageSquarePlus size={20} />, label: "Neuer Chat", run: () => void startNewChat() },
+                {
+                  key: "search",
+                  icon: <Search size={20} />,
+                  label: "Suchen",
+                  run: () => {
+                    setInChatSearchOpen(true);
+                    requestAnimationFrame(() => searchInputRef.current?.focus());
+                  },
+                },
+                { key: "routines", icon: <CalendarClock size={20} />, label: "Routinen", run: () => setShowBotRoutines(true) },
+                { key: "media", icon: <ImageIcon size={20} />, label: "Medien", run: () => setShowMediaGallery(true) },
+                {
+                  key: "history",
+                  icon: <History size={20} />,
+                  label: "Verlauf",
+                  sub: `${sessions.length} Chats`,
+                  run: () => {
+                    void refreshSessionsList(false);
+                    setShowSessionsSheet(true);
+                  },
+                },
+                ...(onOpenConnectors
+                  ? [{ key: "connectors", icon: <Plug size={20} />, label: "Verbindungen", sub: "E-Mail & Co.", run: () => onOpenConnectors() }]
+                  : []),
+                { key: "settings", icon: <Settings2 size={20} />, label: "Bot", sub: "Profil & Bild", run: () => onOpenBotSettings() },
+              ] as {
+                key: string;
+                icon: React.ReactNode;
+                label: string;
+                sub?: string;
+                primary?: boolean;
+                run: () => void;
+              }[]
+            ).map((tile) => (
+              <button
+                key={tile.key}
+                type="button"
+                className={`action-tile${tile.primary ? " primary" : ""}`}
+                onClick={() => {
+                  setShowActionsSheet(false);
+                  tile.run();
+                }}
+              >
+                <span className="action-tile-icon">{tile.icon}</span>
+                <span className="action-tile-label">{tile.label}</span>
+                {tile.sub && <span className="action-tile-sub">{tile.sub}</span>}
+              </button>
+            ))}
+          </div>
         </div>
       </Sheet>
 
