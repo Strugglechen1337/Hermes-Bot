@@ -1,8 +1,40 @@
 # Install Hermes Bots (app + shared bot browsers)
 
-Works on a fresh Linux server that already runs a **Hermes Agent**. About 10 minutes.
-Prefer to let your AI do it? Give it [`INSTALL-FOR-AI.md`](INSTALL-FOR-AI.md).
-Deutsch: [`INSTALL.de.md`](INSTALL.de.md).
+One script on a Linux server that already runs a **Hermes Agent**. About 10 minutes.
+Prefer to let your AI do it? Give it [`INSTALL-FOR-AI.md`](INSTALL-FOR-AI.md). Deutsch: [`INSTALL.de.md`](INSTALL.de.md).
+
+## The short way
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | bash
+```
+
+On a machine that has nothing yet, let the script fetch Node.js and Docker as well (Docker needs `sudo`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | bash -s -- --install-deps
+```
+
+The script finds your Hermes, installs and starts the app (restarts after reboots), sets up the two Docker bot browsers with
+weekly updates and a daily login backup, publishes the app privately with Tailscale (if you have it), and ends with a check.
+**Afterwards you only create your bots and add your AI key in the app:**
+
+1. Open the printed link on your iPhone (Tailscale on) → Safari → **Share → Add to Home Screen**, sign in with your Hermes login.
+2. **Account → KI-Anbieter & API-Keys**: add your key (OpenAI, Claude, Gemini, Grok, OpenRouter, Ollama …).
+3. **+** creates a bot. Every new bot gets the research browser by itself. Open the shopping bot's menu → **Browser → Einkauf**.
+4. Chat → **⋯ → Browser live**: log in to your shop once in the live view.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--yes` | never ask questions (non-interactive, for AIs and scripts) |
+| `--install-deps` | install missing Node.js (nvm, in your home) and Docker (get.docker.com, `sudo`) |
+| `--no-browsers` | skip the Docker bot browsers |
+| `--with-browsers` | stop with an error if Docker is missing (instead of skipping) |
+| `--no-tailscale` | leave Tailscale Serve alone |
+| `HB_SHOPPING_BOT=<name>` | the bot that shops and keeps shop logins (otherwise asked, or set later in the app) |
+| `HERMES_BASE_URL=<url>` | where Hermes listens (found automatically, usually `http://127.0.0.1:9130`) |
 
 ## What you get
 
@@ -13,79 +45,40 @@ Deutsch: [`INSTALL.de.md`](INSTALL.de.md).
 | Shopping browser | Chromium in Docker, keeps your shop logins | 9223 (CDP), 3000 (live view) |
 | Research browser | second Chromium, read-only, for all other bots | 9224 (CDP), 3010 (live view) |
 
-The browsers are optional. Without them the app works, but bots have no live browser to show or share.
+Requirements: Linux with `systemd`, Node.js 20+, git, curl; Docker with Compose v2 and about 5 GB free RAM for the browsers;
+[Tailscale](https://tailscale.com/) for private HTTPS (iPhone home-screen apps need HTTPS). The browsers are optional.
 
-## Requirements
-
-- Linux server (Debian/Ubuntu/Arch…) with Hermes Agent running; `systemd` (user services)
-- Node.js 20+ and git
-- For the browsers: Docker with Compose v2 (`docker compose version`), about 5 GB free RAM
-- Recommended: [Tailscale](https://tailscale.com/) for private HTTPS (iPhone home-screen apps need HTTPS)
-
-## 1. Install the app
+## By hand, step by step
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | bash
+bash scripts/install.sh --no-browsers            # 1. the app only
+bash ~/hermes-bots/deploy/hermes-browser/install.sh   # 2. the browsers (needs Docker)
+bash ~/hermes-browser/connect-bot.sh <bot> shopping   # 3. per bot: shopping | research (or use the app)
+tailscale serve --bg --https=8444 http://127.0.0.1:9135   # 4. private HTTPS
+bash ~/hermes-bots/scripts/doctor.sh             # 5. check
 ```
 
-Add the browsers in the same go:
+`connect-bot.sh` sets `browser.cdp_url` in the bot's `config.yaml` (backup first, `--dry-run` shows the change).
+New chats use it; running chats keep the old setting. The live view is served *through the app*, no extra Tailscale ports needed.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | HERMES_BOTS_WITH_BROWSERS=1 bash
-```
+## Check anytime
 
-## 2. Install the browsers (if you did not above)
-
-```bash
-bash ~/hermes-bots/deploy/hermes-browser/install.sh
-```
-
-This copies the compose file and scripts to `~/hermes-browser`, creates a random desktop password in
-`~/hermes-browser/.env` (mode 600), starts both containers, waits until they answer, and installs a weekly
-update (Sunday 04:30, rolls back automatically if the new image is unhealthy) and a daily login backup (03:30).
-Running it again is safe: it never touches your logins, `.env` or Hermes profiles.
-
-## 3. Give your bots a browser
-
-Use **one** bot for shopping (it keeps the logins), all others use the research browser:
-
-```bash
-bash ~/hermes-browser/connect-bot.sh <shopping-bot> shopping
-bash ~/hermes-browser/connect-bot.sh <other-bot> research     # repeat per bot
-```
-
-This sets `browser.cdp_url` in that bot's `config.yaml` (a backup is written first; `--dry-run` shows the change).
-New chats use it; running chats keep the old setting. **Do not connect private bots**, the app never shows a browser for them.
-
-## 4. Open it privately
-
-```bash
-tailscale serve --bg --https=8444 http://127.0.0.1:9135
-```
-
-Open `https://<your-machine>.<tailnet>.ts.net:8444` in Safari → **Share → Add to Home Screen**.
-The browser live view is served *through the app* (`/desk/…`), you need no extra Tailscale ports for it.
-
-## 5. Check
-
-- App → **Account → Systemcheck → Check now**: all rows should be green.
-- Open a connected bot → **⋯ → Browser live**: you see the desktop. Log in to your shop **there** once (the password is typed
-  into the browser, never into a chat). The login is saved in `~/hermes-browser/config`.
-- Optional: warn when the shop login expires, in the app's systemd drop-in:
-  `HERMES_POCKET_LOGIN_WATCH=[{"cdp":9223,"host":"example.com","cookies":["session-cookie-name"],"label":"Shop","bot":"<shopping-bot>"}]`
+`bash ~/hermes-bots/scripts/doctor.sh` lists app, Hermes, both browsers, timers and Tailscale with ✅/⚠️/❌.
+In the app: **Account → Systemcheck → Jetzt prüfen**.
 
 ## Updating, backups, uninstall
 
 | What | How |
 | --- | --- |
 | Update the app | `cd ~/hermes-bots && bash scripts/update.sh` (never touches `.env`, `.data/`, Hermes profiles) |
-| Update the browsers | automatic weekly, or `bash ~/hermes-browser/update.sh` |
+| Update the browsers | automatic weekly (Sun 04:30, rolls back if unhealthy), or `bash ~/hermes-browser/update.sh` |
 | Login backup | daily to `~/hermes-browser/backups` (7 kept, private), or `bash ~/hermes-browser/backup.sh` |
 | Remove the browsers | `cd ~/hermes-browser && docker compose down`, then `systemctl --user disable --now hermes-browser-update.timer hermes-browser-backup.timer` |
+| Stop giving new bots a browser | delete `HERMES_POCKET_AUTO_BROWSER` from `~/hermes-bots/.env`, restart the service |
 
 ## Security notes
 
 - Everything listens on `127.0.0.1` only. **Never expose 9223/9224**: the Chrome DevTools port has no login and gives full control.
-- The live-view password lives only in `~/hermes-browser/.env`; the app adds it server-side and never sends it to your phone.
-- Keep the browsers on a network that cannot reach your LAN if you can (a firewall rule for the Docker network).
-- Bots must never get your passwords in chat. Log in through the live view; the app's recorder never stores secret fields.
+- The live-view password lives only in `~/hermes-browser/.env` (random, mode 600); the app adds it server-side and never sends it to your phone.
+- Private bots never get a browser (the app refuses it). Bots must never get passwords in chat: log in through the live view.
+- If you can, stop the browser containers from reaching your home network (firewall rule for the Docker network).

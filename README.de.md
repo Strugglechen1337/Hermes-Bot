@@ -71,11 +71,12 @@ Frischer Hermes-Server, Schritt für Schritt: [`docs/INSTALL.de.md`](docs/INSTAL
 **Von deiner KI erledigen lassen:** gib ihr [`docs/INSTALL-FOR-AI.md`](docs/INSTALL-FOR-AI.md), eine Anleitung mit Prüfungen, Sicherheitsregeln und Rückfragen an dich.
 
 ```bash
-# App + die zwei Docker-Browser (Einkauf mit Logins, Recherche nur lesen) in einem Rutsch
-curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | HERMES_BOTS_WITH_BROWSERS=1 bash
-# danach einem Bot seinen Browser geben
-bash ~/hermes-browser/connect-bot.sh <profil> shopping    # oder: research
+# App + die zwei Docker-Browser (Einkauf mit Logins, Recherche nur lesen) + privater Tailscale-Link + Prüfung, in einem Rutsch
+curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | bash
+# auf einem leeren Rechner holt es auch Node.js und Docker:  ... | bash -s -- --install-deps
 ```
+
+Danach legst du nur noch in der App deine Bots an und trägst deinen KI-Schlüssel ein. Neue Bots bekommen den Recherche-Browser automatisch.
 
 ---
 

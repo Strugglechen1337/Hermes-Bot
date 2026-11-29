@@ -71,11 +71,12 @@ A fresh Hermes server, step by step: [`docs/INSTALL.md`](docs/INSTALL.md) · [De
 **Let your AI do it:** give it [`docs/INSTALL-FOR-AI.md`](docs/INSTALL-FOR-AI.md), a playbook with checks, safety rules and what to ask you.
 
 ```bash
-# app + the two Docker browsers (shopping with logins, read-only research) in one go
-curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | HERMES_BOTS_WITH_BROWSERS=1 bash
-# then give a bot its browser
-bash ~/hermes-browser/connect-bot.sh <profile> shopping    # or: research
+# app + the two Docker browsers (shopping with logins, read-only research) + private Tailscale link + check, in one go
+curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | bash
+# on a bare machine let it fetch Node.js and Docker too:  ... | bash -s -- --install-deps
 ```
+
+Afterwards you only create your bots and add your AI key in the app. New bots get the research browser automatically.
 
 ---
 

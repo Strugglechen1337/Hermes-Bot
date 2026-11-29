@@ -60,7 +60,7 @@ export async function checkBotChats(
       results.push({ name, status: "fail", detail: "Datenbank nicht lesbar" });
     }
   }
-  if (results.length === 0) results.push({ name: "Bots", status: "fail", detail: "keine Bot-Datenbanken gefunden" });
+  if (results.length === 0) results.push({ name: "Bots", status: "warn", detail: "noch keine Bot-Datenbanken (erscheinen mit dem ersten Chat)" });
   return results;
 }
 
