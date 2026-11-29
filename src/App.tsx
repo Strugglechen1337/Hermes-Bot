@@ -3,7 +3,6 @@ import {
   Bell,
   BellOff,
   Bookmark,
-  Bot,
   CalendarClock,
   Check,
   Copy,
@@ -102,6 +101,7 @@ import { hermesWs, type WsConnectionState } from "./lib/hermesWs";
 import { startFreshSessionsForAll } from "./lib/freshSessions";
 import { fetchSelfCheck, type SelfCheckItem } from "./lib/hermesApi";
 import { SettingsSection } from "./components/SettingsSection";
+import { BotsLogoIcon } from "./components/BotsLogoIcon";
 import { UiGroup, UiRow, UiRowExtra } from "./components/UiList";
 import { runBackupNow, type BackupStatusDto } from "./lib/hermesApi";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
@@ -1386,7 +1386,7 @@ export const App: React.FC = () => {
         }}
       >
         <span className="tabbar-icon-wrap">
-          <Bot size={20} />
+          <BotsLogoIcon size={22} />
           {publicUnreadBotTotal > 0 && (
             <span className="tabbar-badge" aria-hidden="true">
               {formatBadgeCount(publicUnreadBotTotal)}
