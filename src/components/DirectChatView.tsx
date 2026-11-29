@@ -77,6 +77,7 @@ import {
   fetchServerUiPreferences,
   fetchSessionMessages,
   fetchBotActivity,
+  fetchBotChatId,
   type BotActivityMap,
   fetchSessionReactions,
   fetchSessions,
@@ -249,6 +250,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [isStreaming, setIsStreaming] = useState(false);
   const [liveStatus, setLiveStatus] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [mainChatId, setMainChatId] = useState<string | null>(null);
   const [liveHandoffs, setLiveHandoffs] = useState<BotHandoff[]>([]);
   const [botActivity, setBotActivity] = useState<BotActivityMap>({});
   const [pendingApproval, setPendingApproval] = useState<HermesPendingApproval | null>(null);
@@ -1032,6 +1034,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         if (autoOpenFirst && sessionLoadGenRef.current !== myGen) return;
         setSessions(list);
         if (autoOpenFirst) {
+          // The main chat straight from the store (the list API can order/filter differently).
+          const mainId = await fetchBotChatId(profile.name, canonicalTitle).catch(() => null);
+          if (sessionLoadGenRef.current !== myGen) return;
+          setMainChatId(mainId);
           if (initialSessionId) {
             const known = list.find((x) => x.id === initialSessionId);
             await loadSessionHistory(
@@ -1043,6 +1049,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           // Always attach directly to the bot's existing most-recent interactive session
           // (including canonical "Bot Chat") instead of calling `session.create`, which
           // could spawn a blank session when the existing session has a different source.
+          if (mainId) {
+            await loadSessionHistory(mainId, canonicalTitle);
+            return;
+          }
           const preferred = pickPreferredBotSession(list, canonicalTitle);
           if (preferred) {
             await loadSessionHistory(preferred.id, preferred.title || canonicalTitle);
@@ -1085,10 +1095,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // Opened a chat that is not the bot's main chat (push link, search hit, history): offer a way back.
   const sideChatTarget = useMemo(() => {
     if (!activeSessionId || (activeTitle || "").trim() === canonicalTitle) return null;
+    if (mainChatId) return mainChatId === activeSessionId ? null : { id: mainChatId };
     const main = pickPreferredBotSession(sessions, canonicalTitle);
     if (!main || main.id === activeSessionId || (main.title || "").trim() !== canonicalTitle) return null;
-    return main;
-  }, [activeSessionId, activeTitle, canonicalTitle, sessions]);
+    return { id: main.id };
+  }, [activeSessionId, activeTitle, canonicalTitle, sessions, mainChatId]);
 
   // The first view of a chat comes from the live snapshot; compare it with the stored history
   // right away so nothing that arrived meanwhile (routine results, teammate replies) is missing.
@@ -1178,7 +1189,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
     if (loadingChatRef.current) return;
     if (!attachedOnWsRef.current) {
-      if (activeSessionId && activeTitle !== canonicalTitle) {
+      if (activeSessionId && (activeTitle !== canonicalTitle || activeSessionId === mainChatId)) {
+        // Resume exactly the chat that is shown (never let a create call pick another one).
         void loadSessionHistory(activeSessionId, activeTitle);
       } else {
         void openCanonicalBotChat(undefined, messages.length > 0);

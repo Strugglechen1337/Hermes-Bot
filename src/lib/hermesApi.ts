@@ -1009,3 +1009,11 @@ export async function fetchBotActivity(profiles: string[]): Promise<BotActivityM
   );
   return data.bots && typeof data.bots === "object" ? data.bots : {};
 }
+
+/** The stored main chat of a bot ("Bot Chat" / "Privater Chat"), read straight from the store. */
+export async function fetchBotChatId(profile: string, title: string): Promise<string | null> {
+  const data = await requestJson<{ sessionId?: string | null }>(
+    `/api/pocket/bot-chat?profile=${encodeURIComponent(profile)}&title=${encodeURIComponent(title)}`
+  );
+  return typeof data.sessionId === "string" && data.sessionId ? data.sessionId : null;
+}

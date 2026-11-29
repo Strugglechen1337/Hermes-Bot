@@ -1,6 +1,6 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v2.8.2 — Production Live & Active**  
+Current Status: **v2.8.3 — Production Live & Active**  
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
@@ -51,3 +51,4 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **One chat per bot (v2.8.0):** `pickPreferredBotSession(sessions, canonicalTitle)` is the single rule for chat view, unread badge and pushes: canonical chat ("Bot Chat"/"Privater Chat") first, else newest session with messages, never routine/helper/unknown-source or empty sessions; the unread poll lists non-routine sessions too. The open chat re-syncs with the stored history 0.8 s after loading and every 8 s.
 - **Side-chat hint (v2.8.1):** a chat opened from a push link/search/history that is not the bot's main chat shows a slim notice with "Hauptchat öffnen"; push-opened sessions show their real title instead of "Suchtreffer".
 - **Stale history guard (v2.8.2):** header button "Verlauf neu laden" (forced re-read from storage, event `hp:chat-sync-force`); chats opened from a push re-check storage at 1.8 s and 5 s even while "streaming"; a silent WS re-attach never replaces a fuller history with a shorter live snapshot.
+- **Main chat from the store (v2.8.3):** `server/botChat.ts`, route `/api/pocket/bot-chat?profile=&title=` reads the bot's exact "Bot Chat"/"Privater Chat" session id straight from its `state.db` (newest non-archived, one with messages wins). The chat view opens it first (the sessions list API ordered/filtered differently and left e.g. Clara on a side chat), shows the side-chat hint with a way back, and a WS reconnect resumes the shown id instead of calling session.create.
