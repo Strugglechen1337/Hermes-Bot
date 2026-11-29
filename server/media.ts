@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ServerConfig } from "./config.js";
 import { verifyHermesSession } from "./push.js";
+import { getSharedRoot } from "./sharedFiles.js";
 
 /**
  * Authenticated Hermes Media proxy (`/api/pocket/media?path=...`).
@@ -47,6 +48,7 @@ const MIME_BY_EXT: Record<string, { mime: string; forceAttachment?: boolean }> =
 };
 
 const BLOCKED_SEGMENTS = new Set([
+  ".papierkorb",
   ".git",
   ".ssh",
   "vault",
@@ -115,7 +117,8 @@ export function resolveSafeMediaFile(
     options?.hermesHome ||
     process.env.HERMES_HOME?.trim() ||
     path.join(os.homedir(), ".hermes");
-  const allowedRoots = [hermesHome, os.tmpdir(), ...(options?.extraAllowedRoots || [])];
+  // The shared folder is where bots file their results; the chat links to those files.
+  const allowedRoots = [hermesHome, os.tmpdir(), getSharedRoot(), ...(options?.extraAllowedRoots || [])];
 
   if (!allowedRoots.some((root) => isInsideRoot(realPath, root))) {
     return { ok: false, status: 403, error: "forbidden_path" };

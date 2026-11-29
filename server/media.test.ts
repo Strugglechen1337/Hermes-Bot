@@ -89,3 +89,24 @@ describe("resolveSafeMediaFile", () => {
     });
   });
 });
+
+describe("shared folder files", () => {
+  it("serves files a bot filed in the shared folder but never its trash", () => {
+    const shared = makeTempHermesHome();
+    const prev = process.env.HERMES_POCKET_SHARED_DIR;
+    process.env.HERMES_POCKET_SHARED_DIR = shared;
+    try {
+      fs.mkdirSync(path.join(shared, "Recherche"), { recursive: true });
+      fs.mkdirSync(path.join(shared, ".papierkorb"), { recursive: true });
+      fs.writeFileSync(path.join(shared, "Recherche", "vergleich.md"), "# ok");
+      fs.writeFileSync(path.join(shared, ".papierkorb", "alt.md"), "# weg");
+      const ok = resolveSafeMediaFile(path.join(shared, "Recherche", "vergleich.md"), { hermesHome: "/nonexistent-home" });
+      expect(ok.ok).toBe(true);
+      const trash = resolveSafeMediaFile(path.join(shared, ".papierkorb", "alt.md"), { hermesHome: "/nonexistent-home" });
+      expect(trash.ok).toBe(false);
+    } finally {
+      if (prev === undefined) delete process.env.HERMES_POCKET_SHARED_DIR;
+      else process.env.HERMES_POCKET_SHARED_DIR = prev;
+    }
+  });
+});
