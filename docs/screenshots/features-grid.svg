@@ -1,55 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" width="1200" height="480" role="img" aria-label="Key features">
   <defs>
-    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#07090f"/>
-      <stop offset="100%" stop-color="#0d1324"/>
-    </linearGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14171e"/><stop offset="1" stop-color="#0e1117"/></linearGradient>
+    <linearGradient id="bg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07090e"/><stop offset="1" stop-color="#040508"/></linearGradient>
   </defs>
-  <rect width="1200" height="420" rx="24" fill="url(#bg2)"/>
-
-  <!-- Panel 1: Top AI Providers -->
-  <g transform="translate(36, 32)">
-    <rect width="356" height="356" rx="22" fill="#111624" stroke="#25314d" stroke-width="2"/>
-    <text x="24" y="42" fill="#f59e0b" font-family="sans-serif" font-size="12" font-weight="800">MULTI-MODEL &amp; FALLBACK</text>
-    <text x="24" y="70" fill="#f8fafc" font-family="sans-serif" font-size="20" font-weight="800">9+ Top AI Providers</text>
-    <g transform="translate(24, 94)" font-family="sans-serif" font-size="13">
-      <rect width="308" height="38" rx="10" fill="#171e30"/><text x="14" y="24" fill="#f8fafc" font-weight="700">OpenAI</text><text x="128" y="24" fill="#94a3b8">GPT-5 · o3 · GPT-4.1</text>
-      <rect y="46" width="308" height="38" rx="10" fill="#171e30"/><text x="14" y="70" fill="#f8fafc" font-weight="700">Anthropic</text><text x="128" y="70" fill="#94a3b8">Claude Sonnet / Opus</text>
-      <rect y="92" width="308" height="38" rx="10" fill="#171e30"/><text x="14" y="116" fill="#f8fafc" font-weight="700">Google</text><text x="128" y="116" fill="#94a3b8">Gemini 2.5 Pro / Flash</text>
-      <rect y="138" width="308" height="38" rx="10" fill="#171e30"/><text x="14" y="162" fill="#f8fafc" font-weight="700">xAI Grok</text><text x="128" y="162" fill="#94a3b8">Grok 4 · Grok 3</text>
-      <rect y="184" width="308" height="38" rx="10" fill="#171e30"/><text x="14" y="208" fill="#f8fafc" font-weight="700">OpenRouter</text><text x="128" y="208" fill="#94a3b8">DeepSeek · Mistral · Groq</text>
-    </g>
-  </g>
-
-  <!-- Panel 2: Tailscale-First Security -->
-  <g transform="translate(422, 32)">
-    <rect width="356" height="356" rx="22" fill="#111624" stroke="#34d399" stroke-opacity="0.45" stroke-width="2"/>
-    <text x="24" y="42" fill="#34d399" font-family="sans-serif" font-size="12" font-weight="800">ZERO OPEN PORTS</text>
-    <text x="24" y="70" fill="#f8fafc" font-family="sans-serif" font-size="20" font-weight="800">Tailscale-First Privacy</text>
-    <g transform="translate(24, 102)" font-family="sans-serif" font-size="13" fill="#cbd5e1">
-      <text y="16">🔒  100% self-hosted on your server</text>
-      <text y="50">🛡️  Tailscale Serve HTTPS (no router ports)</text>
-      <text y="84">🔑  Write-only API keys &amp; Vault PIN</text>
-      <text y="118">🔕  Private Bot Vault (push hard-blocked)</text>
-      <text y="152">⚡  Auto-starts cleanly after server reboot</text>
-      <rect y="180" width="308" height="44" rx="12" fill="#0d221c" stroke="#34d399" stroke-opacity="0.4"/>
-      <text x="154" y="207" text-anchor="middle" fill="#6ee7b7" font-family="monospace" font-size="11.5">tailscale serve --https=8444 :9135</text>
-    </g>
-  </g>
-
-  <!-- Panel 3: Native Mobile Extras -->
-  <g transform="translate(808, 32)">
-    <rect width="356" height="356" rx="22" fill="#111624" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2"/>
-    <text x="24" y="42" fill="#38bdf8" font-family="sans-serif" font-size="12" font-weight="800">IPHONE · IPAD · IPHONE DUO</text>
-    <text x="24" y="70" fill="#f8fafc" font-family="sans-serif" font-size="20" font-weight="800">Built for Daily Use</text>
-    <g transform="translate(24, 102)" font-family="sans-serif" font-size="13" fill="#cbd5e1">
-      <text y="16">🖼️  Inline AI images &amp; Bot Media Gallery</text>
-      <text y="50">🎙️  Voice dictation &amp; iOS Siri Shortcuts</text>
-      <text y="84">☑️  Interactive synced Checklists</text>
-      <text y="118">📱  Foldable / Split-Screen &amp; Swipe-Back</text>
-      <text y="152">🔄  1-Command Installer &amp; Auto-Updater</text>
-      <rect y="180" width="308" height="44" rx="12" fill="#101d30" stroke="#38bdf8" stroke-opacity="0.4"/>
-      <text x="154" y="207" text-anchor="middle" fill="#7dd3fc" font-family="monospace" font-size="12">bash scripts/update.sh</text>
-    </g>
-  </g>
+  <rect width="1200" height="480" rx="30" fill="url(#bg2)"/>
+  <rect x="40" y="40" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="68" y="68" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(78,78)"><circle cx="16" cy="16" r="11" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="5" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="68" y="158" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Live status</text><text x="68" y="188" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">A breathing ring shows who a bot works</text><text x="68" y="210" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">for: you, another bot or a routine.</text><rect x="420" y="40" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="448" y="68" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(458,78)"><circle cx="9" cy="16" r="6" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="16" r="6" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 16h6" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="448" y="158" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Bots work together</text><text x="448" y="188" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Hand-off cards, summaries and one shared</text><text x="448" y="210" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">folder for you and every bot.</text><rect x="800" y="40" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="828" y="68" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(838,78)"><rect x="3" y="6" width="26" height="18" rx="4" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 28h10" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="828" y="158" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Live browser</text><text x="828" y="188" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Watch the bots' real browser, help out,</text><text x="828" y="210" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">or teach a task by doing it once.</text><rect x="40" y="260" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="68" y="288" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(78,298)"><rect x="6" y="14" width="20" height="14" rx="4" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 14v-3a6 6 0 0 1 12 0v3" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="68" y="378" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Private by design</text><text x="68" y="408" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Your server, your keys. Private bots</text><text x="68" y="430" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">never push, never sync to Siri.</text><rect x="420" y="260" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="448" y="288" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(458,298)"><path d="M16 3l3.2 9.8L29 16l-9.8 3.2L16 29l-3.2-9.8L3 16l9.8-3.2z" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="448" y="378" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Calm design</text><text x="448" y="408" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Animated sheets, grouped lists, soft</text><text x="448" y="430" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">reply sounds, one-tap quick actions.</text><rect x="800" y="260" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="828" y="288" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(838,298)"><path d="M3 17h7l3-9 5 18 3-9h8" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="828" y="378" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Always up</text><text x="828" y="408" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Self-check, crash notification, daily</text><text x="828" y="430" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">login backup, safe weekly updates.</text>
 </svg>

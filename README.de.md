@@ -1,7 +1,8 @@
 <div align="center">
-  <img src="public/icon-180.png" alt="Hermes Bots Logo" width="112" height="112" style="border-radius: 26px;" />
+  <img src="public/icon-512.png" alt="Hermes Bots" width="128" height="128" style="border-radius: 30px;" />
   <h1>Hermes Bots</h1>
-  <p><strong>Private, mobile PWA &amp; BFF-Oberfläche für deinen selbstgehosteten Hermes Agent</strong></p>
+  <p><em>Dein Hermes Agent für die Hosentasche.</em></p>
+  <p>Private, mobile PWA &amp; BFF-Oberfläche für deinen selbstgehosteten Hermes Agent</p>
 
   <p>
     <a href="README.md"><strong>🇬🇧 Read English Version</strong></a> ·
@@ -12,7 +13,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-3.5.1-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-3.5.2-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
