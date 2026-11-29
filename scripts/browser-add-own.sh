@@ -86,6 +86,17 @@ services:
     command: TCP-LISTEN:9223,fork,reuseaddr TCP:127.0.0.1:9222
 YAML
 
+# Chromium starts once by default; this makes it start again whenever it exits (closed window, crash).
+mkdir -p "config-${SERVICE}/.config/labwc"
+cat > "config-${SERVICE}/.config/labwc/autostart" <<'AUTOSTART'
+#!/bin/bash
+# Own browser: start Chromium again whenever it exits (closed window, crash).
+while true; do
+  wrapped-chromium ${CHROME_CLI}
+  sleep 2
+done
+AUTOSTART
+
 docker compose -p "hermes-browser-${SERVICE}" -f "$COMPOSE_FILE" up -d
 
 PROFILE="$PROFILE" LABEL="${LABEL:-Eigener Browser}" CDP="$CDP" DESK="$DESK" python3 - <<'PY'

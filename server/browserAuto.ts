@@ -63,6 +63,48 @@ export async function runBrowserAutoSync(deps: AutoBrowserDeps): Promise<string[
   return log;
 }
 
+/**
+ * Watchdog for own browsers. `fails` counts consecutive failed checks per profile, `lastRepair` remembers when a
+ * restart was last tried. Returns the profiles to restart now: two failed checks in a row (about two minutes),
+ * and at most one restart every ten minutes per browser.
+ */
+export function planOwnBrowserRepairs(
+  up: Record<string, boolean>,
+  fails: Map<string, number>,
+  lastRepair: Map<string, number>,
+  now: number
+): string[] {
+  const restart: string[] = [];
+  for (const [profile, ok] of Object.entries(up)) {
+    if (ok) {
+      fails.delete(profile);
+      continue;
+    }
+    const n = (fails.get(profile) ?? 0) + 1;
+    fails.set(profile, n);
+    if (n >= 2 && now - (lastRepair.get(profile) ?? 0) >= 10 * 60_000) {
+      lastRepair.set(profile, now);
+      restart.push(profile);
+    }
+  }
+  return restart;
+}
+
+async function cdpAnswers(port: number): Promise<boolean> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(2500) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function dockerRestart(names: string[]): Promise<void> {
+  return new Promise((resolve) => {
+    execFile("docker", ["restart", ...names], { timeout: 120_000 }, () => resolve());
+  });
+}
+
 export function browserDir(): string {
   const envFile = process.env.HERMES_POCKET_BROWSER_ENV?.trim();
   return envFile ? path.dirname(envFile) : path.join(os.homedir(), "hermes-browser");
@@ -130,10 +172,20 @@ export function startBrowserAutoSync(): { stop: () => void } {
   if (mode === "off") return { stop: () => undefined };
   let running = false;
   const failedAt = new Map<string, number>();
+  const fails = new Map<string, number>();
+  const lastRepair = new Map<string, number>();
   const run = async () => {
     if (running || !browsersInstalled()) return;
     running = true;
     try {
+      // own browsers must stay reachable: restart one (container and its CDP forwarder) that stopped answering
+      const own = readOwnBrowsers(undefined, 0);
+      const up: Record<string, boolean> = {};
+      for (const [profile, b] of Object.entries(own)) up[profile] = await cdpAnswers(b.cdpPort);
+      for (const profile of planOwnBrowserRepairs(up, fails, lastRepair, Date.now())) {
+        console.log(`[hermes-pocket] own browser of ${profile} did not answer, restarting it`);
+        await dockerRestart([`hermes-browser-own-${profile}`, `hermes-browser-own-${profile}-cdp`]);
+      }
       const base = defaultDeps();
       const log = await runBrowserAutoSync({
         ...base,

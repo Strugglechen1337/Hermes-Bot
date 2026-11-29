@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AutoBrowserDeps, runBrowserAutoSync } from "./browserAuto.js";
+import { type AutoBrowserDeps, planOwnBrowserRepairs, runBrowserAutoSync } from "./browserAuto.js";
 
 function makeDeps(over: Partial<AutoBrowserDeps> & { state: Record<string, { priv?: boolean; kind?: string; cdp?: boolean }> }) {
   const own: Record<string, { cdpPort: number; deskPort: number; label: string }> = {};
@@ -63,5 +63,25 @@ describe("automatic browser assignment", () => {
     const failing = makeDeps({ state: { a: { priv: true } }, provision: async () => false });
     expect(await runBrowserAutoSync(failing.deps)).toEqual(["a: own browser could not be created"]);
     expect(failing.calls).toEqual([]);
+  });
+});
+
+describe("own browser watchdog", () => {
+  it("restarts only after two failed checks in a row, and not more than every ten minutes", () => {
+    const fails = new Map<string, number>();
+    const last = new Map<string, number>();
+    const t0 = 1_000_000_000;
+    expect(planOwnBrowserRepairs({ emma: false }, fails, last, t0)).toEqual([]);
+    expect(planOwnBrowserRepairs({ emma: false }, fails, last, t0 + 60_000)).toEqual(["emma"]);
+    expect(planOwnBrowserRepairs({ emma: false }, fails, last, t0 + 120_000)).toEqual([]); // cooling down
+    expect(planOwnBrowserRepairs({ emma: false }, fails, last, t0 + 11 * 60_000)).toEqual(["emma"]);
+  });
+
+  it("forgets earlier failures once the browser answers", () => {
+    const fails = new Map<string, number>();
+    const last = new Map<string, number>();
+    planOwnBrowserRepairs({ emma: false }, fails, last, 1);
+    planOwnBrowserRepairs({ emma: true }, fails, last, 2);
+    expect(planOwnBrowserRepairs({ emma: false }, fails, last, 3)).toEqual([]);
   });
 });
