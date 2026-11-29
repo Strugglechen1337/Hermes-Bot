@@ -29,7 +29,8 @@ async function queryCanonicalId(dbPath: string, title: string): Promise<string |
     "SELECT s.id FROM sessions s WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
     "AND (s.title = '" +
     title +
-    "' OR EXISTS (SELECT 1 FROM messages u WHERE u.session_id = s.id AND u.role = 'user')) " +
+    "' OR (EXISTS (SELECT 1 FROM messages u WHERE u.session_id = s.id AND u.role = 'user') " +
+    "AND COALESCE((SELECT substr(f.content,1,13) FROM messages f WHERE f.session_id = s.id AND f.role = 'user' ORDER BY f.id LIMIT 1),'') <> 'Message from ')) " +
     "ORDER BY COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at) DESC LIMIT 1";
   try {
     const { stdout } = await execFileAsync("sqlite3", ["-readonly", dbPath, sql], {

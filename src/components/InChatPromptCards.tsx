@@ -1207,6 +1207,7 @@ export const VaultFormCard: React.FC<VaultFormCardProps> = ({
       } else {
         const res = await addVaultItemForOrigins(targets, payload, shopOrigins);
         if (res.saved === 0) throw new Error("Konnte nicht im Tresor gespeichert werden.");
+        if (res.failed > 0) throw new Error("Nicht alle Schreibweisen des Shops (mit/ohne www) wurden gespeichert – bitte noch einmal speichern.");
       }
       setCardNumber("");
       setCvc("");

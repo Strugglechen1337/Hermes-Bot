@@ -62,3 +62,31 @@ describe("update safety", () => {
     );
   });
 });
+
+import { redactConfigSecrets } from "./appBackup.js";
+
+describe("config backup redaction", () => {
+  it("blanks credential-like values and keeps everything else", () => {
+    const cfg = [
+      "model:",
+      "  default: gpt-5",
+      "providers:",
+      "  custom:",
+      "    api: http://127.0.0.1:11434/v1",
+      "    api_key: sk-live-123",
+      "    OPENAI_API_KEY: abc",
+      "  - token: t0k3n # note",
+      "auth:",
+      "  password: hunter2",
+      "  max_tokens: 4096",
+    ].join("\n");
+    const out = redactConfigSecrets(cfg);
+    expect(out).not.toContain("sk-live-123");
+    expect(out).not.toContain("hunter2");
+    expect(out).not.toContain("t0k3n");
+    expect(out).toContain("default: gpt-5");
+    expect(out).toContain("max_tokens: 4096");
+    expect(out).toContain("api: http://127.0.0.1:11434/v1");
+    expect(out).toContain('api_key: "<redacted>"');
+  });
+});

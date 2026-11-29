@@ -1,4 +1,6 @@
 import dns from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import net from "node:net";
 import type { ServerConfig } from "./config.js";
@@ -40,17 +42,87 @@ export function isPrivateAddress(ip: string): boolean {
   return true;
 }
 
-async function assertPublicHost(url: URL): Promise<void> {
+/** The address to connect to: checked to be public here and then used for the connection itself (no second lookup). */
+async function resolvePublic(url: URL): Promise<{ address: string; family: number } | null> {
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("scheme");
   if (url.username || url.password) throw new Error("credentials");
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (net.isIP(host)) {
+  const literal = net.isIP(host);
+  if (literal) {
     if (isPrivateAddress(host)) throw new Error("private");
-    return;
+    return { address: host, family: literal };
   }
   if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) throw new Error("private");
   const addrs = await dns.lookup(host, { all: true });
   if (addrs.length === 0 || addrs.some((a) => isPrivateAddress(a.address))) throw new Error("private");
+  return { address: addrs[0].address, family: addrs[0].family };
+}
+
+interface RawResponse {
+  status: number;
+  location: string | null;
+  contentType: string;
+  body: Buffer;
+}
+
+function getOnce(url: URL, pinned: { address: string; family: number }): Promise<RawResponse> {
+  return new Promise((resolve, reject) => {
+    const mod = url.protocol === "https:" ? https : http;
+    const lookup = ((_host: string, opts: { all?: boolean } | undefined, cb: (...a: unknown[]) => void) =>
+      opts && opts.all ? cb(null, [{ address: pinned.address, family: pinned.family }]) : cb(null, pinned.address, pinned.family)) as never;
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let finished = false;
+    let status = 0;
+    let location: string | null = null;
+    let contentType = "";
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      resolve({ status, location, contentType, body: Buffer.concat(chunks) });
+    };
+    const req = mod.request(
+      {
+        protocol: url.protocol,
+        hostname: url.hostname.replace(/^\[|\]$/g, ""),
+        port: url.port || undefined,
+        path: `${url.pathname}${url.search}`,
+        method: "GET",
+        lookup,
+        timeout: 6000,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; LinkPreview/1.0)",
+          Accept: "text/html,application/xhtml+xml",
+          "Accept-Language": "de,en;q=0.8",
+          "Accept-Encoding": "identity",
+        },
+      },
+      (res) => {
+        status = res.statusCode || 0;
+        location = typeof res.headers.location === "string" ? res.headers.location : null;
+        contentType = String(res.headers["content-type"] || "");
+        if (status >= 300 && status < 400) {
+          res.resume();
+          finish();
+          return;
+        }
+        res.on("data", (c: Buffer) => {
+          chunks.push(c);
+          total += c.length;
+          if (total >= MAX_BYTES) {
+            finish();
+            res.destroy();
+          }
+        });
+        res.on("end", finish);
+        res.on("error", finish);
+        res.on("close", finish);
+      }
+    );
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", (err) => (finished ? undefined : reject(err)));
+    req.end();
+  });
 }
 
 function decodeEntities(s: string): string {
@@ -103,32 +175,15 @@ export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreview | nu
   try {
     let current = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      await assertPublicHost(current);
-      const res = await fetch(current, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(6000),
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; LinkPreview/1.0)",
-          Accept: "text/html,application/xhtml+xml",
-          "Accept-Language": "de,en;q=0.8",
-        },
-      });
-      if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-        current = new URL(res.headers.get("location") as string, current);
+      const pinned = await resolvePublic(current);
+      if (!pinned) break;
+      const res = await getOnce(current, pinned);
+      if (res.status >= 300 && res.status < 400 && res.location) {
+        current = new URL(res.location, current);
         continue;
       }
-      if (!res.ok || !(res.headers.get("content-type") || "").toLowerCase().includes("html") || !res.body) break;
-      const reader = res.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      while (total < MAX_BYTES) {
-        const { done, value: chunk } = await reader.read();
-        if (done || !chunk) break;
-        chunks.push(chunk);
-        total += chunk.length;
-      }
-      void reader.cancel().catch(() => undefined);
-      value = parsePreview(Buffer.concat(chunks).toString("utf8"), current.toString());
+      if (res.status < 200 || res.status >= 300 || !res.contentType.toLowerCase().includes("html")) break;
+      value = parsePreview(res.body.toString("utf8"), current.toString());
       break;
     }
   } catch {

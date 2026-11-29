@@ -95,12 +95,33 @@ export function hermesConfigMembers(home: string): string[] {
   return out;
 }
 
+/** Blanks the value of any key that looks like a credential (api_key, token, secret, password, authorization). */
+export function redactConfigSecrets(text: string): string {
+  return text.replace(
+    /^([ \t-]*[\w.-]*(?:api[_-]?key|[_-]key|token|secret|passw(?:or)?d|authorization)[ \t]*:)[ \t]*[^\s#].*$/gim,
+    '$1 "<redacted>"'
+  );
+}
+
 export async function runConfigBackup(dir: string, home: string, now: number): Promise<string | null> {
   const members = hermesConfigMembers(home);
   if (members.length === 0) return null;
   const file = `hermes-config-${stamp(now)}.tgz`;
   const out = path.join(dir, file);
-  const args = ["czf", out, "-C", home, ...members];
+  // stage a copy so credentials in config.yaml never reach the archive
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), "hp-cfgbak-"));
+  try {
+    for (const rel of members) {
+      const target = path.join(stage, rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.cpSync(path.join(home, rel), target, { recursive: true });
+      if (rel.endsWith("config.yaml")) fs.writeFileSync(target, redactConfigSecrets(fs.readFileSync(target, "utf8")));
+    }
+  } catch {
+    fs.rmSync(stage, { recursive: true, force: true });
+    return null;
+  }
+  const args = ["czf", out, "-C", stage, ...members];
   try {
     try {
       await execFileAsync("tar", args, { timeout: 60_000, maxBuffer: 1024 * 1024 });
@@ -115,6 +136,8 @@ export async function runConfigBackup(dir: string, home: string, now: number): P
   } catch {
     fs.rmSync(out, { force: true });
     return null;
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
   }
 }
 

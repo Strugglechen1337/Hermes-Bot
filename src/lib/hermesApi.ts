@@ -701,6 +701,7 @@ export interface ServerUiPreferences {
   hidePushPreview: boolean;
   pagesMonthlyCleanup: boolean;
   chatThemes: { id: string; name: string }[];
+  activeChatTheme: string | null;
   updatedAt: number;
 }
 
@@ -715,12 +716,13 @@ export async function fetchServerUiPreferences(): Promise<ServerUiPreferences> {
     hidePushPreview: data.hidePushPreview === true,
     pagesMonthlyCleanup: data.pagesMonthlyCleanup !== false,
     chatThemes: Array.isArray(data.chatThemes) ? (data.chatThemes as { id: string; name: string }[]) : [],
+    activeChatTheme: typeof data.activeChatTheme === "string" ? data.activeChatTheme : null,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
   };
 }
 
 export async function updateServerUiPreferences(
-  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup" | "chatThemes">>
+  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup" | "chatThemes" | "activeChatTheme">>
 ): Promise<ServerUiPreferences> {
   const data = await requestJson<Partial<ServerUiPreferences>>("/api/pocket/preferences", {
     method: "PUT",
@@ -735,6 +737,7 @@ export async function updateServerUiPreferences(
     hidePushPreview: data.hidePushPreview === true,
     pagesMonthlyCleanup: data.pagesMonthlyCleanup !== false,
     chatThemes: Array.isArray(data.chatThemes) ? (data.chatThemes as { id: string; name: string }[]) : [],
+    activeChatTheme: typeof data.activeChatTheme === "string" ? data.activeChatTheme : null,
     updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0,
   };
 }

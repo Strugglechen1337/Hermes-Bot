@@ -1667,6 +1667,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         }
         setActiveSessionId(created.session_id);
         setActiveTitle(canonicalTitle);
+        setMainChatId(created.session_id); // the chat the user just started is now the main chat
         onRegisterSession?.(profile.name, created.session_id);
         onMarkBotRead?.(profile.name, { sessionId: created.session_id, lastActiveMs: Date.now() });
         if (typeof created.execution_generation === "number") {
@@ -1906,6 +1907,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         }
         attachedOnWsRef.current = true;
         setActiveSessionId(sid);
+        setMainChatId(sid);
         onRegisterSession?.(profile.name, sid);
         setActiveTitle(
           !hasCanonical ? canonicalTitle : (text || pendingFiles[0]?.file.name || "Chat").slice(0, 48)

@@ -52,8 +52,10 @@ print(cdp, desk)
 PY
 )"
 
-COMPOSE_FILE="compose.own-${PROFILE}.yaml"
-SERVICE="own-${PROFILE}"
+# Compose project and container names must be lowercase; the registry keeps the real profile name.
+SLUG="$(printf '%s' "$PROFILE" | tr 'A-Z' 'a-z')"
+COMPOSE_FILE="compose.own-${SLUG}.yaml"
+SERVICE="own-${SLUG}"
 cat > "$COMPOSE_FILE" <<YAML
 # Own browser of the bot "${PROFILE}" (created by hermes-pocket scripts/browser-add-own.sh).
 services:

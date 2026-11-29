@@ -23,13 +23,11 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
   useEffect(() => {
     if (!open) return;
     void fetchServerUiPreferences()
-      .then((p) => setThemes(p.chatThemes || []))
+      .then((p) => {
+        setThemes(p.chatThemes || []);
+        setActiveId(p.activeChatTheme ?? null);
+      })
       .catch(() => undefined);
-    try {
-      setActiveId(localStorage.getItem("hp-chat-theme"));
-    } catch {
-      setActiveId(null);
-    }
   }, [open]);
 
   async function saveThemes(next: Theme[]) {
@@ -49,12 +47,7 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
         await saveGroupAvatar(CHAT_BG_ID, await res.blob());
       }
       setActiveId(t?.id ?? null);
-      try {
-        if (t) localStorage.setItem("hp-chat-theme", t.id);
-        else localStorage.removeItem("hp-chat-theme");
-      } catch {
-        // ignore
-      }
+      await updateServerUiPreferences({ activeChatTheme: t?.id ?? null });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Wechseln fehlgeschlagen.");
     } finally {
@@ -149,11 +142,7 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
             await saveThemes(next);
             await saveGroupAvatar(CHAT_BG_ID, jpeg);
             setActiveId(id);
-            try {
-              localStorage.setItem("hp-chat-theme", id);
-            } catch {
-              // ignore
-            }
+            await updateServerUiPreferences({ activeChatTheme: id });
             void refreshGroupAvatars([CHAT_BG_ID, ...next.map((t) => themeKey(t.id))]);
           }}
         />

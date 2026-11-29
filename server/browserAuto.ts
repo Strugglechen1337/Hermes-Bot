@@ -184,7 +184,8 @@ export function startBrowserAutoSync(): { stop: () => void } {
       for (const [profile, b] of Object.entries(own)) up[profile] = await cdpAnswers(b.cdpPort);
       for (const profile of planOwnBrowserRepairs(up, fails, lastRepair, Date.now())) {
         console.log(`[hermes-pocket] own browser of ${profile} did not answer, restarting it`);
-        await dockerRestart([`hermes-browser-own-${profile}`, `hermes-browser-own-${profile}-cdp`]);
+        const slug = profile.toLowerCase();
+        await dockerRestart([`hermes-browser-own-${slug}`, `hermes-browser-own-${slug}-cdp`]);
       }
       const base = defaultDeps();
       const log = await runBrowserAutoSync({

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 
 export interface LinkItem {
@@ -60,12 +60,34 @@ interface Preview {
 }
 const previewCache = new Map<string, Promise<Preview>>();
 
+// At most a few lookups at a time, so a long history does not flood the server or the shops.
+const MAX_PARALLEL = 4;
+let active = 0;
+const waiting: (() => void)[] = [];
+function runLimited<T>(job: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const start = () => {
+      active += 1;
+      job()
+        .then(resolve, reject)
+        .finally(() => {
+          active -= 1;
+          waiting.shift()?.();
+        });
+    };
+    if (active < MAX_PARALLEL) start();
+    else waiting.push(start);
+  });
+}
+
 function loadPreview(href: string): Promise<Preview> {
   let p = previewCache.get(href);
   if (!p) {
-    p = fetch(`/api/pocket/link-preview?url=${encodeURIComponent(href)}`, { credentials: "same-origin" })
-      .then((r) => (r.ok ? (r.json() as Promise<Preview>) : { image: null, title: null }))
-      .catch(() => ({ image: null, title: null }));
+    p = runLimited(() =>
+      fetch(`/api/pocket/link-preview?url=${encodeURIComponent(href)}`, { credentials: "same-origin" })
+        .then((r) => (r.ok ? (r.json() as Promise<Preview>) : { image: null, title: null }))
+        .catch(() => ({ image: null, title: null }))
+    );
     previewCache.set(href, p);
   }
   return p;
@@ -82,16 +104,16 @@ function hostOf(href: string): string {
 const strip = (s: string) => s.replace(/\*\*|__|`/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
 
 /** The page picture/title for a link (server-side lookup, cached); `null` until it has loaded. */
-export function useLinkPreview(href: string | undefined): Preview | null {
+export function useLinkPreview(href: string | undefined, enabled = true): Preview | null {
   const [preview, setPreview] = useState<Preview | null>(null);
   useEffect(() => {
-    if (!href) return;
+    if (!href || !enabled) return;
     let alive = true;
     void loadPreview(href).then((p) => alive && setPreview(p));
     return () => {
       alive = false;
     };
-  }, [href]);
+  }, [href, enabled]);
   return preview;
 }
 
@@ -100,12 +122,32 @@ const Card: React.FC<{ item: LinkItem; onBuy?: (item: LinkItem) => void; buyDisa
   onBuy,
   buyDisabled,
 }) => {
-  const preview = useLinkPreview(item.href);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "300px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const preview = useLinkPreview(item.href, near);
   const [imgFailed, setImgFailed] = useState(false);
   const host = hostOf(item.href);
 
   return (
-    <div className="md-product-card">
+    <div className="md-product-card" ref={ref}>
       <a className="md-product-link" href={item.href} target="_blank" rel="noopener noreferrer">
         <div className="md-product-img">
           {preview?.image && !imgFailed ? (

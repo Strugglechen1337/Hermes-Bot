@@ -91,7 +91,7 @@ async function newestMessage(dbPath: string): Promise<NewestRow | null> {
   const sql =
     "SELECT m.timestamp AS ts, m.role AS role, m.finish_reason AS fr, s.source AS source, s.title AS title, " +
     "(SELECT substr(u.content,1,240) FROM messages u WHERE u.session_id = m.session_id AND u.role = 'user' ORDER BY u.id DESC LIMIT 1) AS lastUser " +
-    "FROM messages m JOIN sessions s ON s.id = m.session_id ORDER BY m.id DESC LIMIT 1";
+    "FROM messages m JOIN sessions s ON s.id = m.session_id WHERE COALESCE(s.source, '') <> 'oneshot' ORDER BY m.id DESC LIMIT 1";
   try {
     const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-json", dbPath, sql], {
       timeout: 3000,
