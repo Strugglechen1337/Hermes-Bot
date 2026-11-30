@@ -181,6 +181,8 @@ export interface HermesGroupsCapabilities {
 
 export interface HermesCronJob {
   id: string;
+  /** runs only its script, without the AI (Hermes `--no-agent`) */
+  no_agent?: boolean | null;
   profile?: string | null;
   profile_name?: string | null;
   is_default_profile?: boolean;

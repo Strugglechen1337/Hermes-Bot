@@ -21,6 +21,7 @@ import {
   resumeCronJob,
   triggerCronJob,
 } from "../lib/hermesApi";
+import { emptyRunShare, formatTokens, totalRoutineTokens, usageLine, type RoutineUsageByBot } from "../lib/routineUsage";
 import { ConfirmSheet } from "./ConfirmSheet";
 import { Sheet } from "./Sheet";
 
@@ -66,6 +67,8 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
   const [detailJob, setDetailJob] = useState<HermesCronJob | null>(null);
   const [runs, setRuns] = useState<HermesCronRun[]>([]);
   const [loadingRuns, setLoadingRuns] = useState(false);
+  // last week's runs and tokens per bot and routine name (read by the server from the session store)
+  const [usage, setUsage] = useState<RoutineUsageByBot>({});
 
   const loadJobs = useCallback(async () => {
     setLoading(true);
@@ -73,6 +76,15 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
     try {
       const list = await fetchCronJobs("all");
       setJobs(list);
+      const bots = Array.from(new Set(list.map(jobProfileName)));
+      if (bots.length > 0) {
+        void fetch(`/api/pocket/routine-usage?profiles=${encodeURIComponent(bots.join(","))}`, { credentials: "same-origin" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: { usage?: RoutineUsageByBot } | null) => {
+            if (d?.usage && typeof d.usage === "object") setUsage(d.usage);
+          })
+          .catch(() => undefined);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Routinen konnten nicht geladen werden.");
     } finally {
@@ -95,6 +107,16 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
       return (a.name || "").localeCompare(b.name || "", "de");
     });
   }, [jobs, profileFilter]);
+
+  const usageOf = (job: HermesCronJob) => (job.name ? usage[jobProfileName(job)]?.[job.name.trim()] : undefined);
+  const weekTokens = useMemo(() => totalRoutineTokens(usage), [usage]);
+  // the biggest consumer is named when it alone takes at least a third of all routines' tokens
+  const topConsumerKey = useMemo(() => {
+    let best: { key: string; tokens: number } | null = null;
+    for (const [bot, byName] of Object.entries(usage))
+      for (const [name, u] of Object.entries(byName)) if (!best || u.tokens > best.tokens) best = { key: `${bot}:${name}`, tokens: u.tokens };
+    return best && weekTokens > 0 && best.tokens / weekTokens >= 1 / 3 ? best.key : null;
+  }, [usage, weekTokens]);
 
   const availableFilterProfiles = useMemo(() => {
     const names = new Set<string>(jobs.map(jobProfileName));
@@ -198,6 +220,12 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
         </div>
       )}
 
+      {weekTokens > 0 && (
+        <p className="routine-week-total">
+          Letzte 7 Tage: <strong>{formatTokens(weekTokens)} Token</strong> durch Routinen
+        </p>
+      )}
+
       <div className="section-header">
         <h2 className="section-title">Routinen ({filteredJobs.length})</h2>
         <button
@@ -231,6 +259,9 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
             const isPaused = isJobPaused(job);
             const busy = busyJobId === job.id;
             const next = isPaused ? "" : formatUpcoming(job.next_run_at);
+            const used = usageOf(job);
+            const line = usageLine(used) || (job.no_agent ? "Läuft ohne KI (nur Skript)" : "");
+            const isTop = topConsumerKey === `${pName}:${(job.name || "").trim()}`;
             return (
               <div key={`${pName}:${job.id}`} className={`routine-row${isPaused ? " paused" : ""}`}>
                 <button type="button" className="routine-row-main" onClick={() => void openDetail(job)}>
@@ -244,6 +275,12 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
                       {next ? ` · nächster ${next}` : ""}
                       {profileFilter === "all" ? ` · ${vis.label}` : ""}
                     </span>
+                    {line && (
+                      <span className={`routine-row-usage${isTop ? " top" : ""}`}>
+                        {isTop ? "Größter Verbraucher · " : ""}
+                        {line}
+                      </span>
+                    )}
                     {job.last_error && (
                       <span className="routine-row-err">
                         <AlertCircle size={12} /> Letzter Lauf mit Fehler
@@ -308,6 +345,20 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
                 <span>Ergebnis</span>
                 {deliverText(detailJob.deliver)}
               </div>
+              {(() => {
+                const u = usageOf(detailJob);
+                if (!u || u.runs === 0) return null;
+                const empty = emptyRunShare(u);
+                return (
+                  <div>
+                    <span>7 Tage</span>
+                    {`${u.runs} Läufe`}
+                    {u.skipped > 0 ? ` · ${u.skipped} übersprungen (keine Änderung)` : ""}
+                    {empty !== null ? ` · ${empty} % ohne Ergebnis` : ""}
+                    {` · ${formatTokens(u.tokens)} Token`}
+                  </div>
+                );
+              })()}
             </div>
 
             {detailJob.last_error && (

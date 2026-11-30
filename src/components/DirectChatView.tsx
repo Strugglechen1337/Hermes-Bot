@@ -69,6 +69,7 @@ import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import { repeatedPackageCards } from "../lib/packageDedupe";
+import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
 import { buildReactionNotice } from "../lib/reactionNotice";
 import { loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
@@ -86,6 +87,7 @@ import {
   fetchServerUiPreferences,
   fetchSessionMessages,
   fetchChatStamp,
+  fetchOlderMessages,
   fetchBotActivity,
   fetchBotChatId,
   type BotActivityMap,
@@ -214,6 +216,8 @@ const INITIAL_VISIBLE_MESSAGES = 100;
 // from here on a chat counts as long: the "start a new chat" hint shows
 const LONG_CHAT_CONTEXT_PERCENT = 70;
 const LONG_CHAT_MESSAGES = 450;
+// entries in the store (tool steps included): the app itself only ever holds the newest 500 messages
+const LONG_CHAT_STORED_ENTRIES = 800;
 const VISIBLE_MESSAGES_STEP = 100;
 
 /** Bot whose live browser is open; survives a remount of the chat (e.g. on rotation). */
@@ -250,6 +254,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [activeTitle, setActiveTitle] = useState<string>("Neuer Chat");
   // "long chat" hint hidden for this session id (the next long chat shows it again)
   const [dismissedLongChatSid, setDismissedLongChatSid] = useState<string | null>(null);
+  // the open chat's entry count in the store, from the background stamp check
+  const [storedEntries, setStoredEntries] = useState<{ sid: string; count: number } | null>(null);
+  // loading messages from before the newest page; `done` once the start of the chat was reached
+  const [olderLoad, setOlderLoad] = useState<{ sid: string; busy: boolean; done: boolean } | null>(null);
   const [messages, setMessages] = useState<HermesChatMessage[]>([]);
   const [loadingChat, setLoadingChat] = useState(true);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -790,6 +798,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       void fetchChatStamp(profile.name, sid)
         .catch(() => null)
         .then((stamp) => {
+          const count = stamp ? Number(stamp.split(":")[1]) : NaN;
+          if (Number.isFinite(count)) setStoredEntries((prev) => (prev?.sid === sid && prev.count === count ? prev : { sid, count }));
           const last = lastChatStampRef.current;
           if (onlyIfChanged && stamp && last?.sid === sid && last.stamp === stamp) return null;
           return fetchSessionMessages(sid, profile.name).then((fresh) => {
@@ -801,14 +811,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           if (!fresh) return;
           if (fresh.length === 0) return;
           setMessages((prev) => {
+            // messages loaded further back ("Ältere laden") are not in the newest page: keep them in front
+            const merged = keepOlderMessages(prev, fresh);
             if (
-              prev.length === fresh.length &&
-              prev[prev.length - 1]?.content === fresh[fresh.length - 1]?.content &&
+              prev.length === merged.length &&
+              prev[prev.length - 1]?.content === merged[merged.length - 1]?.content &&
               !prev[prev.length - 1]?.streaming
             ) {
               return prev;
             }
-            return fresh;
+            return merged;
           });
           if (forceEvenIfStreaming && isStreamingRef.current) {
             // Re-check live running state after standby so a frozen iOS WebSocket
@@ -1227,6 +1239,41 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE_MESSAGES);
   }, [profile.name, activeSessionId]);
+  // Hermes hands a chat out in pages of up to 500 messages, the newest first: this fetches the page before the
+  // oldest message shown (counting back from the newest) and puts it in front, keeping the scroll position.
+  async function loadOlderFromServer() {
+    const sid = activeSessionId;
+    if (!sid) return;
+    setOlderLoad({ sid, busy: true, done: false });
+    let offset = messages.length;
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const page = await fetchOlderMessages(sid, profile.name, offset, 200);
+        if (activeSessionRef.current !== sid) return;
+        if (page.returned === 0) {
+          setOlderLoad({ sid, busy: false, done: true });
+          return;
+        }
+        // decided on the list as shown now; the updater below only guards against a refresh in between
+        const older = olderThanShown(messages, page.messages);
+        const added = older.length;
+        if (added > 0) {
+          setMessages((prev) => [...olderThanShown(prev, older), ...prev]);
+          const el = scrollRef.current;
+          if (el) expandScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
+          setVisibleCount((c) => c + added);
+          setOlderLoad({ sid, busy: false, done: page.returned < 200 });
+          return;
+        }
+        // the page overlapped what is shown (the app's list leaves out tool steps): go further back
+        offset += page.returned;
+      }
+      setOlderLoad({ sid, busy: false, done: false });
+    } catch {
+      setOlderLoad({ sid, busy: false, done: false });
+    }
+  }
+
   // Searching needs every message in the DOM so a hit can be scrolled to.
   const renderFrom = inChatSearchOpen ? 0 : Math.max(0, messages.length - visibleCount);
   useLayoutEffect(() => {
@@ -2498,6 +2545,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       )}
 
       <div ref={scrollRef} className="chat-messages" onScroll={handleMessagesScroll}>
+        {renderFrom === 0 &&
+          !inChatSearchOpen &&
+          !loadingChat &&
+          activeSessionId &&
+          messages.length >= 50 &&
+          storedEntries?.sid === activeSessionId &&
+          storedEntries.count > messages.length &&
+          !(olderLoad?.sid === activeSessionId && olderLoad.done) && (
+            <button
+              type="button"
+              className="btn sm"
+              style={{ alignSelf: "center", margin: "6px 0" }}
+              disabled={olderLoad?.sid === activeSessionId && olderLoad.busy}
+              onClick={() => void loadOlderFromServer()}
+            >
+              {olderLoad?.sid === activeSessionId && olderLoad.busy ? "Lade ältere Nachrichten…" : "Ältere Nachrichten vom Server laden"}
+            </button>
+          )}
         {renderFrom > 0 && messages.length > 0 && !loadingChat && (
           <button
             type="button"
@@ -3252,7 +3317,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         {activeSessionId &&
           dismissedLongChatSid !== activeSessionId &&
           !isStreaming &&
-          ((usage.contextPercent ?? 0) >= LONG_CHAT_CONTEXT_PERCENT || messages.length >= LONG_CHAT_MESSAGES) && (
+          ((usage.contextPercent ?? 0) >= LONG_CHAT_CONTEXT_PERCENT ||
+            messages.length >= LONG_CHAT_MESSAGES ||
+            (storedEntries?.sid === activeSessionId && storedEntries.count >= LONG_CHAT_STORED_ENTRIES)) && (
             <div className="long-chat-hint" role="note">
               <span className="long-chat-hint-text">
                 Langer Chat – Antworten werden langsamer und teurer. Der alte Chat bleibt im Verlauf.

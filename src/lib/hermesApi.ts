@@ -382,6 +382,24 @@ export async function fetchSessionMessages(
   return normalizeMessages(list);
 }
 
+/**
+ * A page further back in a chat: `offset` messages counted from the newest are skipped, the next `limit`
+ * come oldest first. `returned` is the raw count, so a short page means the start of the chat was reached.
+ */
+export async function fetchOlderMessages(
+  sessionId: string,
+  profile: string,
+  offset: number,
+  limit = 200
+): Promise<{ messages: HermesChatMessage[]; returned: number }> {
+  const params = new URLSearchParams({ profile, order: "latest", offset: String(offset), limit: String(limit) });
+  const data = await requestJson<{ messages?: unknown[] }>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/messages?${params.toString()}`
+  );
+  const list = Array.isArray(data?.messages) ? data.messages : [];
+  return { messages: normalizeMessages(list), returned: list.length };
+}
+
 export async function renameSession(
   sessionId: string,
   title: string,

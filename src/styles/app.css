@@ -4580,6 +4580,22 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   font-size: 0.72rem;
   color: var(--status-err);
 }
+/* last week's tokens per routine; the biggest consumer in amber */
+.routine-row-usage {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.routine-row-usage.top { color: #fbbf24; font-weight: 600; }
+.routine-week-total {
+  margin: 0 0 12px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.routine-week-total strong { color: var(--text-primary); }
 .routine-facts {
   display: flex;
   flex-direction: column;

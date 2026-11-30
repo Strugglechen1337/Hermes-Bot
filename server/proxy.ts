@@ -16,6 +16,7 @@ import { handlePocketTtsRoute } from "./piperTts.js";
 import { handlePocketBotActivityRoute } from "./botActivity.js";
 import { handlePocketBotChatRoute } from "./botChat.js";
 import { slimMessagesBody } from "./slimMessages.js";
+import { handlePocketRoutineUsageRoute } from "./routineUsage.js";
 import { handlePocketBotAccessRoute } from "./botAccess.js";
 import { handlePocketGroupPreviewsRoute } from "./groupPreviews.js";
 import { handlePocketSelfCheckRoute } from "./selfCheck.js";
@@ -850,6 +851,10 @@ export async function handleHermesHttpProxy(
 
   if (pathname === "/api/pocket/selfcheck") {
     return handlePocketSelfCheckRoute(req, res, config);
+  }
+
+  if (pathname === "/api/pocket/routine-usage") {
+    return handlePocketRoutineUsageRoute(req, res, config, parsedUrl);
   }
 
   if (pathname === "/api/pocket/bot-chat") {
