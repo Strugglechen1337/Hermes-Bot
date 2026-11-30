@@ -7,6 +7,7 @@ import * as webpushNs from "web-push";
 import type { ServerConfig } from "./config.js";
 import { isPushPreviewHidden, maskPushBody } from "./pushPrivacy.js";
 import { isSameOriginRequest } from "./security.js";
+import { withBotEmoji } from "./botEmoji.js";
 
 const webpush =
   (webpushNs as unknown as { default?: typeof webpushNs }).default ?? webpushNs;
@@ -305,6 +306,21 @@ function hasValidBotPushToken(req: IncomingMessage, store: PushStoreFile): boole
   }
 }
 
+/** `<hermes home>/profiles/<bot>/assets/avatar.*` (the main bot "default" keeps it in `<hermes home>/assets`). */
+export function findBotAvatarFile(bot: string, hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes")): string | null {
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(bot)) return null;
+  const dir = bot === "default" ? path.join(hermesHome, "assets") : path.join(hermesHome, "profiles", bot, "assets");
+  for (const ext of [".jpg", ".jpeg", ".png", ".webp"]) {
+    const file = path.join(dir, `avatar${ext}`);
+    try {
+      if (fs.statSync(file).isFile()) return file;
+    } catch {
+      // try the next
+    }
+  }
+  return null;
+}
+
 export async function dispatchPushNotification(payload: {
   title: string;
   body: string;
@@ -318,8 +334,12 @@ export async function dispatchPushNotification(payload: {
   }
 
   configureVapid(store);
+  const bot = (payload.bot || "").trim();
   const jsonPayload = JSON.stringify({
-    title: payload.title.slice(0, 120),
+    title: (bot ? withBotEmoji(payload.title, bot) : payload.title).slice(0, 120),
+    // The service worker loads this with the user's session and shows it where the platform allows
+    // (Android, desktop); iOS always shows the app icon.
+    ...(bot && !isBotPrivateOnServer(bot, store) ? { icon: `/api/pocket/push/avatar/${encodeURIComponent(bot)}` } : {}),
     body: maskPushBody(payload, isPushPreviewHidden()).slice(0, 320),
     bot: payload.bot || "",
     tag: payload.tag || (payload.bot ? `hermes-bot-${payload.bot}` : "hermes-pocket"),
@@ -446,6 +466,21 @@ export async function handlePocketPushRoute(
   const authenticated = await verifyHermesSession(req, config);
   if (!authenticated) {
     sendJson(res, 401, { error: "unauthorized", detail: "Anmeldung bei Hermes erforderlich." });
+    return true;
+  }
+
+  // Bot picture for the notification icon (loaded by the service worker with the user's session).
+  if (pathname.startsWith("/api/pocket/push/avatar/") && method === "GET") {
+    const bot = decodeURIComponent(pathname.slice("/api/pocket/push/avatar/".length)).trim();
+    const file = bot && !isBotPrivateOnServer(bot, store) ? findBotAvatarFile(bot) : null;
+    if (!file) {
+      sendJson(res, 404, { error: "not_found" });
+      return true;
+    }
+    const ext = path.extname(file).toLowerCase();
+    const type = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": "private, max-age=3600" });
+    fs.createReadStream(file).pipe(res);
     return true;
   }
 

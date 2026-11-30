@@ -23,6 +23,9 @@ export function splitSnapshotPrompt(prompt: HermesPendingApproval | null | undef
         choices: Array.isArray(prompt.choices) ? prompt.choices : [],
         multi_select: Boolean(prompt.multi_select),
         __snapshot: true,
+        // what `clarify.respond` needs to answer exactly this open question
+        ...(prompt.prompt_id ? { __prompt_id: prompt.prompt_id } : {}),
+        ...(typeof prompt.execution_generation === "number" ? { __generation: prompt.execution_generation } : {}),
       },
     },
   };

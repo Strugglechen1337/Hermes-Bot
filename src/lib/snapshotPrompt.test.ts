@@ -21,6 +21,12 @@ describe("splitSnapshotPrompt", () => {
     expect(r.clarify?.params.__snapshot).toBe(true);
   });
 
+  it("keeps what clarify.respond needs to answer the open question", () => {
+    const r = splitSnapshotPrompt({ kind: "clarify", prompt_id: "c9", execution_generation: 4, question: "Menge?" });
+    expect(r.clarify?.params.__prompt_id).toBe("c9");
+    expect(r.clarify?.params.__generation).toBe(4);
+  });
+
   it("returns nothing for no prompt", () => {
     expect(splitSnapshotPrompt(null)).toEqual({ approval: null, clarify: null });
   });

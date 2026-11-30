@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { withBotEmoji } from "./botEmoji.js";
 import {
   dispatchPushNotification,
   getPushBlockReason,
@@ -297,10 +298,11 @@ export function extractGroupEventNotification(
   const formattedSender = senderLabel.charAt(0).toUpperCase() + senderLabel.slice(1);
   const roomName = (row.room_name || "").trim() || "Gruppe";
 
+  const senderProfile = (typeof actor.profile === "string" && actor.profile) || (typeof actor.name === "string" && actor.name) || "";
   return {
     roomId: row.room_id,
     roomName,
-    senderLabel: formattedSender,
+    senderLabel: senderProfile ? withBotEmoji(formattedSender, senderProfile) : formattedSender,
     preview: formatPushPreview(trimmed, 140),
   };
 }

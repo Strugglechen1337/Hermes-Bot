@@ -1603,7 +1603,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         }
         void refreshAccountUsage(activeSessionRef.current);
         scrollIfNearBottom();
-      } else if (ev.type === "approval.requested") {
+      } else if (ev.type === "approval.requested" || ev.type === "approval.request") {
         const appr = ev.payload as HermesPendingApproval;
         const decision = evaluateApprovalPolicy(appr, loadAutoApproveSafe(), loadApprovalRules(), profile.name);
         const sid = activeSessionRef.current;
@@ -1636,7 +1636,22 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           });
           scrollToBottomWithSettle();
         }
-      } else if (ev.type === "approval.cancelled") {
+      } else if (ev.type === "clarify.request") {
+        // Newer Hermes announces a bot question as an event (answered with `clarify.respond`).
+        const { clarify } = splitSnapshotPrompt({ ...(ev.payload as HermesPendingApproval), kind: "clarify" });
+        if (clarify) {
+          setPendingClarify(clarify);
+          notifyIfBackgrounded({
+            title: `${visual.label} · Rückfrage`,
+            body: String(clarify.params.question || "Der Bot hat eine Frage."),
+            bot: profile.name,
+          });
+          scrollToBottomWithSettle();
+        }
+      } else if (ev.type === "clarify.settled") {
+        const settledId = String((ev.payload as { prompt_id?: unknown }).prompt_id || "");
+        setPendingClarify((cur) => (cur && (!settledId || cur.params.__prompt_id === settledId) ? null : cur));
+      } else if (ev.type === "approval.cancelled" || ev.type === "approval.settled") {
         setPendingApproval(null);
       } else if (ev.type === "connection.request" || ev.type === "connection.update") {
         const req = ev.payload as unknown as HermesConnectionRequest;
@@ -2139,13 +2154,35 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   ) {
     if (!pendingClarify) return;
     if (pendingClarify.params.__snapshot === true) {
-      // The live request was not delivered to this socket (only the resume snapshot was), so
-      // there is no response id to answer. A typed reply ends the open question at once.
       const text = Object.values(answers)
         .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
         .join(", ");
-      setPendingClarify(null);
+      const promptId = typeof pendingClarify.params.__prompt_id === "string" ? pendingClarify.params.__prompt_id : "";
       const sid = activeSessionRef.current;
+      if (promptId && sid) {
+        // Answer exactly the open question; a plain chat message would leave the bot waiting and the
+        // question would come back on every reload.
+        const generation =
+          typeof pendingClarify.params.__generation === "number" ? pendingClarify.params.__generation : execGenerationRef.current;
+        const asked = pendingClarify;
+        setPendingClarify(null);
+        void hermesWs
+          .call("clarify.respond", {
+            // Hermes takes exactly these four fields and refuses any other
+            session_id: sid,
+            execution_generation: generation,
+            prompt_id: promptId,
+            answer: outcome === "submitted" ? text : "",
+          })
+          .then(() => setIsStreaming(true))
+          .catch((err) => {
+            setPendingClarify(asked);
+            setChatError(err instanceof Error ? err.message : "Antwort konnte nicht übermittelt werden.");
+          });
+        return;
+      }
+      // No prompt id (older Hermes): a typed reply ends the open question at once.
+      setPendingClarify(null);
       if (outcome === "submitted" && text && sid && wsState === "connected") {
         setIsStreaming(true);
         void hermesWs

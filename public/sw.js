@@ -8,6 +8,31 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+/**
+ * The bot's picture as a data URL (loaded with the user's session, at most 2 s), else the app icon.
+ * iOS ignores notification icons anyway, so it is skipped there.
+ */
+async function loadIcon(iconPath) {
+  const fallback = "/icon-180.png";
+  const isApple = /iPhone|iPad|iPod|Macintosh/.test(self.navigator.userAgent || "") && !/Chrome|Android/.test(self.navigator.userAgent || "");
+  if (!iconPath || typeof iconPath !== "string" || !iconPath.startsWith("/api/") || isApple) return fallback;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 2000);
+    const res = await fetch(iconPath, { credentials: "include", signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return fallback;
+    const blob = await res.blob();
+    if (!blob.type.startsWith("image/") || blob.size > 400000) return fallback;
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return `data:${blob.type};base64,${btoa(bin)}`;
+  } catch {
+    return fallback;
+  }
+}
+
 self.addEventListener("push", (event) => {
   let data = {
     title: "Hermes Bots",
@@ -33,9 +58,9 @@ self.addEventListener("push", (event) => {
 
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(data.title, {
+      loadIcon(data.icon).then((icon) => self.registration.showNotification(data.title, {
         body: data.body,
-        icon: "/icon-180.png",
+        icon,
         badge: "/icon-180.png",
         tag: data.tag || "hermes-pocket",
         renotify: true,
@@ -43,7 +68,7 @@ self.addEventListener("push", (event) => {
           bot: data.bot || "",
           url: data.url || "/",
         },
-      }),
+      })),
       data.bot
         ? self.clients
             .matchAll({ type: "window", includeUncontrolled: true })
