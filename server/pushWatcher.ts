@@ -168,6 +168,11 @@ export function isNonNotifiableAssistantMessage(row: WatchedDbMessageRow): boole
   if (source === "subagent" || source === "cron" || source === "oneshot" || title.startsWith("subagent:")) {
     return true;
   }
+  // A bot's turn in a group room runs in its own "bot_room" session; the group push below covers it,
+  // so it must not also pop up as a message from the bot's own chat.
+  if (source === "bot_room" || title.startsWith("group:") || /^\[Discussion:/i.test((row.prev_user_content || "").trim())) {
+    return true;
+  }
 
   const text = (row.content || "").trim();
   if (!text) return true;

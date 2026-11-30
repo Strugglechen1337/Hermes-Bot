@@ -60,6 +60,22 @@ describe("pushWatcher", () => {
     ).toBeNull();
   });
 
+  it("leaves a bot's group-room turns to the group push", () => {
+    expect(isNonNotifiableAssistantMessage({ id: 1, role: "assistant", content: "Gefunden!", session_source: "bot_room" })).toBe(true);
+    expect(
+      isNonNotifiableAssistantMessage({ id: 2, role: "assistant", content: "Gefunden!", session_title: "Group: room-abc" })
+    ).toBe(true);
+    expect(
+      isNonNotifiableAssistantMessage({
+        id: 3,
+        role: "assistant",
+        content: "Gefunden!",
+        prev_user_content: '[Discussion: "Shopping Squad"] You are @mia, one participant…',
+      })
+    ).toBe(true);
+    expect(isNonNotifiableAssistantMessage({ id: 4, role: "assistant", content: "Gefunden!", session_source: "gui" })).toBe(false);
+  });
+
   it("filters out subagent, silent, reaction-only, and internal gateway messages", () => {
     expect(
       isNonNotifiableAssistantMessage({

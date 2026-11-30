@@ -273,7 +273,16 @@ export async function searchSessions(
  * Sessions that are not a conversation with the user. A bot with many routines (e.g. one cron run
  * every few minutes) would otherwise fill the newest-N list and hide its real chat history.
  */
-export const BACKGROUND_SESSION_SOURCES = ["cron", "subagent", "oneshot", "telegram", "discord", "slack"];
+export const BACKGROUND_SESSION_SOURCES = ["cron", "subagent", "oneshot", "bot_room", "telegram", "discord", "slack"];
+
+/**
+ * A bot's turn in a group room runs in its own session ("bot_room"); it belongs to the group, not to the
+ * bot's chat. Recognised from the messages alone: the first prompt starts with `[Discussion: "<room>"]`.
+ */
+export function looksLikeGroupRoomMessages(messages: { role?: string; content?: unknown }[]): boolean {
+  const firstUser = messages.find((m) => m.role === "user" && typeof m.content === "string");
+  return typeof firstUser?.content === "string" && /^\s*\[Discussion:/i.test(firstUser.content);
+}
 
 export async function fetchSessions(
   profile?: string,

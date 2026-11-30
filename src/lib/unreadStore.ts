@@ -100,9 +100,9 @@ export function saveGroupReadCursors(cursors: Record<string, GroupReadCursor>): 
 
 function isInternalSubagentSession(session: HermesSessionSummary): boolean {
   const src = (session.source || "").toLowerCase();
-  if (src === "subagent") return true;
+  if (src === "subagent" || src === "bot_room") return true;
   const title = (session.title || "").trim().toLowerCase();
-  return title.startsWith("subagent:");
+  return title.startsWith("subagent:") || title.startsWith("group:");
 }
 
 /**

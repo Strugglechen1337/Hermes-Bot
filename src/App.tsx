@@ -92,6 +92,7 @@ import {
   fetchProfiles,
   fetchServerUiPreferences,
   fetchSessionMessages,
+  looksLikeGroupRoomMessages,
   fetchSessions,
   fetchShortcutConfig,
   fetchStatus,
@@ -1148,6 +1149,8 @@ export const App: React.FC = () => {
           // and not an internal bot-to-bot DM answer (e.g. Nina replying to Mia).
           void fetchSessionMessages(sid, resolvedProfile)
             .then((msgs) => {
+              // A bot answering in a group room: that shows up in the group, not as a message in the bot's chat.
+              if (looksLikeGroupRoomMessages(msgs)) return;
               const detected = detectUnreadAssistantMessages(
                 msgs,
                 botReadCursorsRef.current[resolvedProfile],
