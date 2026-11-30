@@ -1538,6 +1538,22 @@ a {
   background: rgba(34, 38, 48, 0.9);
 }
 
+/* "long chat" hint above the usage bar */
+.long-chat-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.long-chat-hint-text { flex: 1; min-width: 0; line-height: 1.35; }
+.long-chat-hint .btn.sm { flex-shrink: 0; white-space: nowrap; }
+
 .chat-limit-bar.warn {
   border-color: rgba(251, 191, 36, 0.32);
   color: #fde68a;

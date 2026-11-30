@@ -71,6 +71,11 @@ interface GroupsViewProps {
   selectedRoomId: string | null;
   onSelectRoom: (roomId: string | null) => void;
   onMarkGroupRead?: (roomId: string, latestSeq?: number, updatedAtMs?: number) => void;
+  /**
+   * Two columns on a wide screen: "list-only" never opens a room (the chosen one is highlighted), "chat-only"
+   * shows the chosen room or a hint to pick one. "full" (default) switches between list and room like a phone.
+   */
+  layoutMode?: "full" | "list-only" | "chat-only";
 }
 
 export const GroupsView: React.FC<GroupsViewProps> = ({
@@ -81,6 +86,7 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
   selectedRoomId,
   onSelectRoom,
   onMarkGroupRead,
+  layoutMode = "full",
 }) => {
   const [rooms, setRooms] = useState<HermesRoom[]>([]);
   // newest message per room for the list ("Mia: …"), read by the server from the room events
@@ -217,7 +223,17 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
     }
   }
 
-  if (selectedRoom) {
+  if (layoutMode === "chat-only" && !selectedRoom) {
+    return (
+      <div className="desktop-chat-empty">
+        <Users size={30} style={{ color: "var(--accent-indigo)" }} />
+        <h3>{loading ? "Lade Gruppen…" : rooms.length === 0 ? "Noch keine Gruppenchats" : "Gruppe auswählen"}</h3>
+        <p>{rooms.length === 0 ? "Lege links mit „Neue Gruppe“ eine an." : "Wähle links eine Gruppe, um den Chat hier zu öffnen."}</p>
+      </div>
+    );
+  }
+
+  if (selectedRoom && layoutMode !== "list-only") {
     return (
       <GroupRoomView
         room={selectedRoom}
@@ -321,7 +337,7 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
               <button
                 key={room.room_id}
                 type="button"
-                className={`bot-card ${unread ? "has-unread-card" : ""}`}
+                className={`bot-card ${unread ? "has-unread-card" : ""} ${layoutMode === "list-only" && room.room_id === selectedRoomId ? "is-selected" : ""}`}
                 onClick={() => {
                   onMarkGroupRead?.(
                     room.room_id,

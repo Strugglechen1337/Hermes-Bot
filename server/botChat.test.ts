@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readCanonicalChatId } from "./botChat.js";
+import { chatTailSql, readCanonicalChatId, readChatTail } from "./botChat.js";
 
 describe("canonical bot chat lookup", () => {
   it("only accepts known titles and safe profile names and passes the right db path", async () => {
@@ -14,5 +14,20 @@ describe("canonical bot chat lookup", () => {
     expect(await readCanonicalChatId("../x", "Bot Chat", { hermesHome: "/h", query })).toBeNull();
     expect(await readCanonicalChatId("clara-it", "x' OR '1'='1", { hermesHome: "/h", query })).toBeNull();
     expect(seen).toHaveLength(2);
+  });
+});
+
+describe("chat tail for the unread check", () => {
+  it("asks for the first user message plus the newest messages, capped, with quotes escaped", () => {
+    const sql = chatTailSql("local-abc", 12);
+    expect(sql).toContain("role='user' ORDER BY id LIMIT 1");
+    expect(sql).toContain("ORDER BY id DESC LIMIT 12");
+    expect(chatTailSql("x", 999)).toContain("LIMIT 50");
+    expect(chatTailSql("a'b", 5)).toContain("session_id='a''b'");
+  });
+
+  it("refuses unsafe profile names and session ids before touching the store", async () => {
+    expect(await readChatTail("../etc", "local-1")).toBeNull();
+    expect(await readChatTail("mika", "x' OR 1=1 --")).toBeNull();
   });
 });

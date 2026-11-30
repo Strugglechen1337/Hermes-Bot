@@ -565,6 +565,13 @@ const CHOICE_CARD_GLOBAL_RE = /\[CHOICE_CARD:\s*([^\]]+)\]/gi;
 export function parseCronjobResponseMessage(text: string): ParsedCronjobMessage | null {
   if (!text) return null;
   const trimmed = text.trim();
+  // A routine's result handed to the bot as a turn of its own:
+  // `[Cronjob "<Name>" output — scheduled job, not the user. Review it, …]` followed by the result.
+  const handed = trimmed.match(/^\[Cronjob\s+"([^"]+)"\s+output\s*[—–-][^\]]*\]\s*([\s\S]+)$/i);
+  if (handed) {
+    const body = handed[2].trim();
+    return body ? { jobName: handed[1].trim(), body } : null;
+  }
   const headerMatch = trimmed.match(
     /^Cronjob Response:\s*([^\r\n]+)\r?\n(?:\(job_id:\s*[^)]+\)\r?\n)?[-─]{3,}\s*\r?\n+([\s\S]+)$/i
   );

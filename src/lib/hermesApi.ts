@@ -1045,6 +1045,52 @@ export async function fetchBotChatId(profile: string, title: string): Promise<st
   return typeof data.sessionId === "string" && data.sessionId ? data.sessionId : null;
 }
 
+/** The main chat of several bots in one request (see fetchBotChatSummary); a bot without one maps to null. */
+export async function fetchBotChatSummaries(
+  bots: { name: string; isPrivate: boolean }[]
+): Promise<Record<string, HermesSessionSummary | null>> {
+  const params = new URLSearchParams({
+    bots: bots.map((b) => b.name).join(","),
+    private: bots.filter((b) => b.isPrivate).map((b) => b.name).join(","),
+  });
+  const data = await requestJson<{
+    chats?: Record<string, { sessionId?: string; info?: { title?: string; lastActive?: number; messageCount?: number; preview?: string } } | null>;
+  }>(`/api/pocket/bot-chat?${params.toString()}`);
+  const out: Record<string, HermesSessionSummary | null> = {};
+  for (const b of bots) {
+    const c = data.chats?.[b.name];
+    out[b.name] =
+      c?.sessionId && c.info
+        ? ({
+            id: c.sessionId,
+            title: c.info.title || (b.isPrivate ? "Privater Chat" : "Bot Chat"),
+            source: "local",
+            last_active: c.info.lastActive,
+            message_count: c.info.messageCount,
+            preview: c.info.preview || null,
+          } as HermesSessionSummary)
+        : null;
+  }
+  return out;
+}
+
+/**
+ * The end of a chat (its newest `limit` messages plus the first user message) for the unread check, read by the
+ * server straight from the store: a few KB instead of the whole history. Falls back to the full history when
+ * the store cannot answer.
+ */
+export async function fetchChatTail(profile: string, sessionId: string, limit = 12): Promise<HermesChatMessage[]> {
+  try {
+    const data = await requestJson<{ messages?: unknown[] }>(
+      `/api/pocket/bot-chat?profile=${encodeURIComponent(profile)}&session=${encodeURIComponent(sessionId)}&tail=${limit}`
+    );
+    if (Array.isArray(data.messages) && data.messages.length > 0) return normalizeMessages(data.messages);
+  } catch {
+    // fall back below
+  }
+  return fetchSessionMessages(sessionId, profile);
+}
+
 /**
  * A short stamp of one chat ("<newest message time>:<message count>"), or null when the store has no answer.
  * An open chat compares it with the last one before downloading the whole history again.

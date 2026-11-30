@@ -92,6 +92,49 @@ async function queryChatInfo(dbPath: string, sessionId: string): Promise<Canonic
   }
 }
 
+export interface ChatTailMessage {
+  id: number;
+  role: string;
+  content: string;
+  timestamp: number | null;
+}
+
+/** SQL for the chat's first user message plus its newest `limit` user/assistant messages, oldest first, as JSON. */
+export function chatTailSql(sessionId: string, limit: number): string {
+  const sid = sessionId.replace(/'/g, "''");
+  const n = Math.max(1, Math.min(50, Math.floor(limit)));
+  return (
+    "SELECT json_group_array(json_object('id',id,'role',role,'content',substr(COALESCE(content,''),1,6000),'timestamp',timestamp)) FROM (" +
+    `SELECT * FROM (SELECT id,role,content,timestamp FROM messages WHERE session_id='${sid}' AND role='user' ORDER BY id LIMIT 1) ` +
+    `UNION SELECT * FROM (SELECT id,role,content,timestamp FROM messages WHERE session_id='${sid}' AND role IN ('user','assistant') ORDER BY id DESC LIMIT ${n}) ` +
+    "ORDER BY id)"
+  );
+}
+
+/**
+ * The end of a chat (plus its first user message, which tells a group-room turn apart) for the unread check:
+ * a few KB instead of the whole history, which the list API returns at up to ~1.5 MB for a long chat.
+ */
+export async function readChatTail(
+  profile: string,
+  sessionId: string,
+  limit = 12,
+  opts: { hermesHome?: string } = {}
+): Promise<ChatTailMessage[] | null> {
+  if (!SAFE_PROFILE_NAME_RE.test(profile) || !SESSION_ID_RE.test(sessionId)) return null;
+  const hermesHome = opts.hermesHome || process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
+  try {
+    const { stdout } = await execFileAsync("sqlite3", ["-readonly", dbPathForProfile(hermesHome, profile), chatTailSql(sessionId, limit)], {
+      timeout: 3000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
+    const parsed = JSON.parse((stdout || "").trim() || "[]") as ChatTailMessage[];
+    return Array.isArray(parsed) ? parsed.sort((a, b) => a.id - b.id) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function readCanonicalChatInfo(
   profile: string,
   sessionId: string,
@@ -131,10 +174,34 @@ export async function handlePocketBotChatRoute(
     send(401, { error: "unauthorized", detail: "Anmeldung bei Hermes erforderlich." });
     return true;
   }
+  // `bots=a,b,c&private=c`: the main chat of every listed bot in one request (the bot list asked once per
+  // bot every 15 s). Private bots use their own chat title.
+  const botsParam = parsedUrl.searchParams.get("bots");
+  if (botsParam !== null) {
+    const names = botsParam.split(",").map((s) => s.trim()).filter((s) => SAFE_PROFILE_NAME_RE.test(s)).slice(0, 60);
+    const privateSet = new Set((parsedUrl.searchParams.get("private") || "").split(",").map((s) => s.trim()));
+    const chats: Record<string, { sessionId: string; info: CanonicalChatInfo } | null> = {};
+    await Promise.all(
+      names.map(async (name) => {
+        const id = await readCanonicalChatId(name, privateSet.has(name) ? "Privater Chat" : "Bot Chat");
+        const info = id ? await readCanonicalChatInfo(name, id) : null;
+        chats[name] = id && info ? { sessionId: id, info } : null;
+      })
+    );
+    send(200, { ok: true, chats });
+    return true;
+  }
   const profile = parsedUrl.searchParams.get("profile") || "";
   // `session=<id>`: only the stamp of that one chat (newest message time and count), so an open chat can ask
   // cheaply whether anything changed instead of downloading its whole history every few seconds.
   const stampFor = parsedUrl.searchParams.get("session") || "";
+  // `session=<id>&tail=<n>`: the chat's end for the unread check (see readChatTail)
+  const tail = Number(parsedUrl.searchParams.get("tail") || 0);
+  if (stampFor && tail > 0) {
+    const messages = await readChatTail(profile, stampFor, tail);
+    send(messages ? 200 : 404, messages ? { ok: true, messages } : { error: "not_found" });
+    return true;
+  }
   if (stampFor) {
     const info = SESSION_ID_RE.test(stampFor) ? await readCanonicalChatInfo(profile, stampFor) : null;
     send(200, { ok: true, sessionId: info ? stampFor : null, ...(info ? { info: { lastActive: info.lastActive, messageCount: info.messageCount } } : {}) });

@@ -258,3 +258,13 @@ describe("summary card tag", () => {
     expect(stripSecretRequestTag(text)).toBe("Fertig!");
   });
 });
+
+describe("routine result handed to the bot", () => {
+  it("drops the technical header and keeps the result with the routine's name", () => {
+    const raw = '[Cronjob "Mika: Wichtige Mails melden" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\nEine Sendung ist in Zustellung.\n[PACKAGE_CARD: Amazon | Kabel | In Zustellung]';
+    const parsed = parseCronjobResponseMessage(raw);
+    expect(parsed?.jobName).toBe("Mika: Wichtige Mails melden");
+    expect(parsed?.body.startsWith("Eine Sendung ist in Zustellung.")).toBe(true);
+    expect(parsed?.body).toContain("[PACKAGE_CARD:");
+  });
+});

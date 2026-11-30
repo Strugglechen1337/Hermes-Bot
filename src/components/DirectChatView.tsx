@@ -68,6 +68,7 @@ import { useBotActivity } from "../lib/useBotActivity";
 import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore";
+import { repeatedPackageCards } from "../lib/packageDedupe";
 import { buildReactionNotice } from "../lib/reactionNotice";
 import { loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
@@ -210,6 +211,9 @@ interface QueuedAttachment {
 }
 
 const INITIAL_VISIBLE_MESSAGES = 100;
+// from here on a chat counts as long: the "start a new chat" hint shows
+const LONG_CHAT_CONTEXT_PERCENT = 70;
+const LONG_CHAT_MESSAGES = 450;
 const VISIBLE_MESSAGES_STEP = 100;
 
 /** Bot whose live browser is open; survives a remount of the chat (e.g. on rotation). */
@@ -244,6 +248,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [sessions, setSessions] = useState<HermesSessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeTitle, setActiveTitle] = useState<string>("Neuer Chat");
+  // "long chat" hint hidden for this session id (the next long chat shows it again)
+  const [dismissedLongChatSid, setDismissedLongChatSid] = useState<string | null>(null);
   const [messages, setMessages] = useState<HermesChatMessage[]>([]);
   const [loadingChat, setLoadingChat] = useState(true);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -488,6 +494,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       reactionFlushTimerRef.current = null;
     };
   }, [activeSessionId]);
+
+  // an unchanged shipment reported again by a later routine run keeps its card only at the newest mention
+  const hiddenPackageCards = useMemo(
+    () => repeatedPackageCards(messages.map((m) => (m.role === "assistant" || m.role === "user" ? extractPackageCards(m.content) : []))),
+    [messages]
+  );
 
   // Map bot `[REACT: 👍]` directives onto the immediately preceding user message index
   const botReactionsByMsgIdx = useMemo(() => {
@@ -2766,12 +2778,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                             />
                           ))}
                         {(msg.role === "assistant" || msg.role === "user") &&
-                          extractPackageCards(msg.content).map((pkg, pIdx) => (
-                            <PackageTrackingCard
-                              key={`${pkg.shop}-${pkg.trackingNumber || pkg.orderNumber || pIdx}`}
-                              pkg={pkg}
-                            />
-                          ))}
+                          extractPackageCards(msg.content).map((pkg, pIdx) =>
+                            hiddenPackageCards.has(`${i}:${pIdx}`) ? null : (
+                              <PackageTrackingCard
+                                key={`${pkg.shop}-${pkg.trackingNumber || pkg.orderNumber || pIdx}`}
+                                pkg={pkg}
+                              />
+                            )
+                          )}
                         {msg.role === "assistant" &&
                           extractSummaryCards(msg.content).map((sm, sIdx) => (
                             <SummaryCard key={`sum-${sIdx}`} summary={sm} />
@@ -3235,6 +3249,27 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             </button>
           </div>
         )}
+        {activeSessionId &&
+          dismissedLongChatSid !== activeSessionId &&
+          !isStreaming &&
+          ((usage.contextPercent ?? 0) >= LONG_CHAT_CONTEXT_PERCENT || messages.length >= LONG_CHAT_MESSAGES) && (
+            <div className="long-chat-hint" role="note">
+              <span className="long-chat-hint-text">
+                Langer Chat – Antworten werden langsamer und teurer. Der alte Chat bleibt im Verlauf.
+              </span>
+              <button type="button" className="btn sm" onClick={() => void startNewChat()}>
+                Neuen Chat beginnen
+              </button>
+              <button
+                type="button"
+                className="icon-btn ghost"
+                aria-label="Hinweis ausblenden"
+                onClick={() => setDismissedLongChatSid(activeSessionId)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
         {(() => {
           // Used up but the fallback keeps the chat running: a note, not an alarm.
           const usedUp = limitSummary.mode === "remaining" && limitSummary.remainingPercent === 0;

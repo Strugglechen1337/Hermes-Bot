@@ -91,10 +91,11 @@ import {
   fetchCurrentUser,
   fetchProfiles,
   fetchServerUiPreferences,
-  fetchSessionMessages,
+  fetchChatTail,
   looksLikeGroupRoomMessages,
   fetchSessions,
   fetchBotChatSummary,
+  fetchBotChatSummaries,
   fetchShortcutConfig,
   fetchStatus,
   logout,
@@ -958,10 +959,16 @@ export const App: React.FC = () => {
       // refreshed every fourth round (about once a minute), the cheap main-chat summary every round.
       const refreshLists = pollRoundRef.current % 4 === 0;
       pollRoundRef.current += 1;
+      // all main chats in one request; one request per bot only when the batch failed
+      const batch = await fetchBotChatSummaries(
+        currentProfiles.map((p) => ({ name: p.name, isPrivate: isProfilePrivate(p, privateList) }))
+      ).catch(() => null);
       const entries = await Promise.all(
         currentProfiles.map(async (p) => {
           const isPriv = isProfilePrivate(p, privateList);
-          const main = await fetchBotChatSummary(p.name, isPriv ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE).catch(() => null);
+          const main = batch
+            ? batch[p.name] ?? null
+            : await fetchBotChatSummary(p.name, isPriv ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE).catch(() => null);
           let list = sessionListCacheRef.current.get(p.name) ?? null;
           if (refreshLists || !main || !list) {
             list = await fetchSessions(p.name, 8, { excludeBackground: true }).catch(() => list);
@@ -1045,7 +1052,7 @@ export const App: React.FC = () => {
         const stateKey = `${primary.id}:${primary.last_active ?? ""}:${primary.message_count ?? ""}`;
         if (hasSessionNewActivity(primary, existingCursor) && checkedStateRef.current.get(profile.name) !== stateKey) {
           try {
-            const msgs = await fetchSessionMessages(primary.id, profile.name);
+            const msgs = await fetchChatTail(profile.name, primary.id);
             checkedStateRef.current.set(profile.name, stateKey);
             const metrics = extractSessionMetrics(primary);
             const detected = detectUnreadAssistantMessages(
@@ -1197,7 +1204,7 @@ export const App: React.FC = () => {
         if (sid) {
           // Verify via session history that this reply is addressed to the human user
           // and not an internal bot-to-bot DM answer (e.g. Nina replying to Mia).
-          void fetchSessionMessages(sid, resolvedProfile)
+          void fetchChatTail(resolvedProfile, sid)
             .then((msgs) => {
               // A bot answering in a group room: that shows up in the group, not as a message in the bot's chat.
               if (looksLikeGroupRoomMessages(msgs)) return;
@@ -1360,9 +1367,12 @@ export const App: React.FC = () => {
   }
 
   const useSplitBotsLayout = isWideLayout && tab === "bots";
+  // groups get the same two columns on a wide screen: list left, the open group right
+  const useSplitGroupsLayout = isWideLayout && tab === "groups";
+  const useSplitLayout = useSplitBotsLayout || useSplitGroupsLayout;
   const inFullscreenChat =
     (!useSplitBotsLayout && tab === "bots" && Boolean(selectedBotName)) ||
-    (tab === "groups" && Boolean(selectedRoomId));
+    (!useSplitGroupsLayout && tab === "groups" && Boolean(selectedRoomId));
 
   const renderTopbar = () => (
     <header className="topbar">
@@ -1505,7 +1515,7 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div className={`app-shell ${useSplitBotsLayout ? "wide-split" : ""}`}>
+    <div className={`app-shell ${useSplitLayout ? "wide-split" : ""}`}>
       {newMsgToast && (
         <div className="new-msg-toast" role="status" aria-live="polite">
           <button
@@ -1551,7 +1561,42 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {useSplitBotsLayout ? (
+      {useSplitGroupsLayout ? (
+        <div className="desktop-split">
+          <aside className="desktop-sidebar">
+            {renderTopbar()}
+            <div className="desktop-sidebar-scroll">
+              <Suspense fallback={<div className="empty-state"><p>Lade Gruppen…</p></div>}>
+                <GroupsView
+                  profiles={publicProfiles}
+                  avatars={avatars}
+                  unreadByGroup={unreadByGroup}
+                  wsState={wsState}
+                  selectedRoomId={selectedRoomId}
+                  onSelectRoom={handleSelectRoom}
+                  onMarkGroupRead={markGroupRead}
+                  layoutMode="list-only"
+                />
+              </Suspense>
+            </div>
+            <div className="desktop-sidebar-dock">{renderTabbar(true)}</div>
+          </aside>
+          <section className="desktop-main">
+            <Suspense fallback={<div className="empty-state"><p>Lade Gruppe…</p></div>}>
+              <GroupsView
+                profiles={publicProfiles}
+                avatars={avatars}
+                unreadByGroup={unreadByGroup}
+                wsState={wsState}
+                selectedRoomId={selectedRoomId}
+                onSelectRoom={handleSelectRoom}
+                onMarkGroupRead={markGroupRead}
+                layoutMode="chat-only"
+              />
+            </Suspense>
+          </section>
+        </div>
+      ) : useSplitBotsLayout ? (
         <div className="desktop-split">
           <aside className="desktop-sidebar">
             {renderTopbar()}
