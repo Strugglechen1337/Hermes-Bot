@@ -106,8 +106,10 @@ export function splitSpeechChunks(text: string, firstMax = 220, restMax = 700): 
 
 export interface ServerVoices {
   available: boolean;
-  voices: { id: string; label: string }[];
+  voices: { id: string; label: string; engine?: "piper" | "openai" }[];
   assignments: Record<string, string>;
+  /** A key for the ChatGPT voices is stored on the server (the key itself never comes back). */
+  openaiConfigured: boolean;
 }
 
 let voicesCache: ServerVoices | null = null;
@@ -121,12 +123,26 @@ function publishVoices(v: ServerVoices | null): void {
 
 function parseVoices(data: unknown): ServerVoices | null {
   if (!data || typeof data !== "object") return null;
-  const d = data as Partial<ServerVoices>;
+  const d = data as Partial<ServerVoices> & { openai?: { configured?: boolean } };
   return {
     available: Boolean(d.available),
     voices: Array.isArray(d.voices) ? d.voices : [],
     assignments: d.assignments && typeof d.assignments === "object" ? d.assignments : {},
+    openaiConfigured: Boolean(d.openai?.configured),
   };
+}
+
+/** Stores (key) or removes (null) the OpenAI key for the ChatGPT voices on the server. */
+export async function setOpenAiVoiceKey(key: string | null): Promise<void> {
+  const res = await fetch("/api/pocket/tts/openai-key", {
+    method: key ? "PUT" : "DELETE",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    ...(key ? { body: JSON.stringify({ key }) } : {}),
+  });
+  const data = (await res.json().catch(() => ({}))) as { detail?: string };
+  if (!res.ok) throw new Error(data.detail || "Schlüssel konnte nicht gespeichert werden.");
+  publishVoices(parseVoices(data));
 }
 
 export function loadServerVoices(force = false): Promise<ServerVoices | null> {

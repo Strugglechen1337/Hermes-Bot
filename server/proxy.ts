@@ -882,7 +882,7 @@ export async function handleHermesHttpProxy(
     return handlePocketFilesRoute(req, res, config, parsedUrl);
   }
 
-  if (pathname === "/api/pocket/tts" || pathname === "/api/pocket/tts/voices") {
+  if (pathname === "/api/pocket/tts" || pathname === "/api/pocket/tts/voices" || pathname === "/api/pocket/tts/openai-key") {
     return handlePocketTtsRoute(req, res, config, pathname);
   }
 

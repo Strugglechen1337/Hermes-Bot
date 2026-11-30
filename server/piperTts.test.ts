@@ -2,7 +2,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { VOICES, assignVoices, availableVoices, cleanSpeechText, currentAssignments, listBots, loadAssignments } from "./piperTts.js";
+import {
+  OPENAI_VOICES,
+  VOICES,
+  assignVoices,
+  availableVoices,
+  cleanSpeechText,
+  currentAssignments,
+  getOpenAiKey,
+  isValidOpenAiKeyFormat,
+  listBots,
+  loadAssignments,
+  saveOpenAiKey,
+  selectableVoices,
+} from "./piperTts.js";
 
 function fakePiper(models: string[]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-piper-"));
@@ -48,6 +61,24 @@ describe("piper voices", () => {
     const second = currentAssignments({ home, dataDir, dir });
     expect(second.mia).toBe(first.mia);
     expect(second.anna).not.toBe(first.mia);
+  });
+
+  it("offers the ChatGPT voices only with a stored key and never hands them out automatically", () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-data-"));
+    const dir = fakePiper(["de_DE-kerstin-medium"]);
+    expect(selectableVoices({ dir, dataDir }).map((v) => v.id)).toEqual(["kerstin", "kerstin-hell", "kerstin-warm"]);
+    expect(isValidOpenAiKeyFormat("hallo")).toBe(false);
+    expect(isValidOpenAiKeyFormat(`sk-proj-${"a".repeat(40)}`)).toBe(true);
+    saveOpenAiKey(`sk-${"b".repeat(30)}`, dataDir);
+    expect(getOpenAiKey(dataDir)).toBe(`sk-${"b".repeat(30)}`);
+    const ids = selectableVoices({ dir, dataDir }).map((v) => v.id);
+    expect(ids[0]).toBe("openai-marin");
+    expect(ids).toContain("kerstin");
+    expect(Object.values(assignVoices(["default", "mia"], {}, availableVoices(dir)))).not.toContain("openai-marin");
+    fs.writeFileSync(path.join(dataDir, "bot-voices.json"), JSON.stringify({ mia: OPENAI_VOICES[0].id }));
+    expect(loadAssignments(dataDir)).toEqual({ mia: "openai-marin" });
+    saveOpenAiKey(null, dataDir);
+    expect(getOpenAiKey(dataDir)).toBeNull();
   });
 
   it("cleans and caps the text", () => {

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import type { ServerConfig } from "./config.js";
+import { loadDotEnv, type ServerConfig } from "./config.js";
 import { getPushDataDir, verifyHermesSession } from "./push.js";
 import { isSameOriginRequest } from "./security.js";
 
@@ -23,6 +23,9 @@ export interface VoiceDef {
   model: string;
   /** Pitch factor applied with ffmpeg (1 = unchanged). */
   pitch: number;
+  /** "openai": rendered by the OpenAI speech API (the ChatGPT voices), needs a key; default Piper on this server. */
+  engine?: "piper" | "openai";
+  openaiVoice?: string;
 }
 
 export const VOICES: VoiceDef[] = [
@@ -36,6 +39,12 @@ export const VOICES: VoiceDef[] = [
   { id: "ramona-warm", label: "Ramona (warm)", model: "de_DE-ramona-low", pitch: 0.94 },
   { id: "eva-warm", label: "Eva (warm)", model: "de_DE-eva_k-x_low", pitch: 0.94 },
 ];
+
+/** The ChatGPT voices of the OpenAI speech API. Only offered when a key is stored; never handed out automatically. */
+export const OPENAI_VOICES: VoiceDef[] = ["marin", "cedar", "coral", "nova", "shimmer", "sage", "ballad", "alloy", "ash", "echo", "fable", "onyx", "verse"].map(
+  (v) => ({ id: `openai-${v}`, label: `${v[0].toUpperCase()}${v.slice(1)} (ChatGPT)`, model: "", pitch: 1, engine: "openai", openaiVoice: v })
+);
+const ALL_VOICES = [...VOICES, ...OPENAI_VOICES];
 
 export const MAX_TTS_CHARS = 1500;
 const MAX_CACHE_FILES = 400;
@@ -56,6 +65,79 @@ function modelPath(model: string, dir = piperDir()): string {
 export function availableVoices(dir = piperDir()): VoiceDef[] {
   if (!fs.existsSync(path.join(dir, "piper", "piper"))) return [];
   return VOICES.filter((v) => fs.existsSync(modelPath(v.model, dir)) && fs.existsSync(`${modelPath(v.model, dir)}.json`));
+}
+
+// ---- OpenAI key (stored by the app, write-only) ----------------------------------------------------------------
+
+const OPENAI_KEY_RE = /^sk-[A-Za-z0-9_-]{20,300}$/;
+
+function openAiKeyFile(dataDir = getPushDataDir()): string {
+  return path.join(dataDir, "openai-tts-key");
+}
+
+/** The key for the ChatGPT voices: OPENAI_TTS_API_KEY in the environment or the app's .env, else the one saved in the app. */
+export function getOpenAiKey(dataDir?: string): string | null {
+  const fromEnv = process.env.OPENAI_TTS_API_KEY?.trim() || loadDotEnv(path.resolve(process.cwd(), ".env")).OPENAI_TTS_API_KEY?.trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const saved = fs.readFileSync(openAiKeyFile(dataDir), "utf8").trim();
+    return saved || null;
+  } catch {
+    return null;
+  }
+}
+
+export function isValidOpenAiKeyFormat(key: string): boolean {
+  return OPENAI_KEY_RE.test(key);
+}
+
+export function saveOpenAiKey(key: string | null, dataDir?: string): void {
+  const file = openAiKeyFile(dataDir);
+  if (!key) {
+    fs.rmSync(file, { force: true });
+    return;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, key, { mode: 0o600 });
+}
+
+/** Voices a bot can be given: the installed Piper voices, plus the ChatGPT voices when a key is there. */
+export function selectableVoices(opts: { dir?: string; dataDir?: string } = {}): VoiceDef[] {
+  return [...(getOpenAiKey(opts.dataDir) ? OPENAI_VOICES : []), ...availableVoices(opts.dir)];
+}
+
+async function checkOpenAiKey(key: string): Promise<string | null> {
+  try {
+    const res = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
+    if (res.status === 401) return "OpenAI lehnt diesen Schlüssel ab.";
+    if (!res.ok) return `OpenAI antwortet mit Fehler ${res.status}.`;
+    return null;
+  } catch {
+    return "OpenAI ist gerade nicht erreichbar.";
+  }
+}
+
+async function runOpenAi(text: string, voice: VoiceDef, key: string): Promise<Buffer> {
+  const res = await fetch("https://api.openai.com/v1/audio/speech", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.HERMES_POCKET_OPENAI_TTS_MODEL?.trim() || "gpt-4o-mini-tts",
+      voice: voice.openaiVoice,
+      input: text,
+      response_format: "mp3",
+      instructions: "Sprich natürliches, freundliches Deutsch in ruhigem Tempo.",
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) {
+    throw new Error(
+      res.status === 401 ? "OpenAI-Schlüssel ungültig." : res.status === 429 ? "OpenAI-Guthaben oder Limit erreicht." : `OpenAI antwortet mit Fehler ${res.status}.`
+    );
+  }
+  const body = Buffer.from(await res.arrayBuffer());
+  if (body.length === 0) throw new Error("OpenAI hat kein Audio geliefert.");
+  return body;
 }
 
 function sampleRate(model: string, dir = piperDir()): number {
@@ -79,7 +161,7 @@ export function loadAssignments(dataDir?: string): Record<string, string> {
     if (!parsed || typeof parsed !== "object") return {};
     const out: Record<string, string> = {};
     for (const [bot, voice] of Object.entries(parsed as Record<string, unknown>)) {
-      if (SAFE_PROFILE_NAME_RE.test(bot) && typeof voice === "string" && VOICES.some((v) => v.id === voice)) out[bot] = voice;
+      if (SAFE_PROFILE_NAME_RE.test(bot) && typeof voice === "string" && ALL_VOICES.some((v) => v.id === voice)) out[bot] = voice;
     }
     return out;
   } catch {
@@ -232,12 +314,28 @@ function pruneCache(dir: string): void {
 /** MP3 for one piece of text in one voice; identical requests are served from the disk cache. */
 export async function synthesize(text: string, voiceId: string, opts: { dir?: string; dataDir?: string } = {}): Promise<Buffer> {
   const dir = opts.dir ?? piperDir();
-  const voice = availableVoices(dir).find((v) => v.id === voiceId);
+  const openAiVoice = OPENAI_VOICES.find((v) => v.id === voiceId);
+  const key = openAiVoice ? getOpenAiKey(opts.dataDir) : null;
+  const piperFallback = availableVoices(dir)[0];
+  if (openAiVoice && key) {
+    try {
+      return await synthesizeWith(text, openAiVoice, () => runOpenAi(cleanSpeechText(text), openAiVoice, key), opts.dataDir);
+    } catch (err) {
+      // no credit, wrong key, OpenAI down: read with a local voice instead of not at all
+      if (!piperFallback) throw err;
+      return synthesize(text, piperFallback.id, opts);
+    }
+  }
+  const voice = availableVoices(dir).find((v) => v.id === voiceId) ?? (openAiVoice ? piperFallback : undefined);
   if (!voice) throw new Error("Stimme nicht installiert.");
+  return synthesizeWith(text, voice, () => runPiper(cleanSpeechText(text), voice, dir), opts.dataDir);
+}
+
+async function synthesizeWith(text: string, voice: VoiceDef, render: () => Promise<Buffer>, dataDir?: string): Promise<Buffer> {
   const clean = cleanSpeechText(text);
   if (!clean) throw new Error("Kein Text zum Vorlesen.");
   const key = crypto.createHash("sha1").update(`${voice.id}\n${clean}`).digest("hex");
-  const cdir = cacheDir(opts.dataDir);
+  const cdir = cacheDir(dataDir);
   const file = path.join(cdir, `${key}.mp3`);
   try {
     const hit = fs.readFileSync(file);
@@ -249,7 +347,7 @@ export async function synthesize(text: string, voiceId: string, opts: { dir?: st
   }
   const pending = inflight.get(key);
   if (pending) return pending;
-  const job = withSlot(() => runPiper(clean, voice, dir))
+  const job = withSlot(render)
     .then((body) => {
       try {
         fs.mkdirSync(cdir, { recursive: true, mode: 0o700 });
@@ -300,9 +398,45 @@ export async function handlePocketTtsRoute(req: IncomingMessage, res: ServerResp
   }
   const method = (req.method || "GET").toUpperCase();
   const voicesPayload = () => {
-    const voices = availableVoices();
-    return { ok: true, available: voices.length > 0, voices: voices.map((v) => ({ id: v.id, label: v.label })), assignments: currentAssignments() };
+    const voices = selectableVoices();
+    return {
+      ok: true,
+      available: voices.length > 0,
+      voices: voices.map((v) => ({ id: v.id, label: v.label, engine: v.engine ?? "piper" })),
+      assignments: currentAssignments(),
+      openai: { configured: Boolean(getOpenAiKey()) },
+    };
   };
+
+  if (pathname === "/api/pocket/tts/openai-key") {
+    if (method !== "PUT" && method !== "DELETE") {
+      sendJson(res, 405, { error: "method_not_allowed" });
+      return true;
+    }
+    if (!isSameOriginRequest(req)) {
+      sendJson(res, 403, { error: "forbidden_origin" });
+      return true;
+    }
+    if (method === "DELETE") {
+      saveOpenAiKey(null);
+      sendJson(res, 200, voicesPayload());
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const key = typeof body.key === "string" ? body.key.trim() : "";
+    if (!isValidOpenAiKeyFormat(key)) {
+      sendJson(res, 400, { error: "bad_request", detail: "Das sieht nicht nach einem OpenAI-API-Schlüssel aus (beginnt mit sk-)." });
+      return true;
+    }
+    const problem = await checkOpenAiKey(key);
+    if (problem) {
+      sendJson(res, 400, { error: "bad_key", detail: problem });
+      return true;
+    }
+    saveOpenAiKey(key);
+    sendJson(res, 200, voicesPayload());
+    return true;
+  }
 
   if (pathname === "/api/pocket/tts/voices") {
     if (method === "GET") {
@@ -320,7 +454,7 @@ export async function handlePocketTtsRoute(req: IncomingMessage, res: ServerResp
     const body = await readJsonBody(req);
     const bot = typeof body.bot === "string" ? body.bot.trim() : "";
     const voice = typeof body.voice === "string" ? body.voice : "";
-    if (!SAFE_PROFILE_NAME_RE.test(bot) || !availableVoices().some((v) => v.id === voice)) {
+    if (!SAFE_PROFILE_NAME_RE.test(bot) || !selectableVoices().some((v) => v.id === voice)) {
       sendJson(res, 400, { error: "bad_request", detail: "Unbekannter Bot oder unbekannte Stimme." });
       return true;
     }
