@@ -21,6 +21,8 @@ export interface UsageRow {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
+  /** of input + output: tokens of routine runs (source cron); the rest is chats and helpers */
+  routineTokens?: number;
   private?: boolean;
 }
 
@@ -29,19 +31,21 @@ interface RawUsage {
   inp: number;
   out: number;
   cost: number;
+  cron?: number;
 }
 
 async function queryUsage(dbPath: string, sinceSeconds: number): Promise<RawUsage | null> {
   const sql =
     "SELECT COUNT(*) AS sessions, COALESCE(SUM(input_tokens),0) AS inp, COALESCE(SUM(output_tokens),0) AS out, " +
-    "COALESCE(SUM(COALESCE(actual_cost_usd, estimated_cost_usd, 0)),0) AS cost FROM sessions " +
+    "COALESCE(SUM(COALESCE(actual_cost_usd, estimated_cost_usd, 0)),0) AS cost, " +
+    "COALESCE(SUM(CASE WHEN source = 'cron' THEN COALESCE(input_tokens,0) + COALESCE(output_tokens,0) ELSE 0 END),0) AS cron FROM sessions " +
     `WHERE started_at >= ${Math.floor(sinceSeconds)}`;
   try {
     const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-json", dbPath, sql], { timeout: 5000, maxBuffer: 16 * 1024 });
     const rows = JSON.parse((stdout || "").trim() || "[]") as Partial<RawUsage>[];
     const r = rows[0];
     if (!r) return null;
-    return { sessions: Number(r.sessions) || 0, inp: Number(r.inp) || 0, out: Number(r.out) || 0, cost: Number(r.cost) || 0 };
+    return { sessions: Number(r.sessions) || 0, inp: Number(r.inp) || 0, out: Number(r.out) || 0, cost: Number(r.cost) || 0, cron: Number(r.cron) || 0 };
   } catch {
     return null;
   }
@@ -72,6 +76,7 @@ export async function readUsage(
       priv.inputTokens += raw.inp;
       priv.outputTokens += raw.out;
       priv.costUsd += raw.cost;
+      priv.routineTokens = (priv.routineTokens ?? 0) + (raw.cron ?? 0);
     } else {
       rows.push({
         profile: t.profileName,
@@ -80,6 +85,7 @@ export async function readUsage(
         inputTokens: raw.inp,
         outputTokens: raw.out,
         costUsd: Math.round(raw.cost * 100) / 100,
+        routineTokens: raw.cron ?? 0,
       });
     }
   }

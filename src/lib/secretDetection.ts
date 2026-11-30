@@ -421,7 +421,7 @@ export function buildCarrierTrackingUrl(carrier: string, trackingNumber?: string
   return undefined;
 }
 
-function inferPackageProgress(status: string): number {
+export function inferPackageProgress(status: string): number {
   const s = status.trim().toLowerCase();
   if (/zugestellt|delivered|abgeholt|empfangen/.test(s)) return 100;
   if (/zustellung|out for delivery|heute|zustellfahrzeug/.test(s)) return 80;

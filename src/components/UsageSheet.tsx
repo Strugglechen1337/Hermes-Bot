@@ -79,6 +79,11 @@ export const UsageSheet: React.FC<{ open: boolean; onClose: () => void }> = ({ o
                   <div className="usage-bar" aria-hidden="true">
                     <span style={{ width: `${Math.max(2, Math.round((total(r) / max) * 100))}%` }} />
                   </div>
+                  {typeof r.routineTokens === "number" && total(r) > 0 && (
+                    <div className="usage-split">
+                      Chats {formatTokens(Math.max(0, total(r) - r.routineTokens))} · Routinen {formatTokens(r.routineTokens)}
+                    </div>
+                  )}
                   <div className="usage-sub">
                     {r.sessions} {r.sessions === 1 ? "Sitzung" : "Sitzungen"} · gelesen {formatTokens(r.inputTokens)} · geschrieben {formatTokens(r.outputTokens)}
                     {r.costUsd > 0 ? ` · ${r.costUsd.toFixed(2).replace(".", ",")} $` : ""}

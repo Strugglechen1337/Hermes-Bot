@@ -12,6 +12,7 @@ import {
   BarChart3,
   FolderOpen,
   ListChecks,
+  Package,
   Lock,
   LogOut,
   Plug,
@@ -59,6 +60,9 @@ const ChatThemesSheet = lazy(() =>
 );
 const UsageSheet = lazy(() =>
   import("./components/UsageSheet").then((m) => ({ default: m.UsageSheet }))
+);
+const PackagesSheet = lazy(() =>
+  import("./components/PackagesSheet").then((m) => ({ default: m.PackagesSheet }))
 );
 const TasksSheet = lazy(() =>
   import("./components/TasksSheet").then((m) => ({ default: m.TasksSheet }))
@@ -207,6 +211,7 @@ export const App: React.FC = () => {
   const [showBookmarks, setShowBookmarks] = useState(false);
   const [showSharedFiles, setShowSharedFiles] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
+  const [showPackages, setShowPackages] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
   const [showBgGen, setShowBgGen] = useState(false);
   const chatBgVersion = useGroupAvatars([CHAT_BG_ID])[CHAT_BG_ID];
@@ -1450,6 +1455,16 @@ export const App: React.FC = () => {
         <button
           type="button"
           className="topbar-tool"
+          aria-label="Pakete"
+          title="Pakete"
+          onClick={() => setShowPackages(true)}
+        >
+          <Package size={18} />
+          <span aria-hidden="true">Pakete</span>
+        </button>
+        <button
+          type="button"
+          className="topbar-tool"
           aria-label="Gemeinsamer Ordner"
           title="Gemeinsamer Ordner"
           onClick={() => setShowSharedFiles(true)}
@@ -2401,6 +2416,11 @@ export const App: React.FC = () => {
       {showUsage && (
         <Suspense fallback={null}>
           <UsageSheet open={showUsage} onClose={() => setShowUsage(false)} />
+        </Suspense>
+      )}
+      {showPackages && (
+        <Suspense fallback={null}>
+          <PackagesSheet open={showPackages} onClose={() => setShowPackages(false)} />
         </Suspense>
       )}
       {showTasks && (

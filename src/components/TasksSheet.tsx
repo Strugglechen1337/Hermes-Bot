@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarClock, CheckCircle2, Loader2, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, Loader2, Sun, X } from "lucide-react";
 import type { HermesCronJob, HermesProfile } from "../../shared/types";
 import { getBotVisual } from "../lib/botTheme";
 import { formatRelativeTime, formatUpcoming, toTimestampMs } from "../lib/format";
-import { fetchCronJobs } from "../lib/hermesApi";
+import { fetchCronJobs, fetchToday, type TodayRunDto } from "../lib/hermesApi";
+import { countToday, notableRuns, todayLine } from "../lib/todaySummary";
 import { useBotActivity } from "../lib/useBotActivity";
 import { workLabel } from "../lib/liveActivity";
 import { resolveHandoffTarget } from "../lib/botHandoff";
@@ -28,6 +29,8 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
   const [error, setError] = useState(false);
   const names = useMemo(() => profiles.map((p) => p.name), [profiles]);
   const activity = useBotActivity(names, 4000, open);
+  // what the bots did today: every routine run (reported, silent, skipped, failed) and your chat messages
+  const [today, setToday] = useState<{ runs: TodayRunDto[]; chatMessages: Record<string, number> } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -40,6 +43,11 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
       .catch(() => {
         if (!cancelled) setError(true);
       });
+    void fetchToday()
+      .then((t) => {
+        if (!cancelled) setToday(t);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -57,13 +65,14 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
         .slice(0, 6),
     [visibleJobs]
   );
-  const recent = useMemo(
+  // today's runs of the bots shown here (private and hidden ones stay out)
+  const todayRuns = useMemo(() => (today?.runs || []).filter((r) => byName.has(r.bot)), [today, byName]);
+  const todayChats = useMemo(
     () =>
-      visibleJobs
-        .filter((j) => toTimestampMs(j.last_run_at) !== null)
-        .sort((a, b) => (toTimestampMs(b.last_run_at) ?? 0) - (toTimestampMs(a.last_run_at) ?? 0))
-        .slice(0, 6),
-    [visibleJobs]
+      Object.entries(today?.chatMessages || {})
+        .filter(([bot]) => byName.has(bot))
+        .sort((a, b) => b[1] - a[1]),
+    [today, byName]
   );
 
   const row = (job: HermesCronJob, mode: "next" | "last") => {
@@ -135,12 +144,40 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
       )}
 
       <div className="task-section-title">
-        <CheckCircle2 size={14} /> Zuletzt gelaufen
+        <Sun size={14} /> Heute
       </div>
-      {recent.length === 0 ? (
-        <p className="settings-hint">Noch nichts gelaufen.</p>
+      {today === null ? (
+        <p className="settings-hint">Lädt…</p>
       ) : (
-        <div className="task-list">{recent.map((j) => row(j, "last"))}</div>
+        <>
+          <p className="today-line">{todayLine(countToday(todayRuns))}</p>
+          {todayChats.length > 0 && (
+            <p className="today-line muted">
+              Du hast geschrieben mit{" "}
+              {todayChats.map(([bot, n]) => `${getBotVisual(byName.get(bot)!).label} (${n})`).join(", ")}
+            </p>
+          )}
+          {notableRuns(todayRuns).length > 0 && (
+            <div className="task-list">
+              {notableRuns(todayRuns).map((r) => {
+                const profile = byName.get(r.bot)!;
+                const visual = getBotVisual(profile);
+                const failed = r.outcome === "failed";
+                return (
+                  <button key={`${r.bot}-${r.at}-${r.routine}`} type="button" className="task-row" onClick={() => onOpenBot(r.bot)}>
+                    <BotAvatar visual={visual} imageUrl={avatars[r.bot]} size="xs" />
+                    <span className="task-row-main">
+                      <span className="task-row-title">{r.routine}</span>
+                      <span className="task-row-sub">{failed ? "Lauf fehlgeschlagen" : r.preview || visual.label}</span>
+                    </span>
+                    <span className={`task-row-time${failed ? " err" : ""}`}>{formatRelativeTime(r.at * 1000)}</span>
+                    {failed ? <AlertTriangle size={15} className="task-err" /> : <CheckCircle2 size={15} className="task-ok" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </Sheet>
   );

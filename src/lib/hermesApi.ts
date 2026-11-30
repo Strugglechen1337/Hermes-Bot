@@ -1262,6 +1262,8 @@ export interface UsageRowDto {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
+  /** of input + output: routine runs; the rest is chats and helpers */
+  routineTokens?: number;
   private?: boolean;
 }
 
@@ -1278,4 +1280,38 @@ export interface SharedSearchHitDto extends SharedFileEntry {
 export async function searchSharedFiles(query: string): Promise<SharedSearchHitDto[]> {
   const data = await requestJson<{ results?: SharedSearchHitDto[] }>(`/api/pocket/files?q=${encodeURIComponent(query)}`);
   return Array.isArray(data.results) ? data.results : [];
+}
+
+/** A shipment from a bot's package list (see server/insights.ts). */
+export interface PackageEntryDto {
+  bot: string;
+  botLabel: string;
+  shop: string;
+  product: string;
+  status: string;
+  arrival: string | null;
+  carrier: string | null;
+  orderNumber: string | null;
+  trackingNumber: string | null;
+  delivered: boolean;
+}
+
+export async function fetchPackages(): Promise<{ packages: PackageEntryDto[]; updatedAt: number | null }> {
+  const data = await requestJson<{ packages?: PackageEntryDto[]; updatedAt?: number | null }>("/api/pocket/packages");
+  return { packages: Array.isArray(data.packages) ? data.packages : [], updatedAt: data.updatedAt ?? null };
+}
+
+export interface TodayRunDto {
+  bot: string;
+  botLabel: string;
+  routine: string;
+  at: number;
+  outcome: "reported" | "silent" | "skipped" | "failed";
+  tokens: number;
+  preview: string;
+}
+
+export async function fetchToday(): Promise<{ runs: TodayRunDto[]; chatMessages: Record<string, number> }> {
+  const data = await requestJson<{ runs?: TodayRunDto[]; chatMessages?: Record<string, number> }>("/api/pocket/today");
+  return { runs: Array.isArray(data.runs) ? data.runs : [], chatMessages: data.chatMessages || {} };
 }

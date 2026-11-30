@@ -20,7 +20,7 @@ export interface RoutineUsage {
   skipped: number;
   /** ran but had nothing to report ([SILENT] / NO_REPLY) */
   silent: number;
-  /** tokens read and written, cached ones included */
+  /** tokens read and written (as the usage sheet counts them; cheap cached reads not included) */
   tokens: number;
   lastAt: number | null;
   /** end reason of the newest run, e.g. "cron_complete", "cron_suppressed", "cron_failed" */
@@ -61,7 +61,7 @@ export function usageFromRows(rows: CronSessionRow[]): Record<string, RoutineUsa
 async function readProfileRows(hermesHome: string, profile: string): Promise<CronSessionRow[]> {
   const sql =
     "SELECT COALESCE(s.title,''), COALESCE(s.end_reason,''), " +
-    "COALESCE(s.input_tokens,0)+COALESCE(s.cache_read_tokens,0)+COALESCE(s.output_tokens,0), COALESCE(s.started_at,0), " +
+    "COALESCE(s.input_tokens,0)+COALESCE(s.output_tokens,0), COALESCE(s.started_at,0), " +
     "replace(COALESCE((SELECT substr(TRIM(m.content),1,12) FROM messages m WHERE m.session_id = s.id AND m.role = 'assistant' " +
     "AND TRIM(COALESCE(m.content,'')) <> '' ORDER BY m.id DESC LIMIT 1),''), char(10), ' ') " +
     `FROM sessions s WHERE s.source = 'cron' AND s.started_at > strftime('%s','now','-${DAYS} days')`;
