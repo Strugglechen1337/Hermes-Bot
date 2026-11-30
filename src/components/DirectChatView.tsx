@@ -23,6 +23,7 @@ import {
   KeyRound,
   Lock,
   MessageSquarePlus,
+  ClipboardList,
   Mic,
   MoreHorizontal,
   Paperclip,
@@ -111,6 +112,7 @@ import { PRIVATE_CHAT_TITLE } from "../lib/privateVault";
 import { notifyIfBackgrounded } from "../lib/pushClient";
 import { isTtsSupported, primeAudio, speakReply, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
 import { getVoiceReplySettings, isVoiceMessage, shouldSpeakReply, voiceMessageText } from "../lib/voiceMessages";
+import { HANDOVER_REQUEST, handoverMessage } from "../lib/handover";
 import {
   detectBotSecretForm,
   detectBotVaultRequest,
@@ -180,7 +182,7 @@ export interface DirectChatViewProps {
   allProfiles: HermesProfile[];
   isPrivateBot?: boolean;
   hideBackButton?: boolean;
-  draftPrefill?: { botName: string; text: string; id: number } | null;
+  draftPrefill?: { botName: string; text: string; id: number; autoSend?: boolean } | null;
   onConsumeDraftPrefill?: () => void;
   onForwardToBot?: (targetBotName: string, text: string) => void;
   initialSessionId?: string | null;
@@ -378,6 +380,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   useEffect(() => {
     if (!draftPrefill || draftPrefill.botName !== profile.name) return;
     setInput(draftPrefill.text);
+    if (draftPrefill.autoSend) pendingAutoSendRef.current = draftPrefill.text;
     onConsumeDraftPrefill?.();
     requestAnimationFrame(() => {
       if (textareaRef.current) {
@@ -410,6 +413,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   /** The last message I sent was a voice message, so its reply may be read aloud. */
   const lastSentVoiceRef = useRef(false);
   const handleSendRef = useRef<(text?: string) => Promise<void>>(async () => undefined);
+  const pendingAutoSendRef = useRef<string | null>(null);
+  const [autoSendNonce, setAutoSendNonce] = useState(0);
+  /** "Neuer Chat mit Übergabe": the bot is writing the summary in the old chat. */
+  const handoverPendingRef = useRef(false);
+  const [handoverBusy, setHandoverBusy] = useState(false);
+  /** The finished summary ("" when it failed), picked up by an effect that opens the new chat. */
+  const [handoverSummary, setHandoverSummary] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [replyTo, setReplyTo] = useState<{ author: string; excerpt: string } | null>(null);
@@ -779,6 +789,47 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   activeSessionRef.current = activeSessionId;
   handleSendRef.current = handleSend;
+
+  // An approval answer is sent on its own as soon as the chat has loaded and the live connection is up.
+  useEffect(() => {
+    if (!pendingAutoSendRef.current || loadingChat || wsState !== "connected") return;
+    const text = pendingAutoSendRef.current;
+    pendingAutoSendRef.current = null;
+    void handleSendRef.current(text);
+  }, [loadingChat, wsState, draftPrefill, autoSendNonce]);
+
+  /** Long chat: the bot sums up what matters, then a new chat starts with that summary as its first message. */
+  async function startNewChatWithHandover() {
+    if (!activeSessionId || wsState !== "connected" || isStreaming || handoverBusy) {
+      await startNewChat();
+      return;
+    }
+    handoverPendingRef.current = true;
+    setHandoverBusy(true);
+    // no answer within 3 minutes: start the new chat anyway, just without the summary
+    window.setTimeout(() => {
+      if (!handoverPendingRef.current) return;
+      handoverPendingRef.current = false;
+      setHandoverSummary("");
+    }, 180_000);
+    await handleSend(HANDOVER_REQUEST);
+  }
+
+  useEffect(() => {
+    if (handoverSummary === null) return;
+    const summary = handoverSummary;
+    setHandoverSummary(null);
+    void (async () => {
+      await startNewChat();
+      if (summary) {
+        pendingAutoSendRef.current = handoverMessage(summary);
+        setAutoSendNonce((n) => n + 1);
+      }
+      setHandoverBusy(false);
+    })();
+    // startNewChat is a plain function of this render; only the summary triggers this
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handoverSummary]);
 
   const handleMessagesScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -1636,7 +1687,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         setIsStreaming(false);
         setActiveTool(null);
         setLiveStatus(null);
-        if (!errMsg && finalText.trim() && !/^(?:\[SILENT\]|NO_REPLY)$/i.test(finalText.trim())) {
+        if (handoverPendingRef.current) {
+          handoverPendingRef.current = false;
+          setHandoverSummary(errMsg ? "" : finalText.trim());
+        } else if (!errMsg && finalText.trim() && !/^(?:\[SILENT\]|NO_REPLY)$/i.test(finalText.trim())) {
           if (shouldSpeakReply(getVoiceReplySettings(profile.name), lastSentVoiceRef.current)) {
             speakReply(`reply-${Date.now()}`, stripSecretRequestTag(finalText) || finalText, profile.name);
           } else {
@@ -3348,7 +3402,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             </button>
           </div>
         )}
+        {handoverBusy && (
+          <div className="long-chat-hint" role="status">
+            <span className="long-chat-hint-text">{visual.label} fasst zusammen, dann startet der neue Chat…</span>
+          </div>
+        )}
         {activeSessionId &&
+          !handoverBusy &&
           dismissedLongChatSid !== activeSessionId &&
           !isStreaming &&
           ((usage.contextPercent ?? 0) >= LONG_CHAT_CONTEXT_PERCENT ||
@@ -3357,12 +3417,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             <div className="long-chat-hint" role="note">
               <span
                 className="long-chat-hint-text"
-                title="Antworten werden langsamer und teurer. Der alte Chat bleibt im Verlauf."
+                title="Antworten werden langsamer und teurer. Der neue Chat bekommt eine Zusammenfassung, der alte bleibt im Verlauf."
               >
                 Langer Chat – wird langsamer
               </span>
-              <button type="button" className="long-chat-hint-btn" onClick={() => void startNewChat()}>
-                Neuer Chat
+              <button type="button" className="long-chat-hint-btn" onClick={() => void startNewChatWithHandover()}>
+                Neu mit Übergabe
               </button>
               <button
                 type="button"
@@ -3938,6 +3998,9 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
           ];
           const chatTiles: Tile[] = [
             { key: "new", icon: <MessageSquarePlus size={20} />, label: "Neuer Chat", run: () => void startNewChat() },
+            ...(activeSessionId && messages.length > 4
+              ? [{ key: "handover", icon: <ClipboardList size={20} />, label: "Neu mit Übergabe", run: () => void startNewChatWithHandover() }]
+              : []),
             {
               key: "search",
               icon: <Search size={20} />,

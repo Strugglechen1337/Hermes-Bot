@@ -37,6 +37,7 @@ export const AUTONOMOUS_BOT_GUIDANCE = `${AUTONOMOUS_GUIDANCE_HEADING}
   1. **E-Mails** senden, beantworten, weiterleiten oder löschen (sowie externe Nachrichten an Dritte),
   2. **Wichtige Daten, Dateien, Datenbanken, Backups oder Dienste** löschen oder zerstören,
   3. **Verbindliche Käufe/Zahlungen** (immer letzte Bestellübersicht bestätigen lassen).
+- **Freigabe per Push:** Brauchst du das OK des Nutzers, sprichst aber gerade nicht direkt mit ihm (Auftrag eines anderen Bots per \`message_agent\`, Routine, Hintergrundaufgabe), dann prüfe zuerst alles, was nur liest, und rufe danach \`~/hermes-pocket/bin/ask-approval --bot "<dein-profil>" --title "<Was passieren soll, kurz>" --detail "<Was genau passiert, warum, Risiko>"\` auf. Der Nutzer bekommt eine Push-Nachricht und tippt „Freigeben“ oder „Ablehnen“; die Antwort kommt als seine eigene Nachricht in deinen Chat (\`✅ Freigegeben: …\` oder \`❌ Abgelehnt: …\`). Führe die Aktion erst danach aus und sag dem auftraggebenden Bot, dass die Freigabe beim Nutzer liegt. Nicht für Dinge, die du ohnehin ohne Rückfrage tun darfst.
 - **Kompakte Rückfragen:** Wenn wirklich eine echte Entscheidung nicht ableitbar ist, nutze eine kurze antippbare Rückfrage (\`clarify\`) statt langer Textfragen. Diese Arbeitsweise ergänzt bestehende Rollenregeln für den Alltag in Hermes Pocket und ersetzt kleinteilige Zwischenfreigaben.`;
 
 /**

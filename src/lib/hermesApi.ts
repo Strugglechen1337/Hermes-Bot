@@ -1301,6 +1301,29 @@ export async function fetchPackages(): Promise<{ packages: PackageEntryDto[]; up
   return { packages: Array.isArray(data.packages) ? data.packages : [], updatedAt: data.updatedAt ?? null };
 }
 
+export interface ApprovalDto {
+  id: string;
+  bot: string;
+  title: string;
+  detail: string;
+  createdAt: number;
+  status: "pending" | "approved" | "declined";
+  decidedAt?: number;
+}
+
+export async function fetchApprovals(): Promise<ApprovalDto[]> {
+  const data = await requestJson<{ approvals?: ApprovalDto[] }>("/api/pocket/approvals");
+  return Array.isArray(data.approvals) ? data.approvals : [];
+}
+
+export async function decideApproval(id: string, decision: "approve" | "decline"): Promise<ApprovalDto> {
+  const data = await requestJson<{ approval: ApprovalDto }>(`/api/pocket/approvals/${encodeURIComponent(id)}`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+  return data.approval;
+}
+
 export interface TodayRunDto {
   bot: string;
   botLabel: string;

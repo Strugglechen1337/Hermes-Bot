@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Ask the user for an OK in Hermes Pocket (push + card in the app).
+
+The answer arrives later as the user's own message in this bot's chat:
+"✅ Freigegeben: <title>" or "❌ Abgelehnt: <title>".
+"""
+import argparse, json, os, sys, urllib.request
+
+p = argparse.ArgumentParser()
+p.add_argument("--bot", required=True, help="your profile name, e.g. clara-it")
+p.add_argument("--title", required=True, help="short: what should happen")
+p.add_argument("--detail", default="", help="what exactly happens and why")
+args = p.parse_args()
+
+app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+token_path = os.path.join(app_dir, ".data", "bot-push-token")
+if not os.path.isfile(token_path):
+    print("Hermes Pocket ist noch nicht eingerichtet (Push einmal in der App aktivieren).", file=sys.stderr)
+    sys.exit(1)
+token = open(token_path, encoding="utf-8").read().strip()
+port = os.environ.get("HERMES_POCKET_PORT", "9135")
+payload = json.dumps({"bot": args.bot, "title": args.title, "detail": args.detail}).encode("utf-8")
+req = urllib.request.Request(
+    f"http://127.0.0.1:{port}/api/pocket/approvals",
+    data=payload,
+    headers={"Content-Type": "application/json", "X-Pocket-Push-Token": token},
+    method="POST",
+)
+try:
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+except urllib.error.HTTPError as err:
+    print(err.read().decode("utf-8", "replace"), file=sys.stderr)
+    sys.exit(1)
+print(f"Freigabe angefragt ({data['approval']['id']}). Warte auf die Antwort des Nutzers in deinem Chat, fuehre bis dahin nichts aus.")

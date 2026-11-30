@@ -306,6 +306,11 @@ function hasValidBotPushToken(req: IncomingMessage, store: PushStoreFile): boole
   }
 }
 
+/** True when the request carries the local bot token (the helper scripts in `bin/` on this server). */
+export function isBotPushTokenRequest(req: IncomingMessage): boolean {
+  return hasValidBotPushToken(req, ensureStore());
+}
+
 /** `<hermes home>/profiles/<bot>/assets/avatar.*` (the main bot "default" keeps it in `<hermes home>/assets`). */
 export function findBotAvatarFile(bot: string, hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes")): string | null {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(bot)) return null;

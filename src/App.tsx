@@ -117,6 +117,9 @@ import { UiGroup, UiRow, UiRowExtra } from "./components/UiList";
 import { CHAT_BG_ID } from "./components/ChatBackground";
 import { useGroupAvatars } from "./lib/groupAvatars";
 import { runBackupNow, type BackupStatusDto } from "./lib/hermesApi";
+import { decideApproval, fetchApprovals, type ApprovalDto } from "./lib/hermesApi";
+import { approvalReplyText, pendingApprovals } from "./lib/approvals";
+import { ApprovalCard } from "./components/ApprovalCard";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
 import {
   getStoredVaultPinHash,
@@ -227,7 +230,12 @@ export const App: React.FC = () => {
     botName: string;
     text: string;
     id: number;
+    /** Send right away once the chat is ready (an approval answer), instead of only filling the field. */
+    autoSend?: boolean;
   } | null>(null);
+  const [approvals, setApprovals] = useState<ApprovalDto[]>([]);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
   const [pushTargetSession, setPushTargetSession] = useState<{
     botName: string;
     sessionId: string | null;
@@ -773,6 +781,52 @@ export const App: React.FC = () => {
       setDraftPrefill({ botName: targetBotName, text, id: Date.now() });
     },
     [markBotRead]
+  );
+
+  // Approvals: loaded on start, when the app comes back to the front (e.g. from the push) and every 30 s.
+  const loadApprovals = useCallback(() => {
+    void fetchApprovals()
+      .then(setApprovals)
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    loadApprovals();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") loadApprovals();
+    }, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadApprovals();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [loadApprovals]);
+
+  const openApprovals = pendingApprovals(approvals);
+  const currentApproval = openApprovals[0] ?? null;
+
+  const handleDecideApproval = useCallback(
+    async (approval: ApprovalDto, decision: "approve" | "decline") => {
+      setApprovalBusy(true);
+      setApprovalError(null);
+      try {
+        const decided = await decideApproval(approval.id, decision);
+        setApprovals((prev) => prev.map((a) => (a.id === decided.id ? decided : a)));
+        // the answer goes into the bot's own chat as the user's message
+        setTab("bots");
+        setSelectedBotName(approval.bot);
+        markBotRead(approval.bot);
+        setDraftPrefill({ botName: approval.bot, text: approvalReplyText(approval, decision), id: Date.now(), autoSend: true });
+      } catch (err) {
+        setApprovalError(err instanceof Error ? err.message : "Entscheidung konnte nicht gespeichert werden.");
+        loadApprovals();
+      } finally {
+        setApprovalBusy(false);
+      }
+    },
+    [loadApprovals, markBotRead]
   );
 
   const handleSelectRoom = useCallback(
@@ -1567,7 +1621,27 @@ export const App: React.FC = () => {
 
   return (
     <div className={`app-shell ${useSplitLayout ? "wide-split" : ""}`}>
-      {newMsgToast && (
+      {currentApproval && (
+        <ApprovalCard
+          key={currentApproval.id}
+          approval={currentApproval}
+          visual={getBotVisual(
+            profiles.find((p) => p.name === currentApproval.bot) || {
+              name: currentApproval.bot,
+              display_name: currentApproval.bot,
+              bot_title: currentApproval.bot,
+              description: "",
+              model: null,
+            }
+          )}
+          avatarUrl={avatars[currentApproval.bot]}
+          more={openApprovals.length - 1}
+          busy={approvalBusy}
+          error={approvalError}
+          onDecide={(decision) => void handleDecideApproval(currentApproval, decision)}
+        />
+      )}
+      {newMsgToast && !currentApproval && (
         <div className="new-msg-toast" role="status" aria-live="polite">
           <button
             type="button"

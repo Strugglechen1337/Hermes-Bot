@@ -13,6 +13,7 @@ import { handlePocketImageGenRoute } from "./imageGen.js";
 import { handlePocketLinkPreviewRoute } from "./linkPreview.js";
 import { handlePocketMemoryRoute } from "./botMemory.js";
 import { handlePocketTtsRoute } from "./piperTts.js";
+import { handlePocketApprovalsRoute } from "./approvals.js";
 import { handlePocketBotActivityRoute } from "./botActivity.js";
 import { handlePocketBotChatRoute } from "./botChat.js";
 import { slimMessagesBody } from "./slimMessages.js";
@@ -884,6 +885,10 @@ export async function handleHermesHttpProxy(
 
   if (pathname === "/api/pocket/tts" || pathname === "/api/pocket/tts/voices" || pathname === "/api/pocket/tts/openai-key") {
     return handlePocketTtsRoute(req, res, config, pathname);
+  }
+
+  if (pathname === "/api/pocket/approvals" || pathname.startsWith("/api/pocket/approvals/")) {
+    return handlePocketApprovalsRoute(req, res, config, pathname);
   }
 
   if (pathname === "/api/pocket/memory") {

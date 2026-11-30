@@ -89,7 +89,7 @@ interface BotsViewProps {
   wsState: WsConnectionState;
   selectedBotName: string | null;
   layoutMode?: "mobile" | "list-only" | "chat-only";
-  draftPrefill?: { botName: string; text: string; id: number } | null;
+  draftPrefill?: { botName: string; text: string; id: number; autoSend?: boolean } | null;
   pushTargetSession?: { botName: string; sessionId: string | null; nonce: number } | null;
   openCreateTrigger?: number;
   createAsPrivate?: boolean;
