@@ -175,6 +175,19 @@ function unlockAudio(): HTMLAudioElement {
   return audioEl;
 }
 
+/** Call inside a tap when a reply should be read aloud later (iOS only lets an element play after a tap). */
+export function primeAudio(): void {
+  if (typeof Audio === "undefined") return;
+  if (currentlySpeakingKey) return;
+  unlockAudio();
+}
+
+/** Reads a finished reply aloud without a tap (works once primeAudio ran in an earlier tap). */
+export function speakReply(key: string, rawText: string, bot: string): void {
+  if (currentlySpeakingKey === key) return;
+  toggleSpeakText(key, rawText, { bot });
+}
+
 async function fetchChunk(text: string, target: { bot?: string; voice?: string }): Promise<Blob> {
   const res = await fetch("/api/pocket/tts", {
     method: "POST",

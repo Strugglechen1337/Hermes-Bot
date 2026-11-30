@@ -8,6 +8,7 @@ import {
   Cpu,
   EyeOff,
   Lock,
+  Mic,
   Monitor,
   Pencil,
   Pin,
@@ -30,6 +31,7 @@ import { ImageGenSheet } from "./ImageGenSheet";
 import { MemorySheet } from "./MemorySheet";
 import { VoicePickerSheet } from "./VoicePickerSheet";
 import { subscribeServerVoices, type ServerVoices } from "../lib/tts";
+import { getVoiceReplySettings, setVoiceReplySettings, subscribeVoiceReplySettings } from "../lib/voiceMessages";
 
 export interface BotManageSheetProps {
   profile: HermesProfile;
@@ -112,6 +114,11 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
   const [showVoice, setShowVoice] = useState(false);
   const [serverVoices, setServerVoices] = useState<ServerVoices | null>(null);
   useEffect(() => subscribeServerVoices(setServerVoices), []);
+  const [voiceReplies, setVoiceReplies] = useState(() => getVoiceReplySettings(profile.name));
+  useEffect(() => {
+    setVoiceReplies(getVoiceReplySettings(profile.name));
+    return subscribeVoiceReplySettings(() => setVoiceReplies(getVoiceReplySettings(profile.name)));
+  }, [profile.name]);
   const voiceLabel = serverVoices?.available
     ? serverVoices.voices.find((v) => v.id === serverVoices.assignments[profile.name])?.label ?? "wählen"
     : "Gerätestimme";
@@ -240,6 +247,19 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
           label="Stimme"
           value={voiceLabel}
           onClick={() => setShowVoice(true)}
+        />
+        <UiSwitchRow
+          icon={<Mic size={18} />}
+          label="Sprachnachrichten mit Stimme beantworten"
+          hint="Im Chat: Mikrofon tippen, sprechen, ↑ senden"
+          checked={voiceReplies.afterVoice}
+          onChange={() => setVoiceReplySettings(profile.name, { ...voiceReplies, afterVoice: !voiceReplies.afterVoice })}
+        />
+        <UiSwitchRow
+          icon={<Volume2 size={18} />}
+          label="Jede Antwort vorlesen"
+          checked={voiceReplies.always}
+          onChange={() => setVoiceReplySettings(profile.name, { ...voiceReplies, always: !voiceReplies.always })}
         />
       </UiGroup>
 

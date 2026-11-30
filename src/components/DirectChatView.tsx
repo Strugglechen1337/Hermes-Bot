@@ -109,7 +109,8 @@ import {
 import { hermesWs, type WsConnectionState } from "../lib/hermesWs";
 import { PRIVATE_CHAT_TITLE } from "../lib/privateVault";
 import { notifyIfBackgrounded } from "../lib/pushClient";
-import { isTtsSupported, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
+import { isTtsSupported, primeAudio, speakReply, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
+import { getVoiceReplySettings, isVoiceMessage, shouldSpeakReply, voiceMessageText } from "../lib/voiceMessages";
 import {
   detectBotSecretForm,
   detectBotVaultRequest,
@@ -404,6 +405,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  /** The running recording should be sent as a voice message (not put into the text field). */
+  const sendVoiceRef = useRef(false);
+  /** The last message I sent was a voice message, so its reply may be read aloud. */
+  const lastSentVoiceRef = useRef(false);
+  const handleSendRef = useRef<(text?: string) => Promise<void>>(async () => undefined);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [replyTo, setReplyTo] = useState<{ author: string; excerpt: string } | null>(null);
@@ -719,6 +725,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         stream.getTracks().forEach((t) => t.stop());
         mediaRecRef.current = null;
         const blob = new Blob(audioChunksRef.current, { type: rec.mimeType || "audio/mp4" });
+        const asVoiceMessage = sendVoiceRef.current;
+        sendVoiceRef.current = false;
         if (blob.size < 200) {
           setVoiceActive("idle");
           return;
@@ -726,7 +734,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         setVoiceActive("transcribing");
         void transcribeAudioBlob(blob, profile.name)
           .then(({ transcript }) => {
-            if (transcript) {
+            if (transcript && asVoiceMessage) {
+              void handleSendRef.current(voiceMessageText(transcript));
+            } else if (asVoiceMessage) {
+              setChatError("In der Sprachnachricht war nichts zu verstehen.");
+            } else if (transcript) {
               setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
               requestAnimationFrame(() => {
                 if (textareaRef.current) autoResizeInput(textareaRef.current);
@@ -743,6 +755,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           .finally(() => setVoiceActive("idle"));
       };
       mediaRecRef.current = rec;
+      sendVoiceRef.current = false;
       setVoiceActive("recording");
       rec.start(250);
     } catch {
@@ -751,7 +764,21 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
   }, [profile.name, voiceActive]);
 
+  /** Ends the recording and sends it as a voice message; the reply can then be read aloud. */
+  const handleSendVoiceMessage = useCallback(() => {
+    if (voiceActive !== "recording" || !mediaRecRef.current) return;
+    primeAudio();
+    sendVoiceRef.current = true;
+    try {
+      mediaRecRef.current.stop();
+    } catch {
+      sendVoiceRef.current = false;
+      setVoiceActive("idle");
+    }
+  }, [voiceActive]);
+
   activeSessionRef.current = activeSessionId;
+  handleSendRef.current = handleSend;
 
   const handleMessagesScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -1610,8 +1637,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         setActiveTool(null);
         setLiveStatus(null);
         if (!errMsg && finalText.trim() && !/^(?:\[SILENT\]|NO_REPLY)$/i.test(finalText.trim())) {
-          playReceiveSound();
+          if (shouldSpeakReply(getVoiceReplySettings(profile.name), lastSentVoiceRef.current)) {
+            speakReply(`reply-${Date.now()}`, stripSecretRequestTag(finalText) || finalText, profile.name);
+          } else {
+            playReceiveSound();
+          }
         }
+        lastSentVoiceRef.current = false;
         setMessages((prev) => {
           const next = [...prev];
           const last = next[next.length - 1];
@@ -2027,6 +2059,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
     setChatError(null);
     playSendSound();
+    lastSentVoiceRef.current = isVoiceMessage(rawText);
+    if (shouldSpeakReply(getVoiceReplySettings(profile.name), lastSentVoiceRef.current)) primeAudio();
     setInput("");
     saveBotDraft(profile.name, "");
     setReplyTo(null);
@@ -3520,7 +3554,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             }}
             placeholder={
               voiceActive === "recording"
-                ? "Sprich jetzt… (Mikrofon zum Beenden tippen)"
+                ? "Sprich… ↑ Sprachnachricht · 🎤 als Text"
                 : voiceActive === "transcribing"
                   ? "Transkribiere…"
                   : uploadingAttachments
@@ -3532,12 +3566,22 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             type="button"
             className={`composer-mic-btn${voiceActive === "recording" ? " recording" : ""}`}
             disabled={voiceActive === "transcribing"}
-            aria-label={voiceActive === "recording" ? "Aufnahme beenden" : "Spracheingabe starten"}
+            aria-label={voiceActive === "recording" ? "Aufnahme als Text einfügen" : "Spracheingabe starten"}
             onClick={() => void handleToggleVoice()}
           >
             <Mic size={17} />
           </button>
-          {isStreaming && !input.trim() && attachments.length === 0 ? (
+          {voiceActive === "recording" ? (
+            <button
+              type="button"
+              className="send-btn voice"
+              aria-label="Als Sprachnachricht senden"
+              disabled={wsState !== "connected"}
+              onClick={handleSendVoiceMessage}
+            >
+              <ArrowUp size={18} strokeWidth={2.5} />
+            </button>
+          ) : isStreaming && !input.trim() && attachments.length === 0 ? (
             <button
               type="button"
               className="send-btn stop"
