@@ -1,6 +1,6 @@
 {
   "name": "hermes-pocket",
-  "version": "4.16.0",
+  "version": "4.17.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "lucide-react": "^0.469.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "web-push": "^4.0.0",

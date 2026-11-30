@@ -836,12 +836,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   // Keep the viewport pinned to the latest message ONLY while the user is already
   // near the bottom — never fight the user when they scroll up during streaming
-  useEffect(() => {
-    if (loadingChat) return;
-    if (isNearBottomRef.current) {
-      scrollToBottom();
-    }
-  }, [loadingChat, isStreaming, messages, scrollToBottom]);
+  // Pinned before the browser paints: when the cached chat is swapped for the loaded one (or new messages
+  // arrive) the list never shows a frame at the old scroll position, which made opening a chat twitch.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !isNearBottomRef.current) return;
+    if (loadingChat && messages.length === 0) return;
+    el.scrollTop = el.scrollHeight;
+  }, [loadingChat, isStreaming, messages]);
 
   // Always jump to latest message when mobile keyboard opens
   useEffect(() => {

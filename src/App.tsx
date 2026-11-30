@@ -1144,6 +1144,10 @@ export const App: React.FC = () => {
         if (!finalText || isSilentBotAck(finalText)) return;
         const now = Date.now();
         const sid = ev.sessionId;
+        // Only chats the app shows count: a reply in the bot's Telegram chat or a helper session would
+        // light up the badge although nothing new appears when the chat is opened. A brand-new chat of
+        // the bot's is caught by the next poll.
+        if (sid && !sessionToProfileRef.current.has(sid)) return;
         if (sid) {
           // Verify via session history that this reply is addressed to the human user
           // and not an internal bot-to-bot DM answer (e.g. Nina replying to Mia).

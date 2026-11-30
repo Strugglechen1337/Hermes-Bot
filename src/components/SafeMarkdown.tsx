@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { Suspense, lazy, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, ExternalLink, FileText, Image as ImageIcon, Share2, Volume2, X } from "lucide-react";
 import { LinkCardCarousel, parseLinkList, type LinkItem } from "./LinkCardCarousel";
 import { Sheet } from "./Sheet";
+
+const PdfViewer = lazy(() => import("./PdfViewer"));
 
 interface SafeMarkdownProps {
   text: string;
@@ -523,10 +525,16 @@ const LocalMediaBlock: React.FC<{
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [viewerText, setViewerText] = useState<string | null>(null);
+  const [pdfOpen, setPdfOpen] = useState(false);
   const isTextFile = item.kind === "file" && /\.(md|txt|csv|json)$/i.test(item.filename);
+  const isPdf = item.kind === "file" && /\.pdf$/i.test(item.filename);
 
   const handleAction = async () => {
     if (busy) return;
+    if (isPdf) {
+      setPdfOpen(true);
+      return;
+    }
     setBusy(true);
     setActionError(null);
     try {
@@ -667,13 +675,23 @@ const LocalMediaBlock: React.FC<{
         <div className="md-media-file-info">
           <span className="md-media-file-name">{item.filename}</span>
           <span className="md-media-file-sub" style={actionError ? { color: "var(--status-err)" } : undefined}>
-            {busy ? "Wird geladen…" : actionError ? actionError : isTextFile ? "Antippen zum Lesen" : "Datei teilen / sichern"}
+            {busy ? "Wird geladen…" : actionError ? actionError : isTextFile || isPdf ? "Antippen zum Lesen" : "Datei teilen / sichern"}
           </span>
         </div>
-        {isTextFile ? <FileText size={16} /> : <Download size={16} />}
+        {isTextFile || isPdf ? <FileText size={16} /> : <Download size={16} />}
       </button>
       {viewerText !== null && (
         <TextFileViewer filename={item.filename} text={viewerText} onClose={() => setViewerText(null)} />
+      )}
+      {pdfOpen && (
+        <Suspense fallback={null}>
+          <PdfViewer
+            src={item.src}
+            filename={item.filename}
+            onClose={() => setPdfOpen(false)}
+            onShare={() => void shareOrSaveLocalMedia(item.src, item.filename).catch(() => undefined)}
+          />
+        </Suspense>
       )}
     </>
   );

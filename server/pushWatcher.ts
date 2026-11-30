@@ -166,7 +166,16 @@ export function isNonNotifiableAssistantMessage(row: WatchedDbMessageRow): boole
   // are delivered into the interactive Bot Chat as `Cronjob Response:` messages
   // where the user can actually see and reply to them).
   // "oneshot" = one-off `hermes -z` runs (e.g. picture generation for the app): never a chat message.
-  if (source === "subagent" || source === "cron" || source === "oneshot" || title.startsWith("subagent:")) {
+  // Chats over Telegram/Discord/Slack notify in those apps already; the app does not show them either.
+  if (
+    source === "subagent" ||
+    source === "cron" ||
+    source === "oneshot" ||
+    source === "telegram" ||
+    source === "discord" ||
+    source === "slack" ||
+    title.startsWith("subagent:")
+  ) {
     return true;
   }
   // A bot's turn in a group room runs in its own "bot_room" session; the group push below covers it,

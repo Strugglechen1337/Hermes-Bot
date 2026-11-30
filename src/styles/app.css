@@ -4403,3 +4403,66 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   color: #090b10;
   background: linear-gradient(135deg, #fbbf24, #f59e0b);
 }
+
+/* In-app PDF reader (PdfViewer.tsx) */
+.pdf-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  background: rgba(8, 10, 14, 0.97);
+  animation: sheet-fade-in 160ms ease-out;
+}
+.pdf-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.pdf-viewer-bar .icon-btn:disabled {
+  opacity: 0.35;
+}
+.pdf-viewer-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px;
+}
+.pdf-viewer-name {
+  font-weight: 600;
+  font-size: 0.92rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-viewer-sub {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+.pdf-viewer-scroll {
+  flex: 1;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 8px 8px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+.pdf-viewer-page {
+  margin: 0 auto 10px;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.pdf-viewer-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pdf-viewer-msg {
+  text-align: center;
+  color: var(--text-secondary);
+  padding: 32px 16px;
+}
