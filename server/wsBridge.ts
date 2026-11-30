@@ -3,6 +3,7 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import type { ServerConfig } from "./config.js";
+import { slimWsFrame } from "./slimMessages.js";
 
 function toWsOrigin(httpOrigin: string): string {
   const url = new URL(httpOrigin);
@@ -361,11 +362,15 @@ export function attachHermesWsBridge(
             return;
           }
         }
+        // A session snapshot (open/resume a chat): without the model's bookkeeping (see slimMessages.ts)
+        const slim = slimWsFrame(frame);
+        const out: Buffer | string = slim ?? (data as Buffer);
+        const outBinary = slim ? false : isBinary;
         if (client && client.readyState === WebSocket.OPEN) {
-          client.send(data, { binary: isBinary });
+          client.send(out, { binary: outBinary });
         } else if (!client && !isServerRequest && bridge.buffered.length < MAX_BUFFERED_FRAMES) {
           // Held while the app is in the background: keep events for the reconnect.
-          bridge.buffered.push({ data: data as Buffer, isBinary });
+          bridge.buffered.push({ data: typeof out === "string" ? Buffer.from(out, "utf8") : out, isBinary: outBinary });
         }
       });
 

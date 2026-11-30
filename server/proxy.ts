@@ -15,6 +15,7 @@ import { handlePocketMemoryRoute } from "./botMemory.js";
 import { handlePocketTtsRoute } from "./piperTts.js";
 import { handlePocketBotActivityRoute } from "./botActivity.js";
 import { handlePocketBotChatRoute } from "./botChat.js";
+import { slimMessagesBody } from "./slimMessages.js";
 import { handlePocketBotAccessRoute } from "./botAccess.js";
 import { handlePocketGroupPreviewsRoute } from "./groupPreviews.js";
 import { handlePocketSelfCheckRoute } from "./selfCheck.js";
@@ -993,6 +994,12 @@ export async function handleHermesHttpProxy(
     }
 
     let resBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+
+    // A chat's stored messages: drop the model's bookkeeping the app never uses (see slimMessages.ts)
+    if (method === "GET" && upstreamRes.ok && /^\/api\/sessions\/[^/]+\/messages$/.test(pathname)) {
+      const slim = slimMessagesBody(resBuffer.toString("utf8"));
+      if (slim !== null) resBuffer = Buffer.from(slim, "utf8");
+    }
 
     // Enrich GET /api/profiles with persisted ui_meta["hermes-pocket"] flags
     // (chief, pinned, private) from disk so fresh PWA installs / new devices
