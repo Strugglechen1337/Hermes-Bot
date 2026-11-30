@@ -44,6 +44,7 @@ export const VoicePickerSheet: React.FC<{ open: boolean; profile: string; label:
       .map(([bot]) => bot);
   const chatGptVoices = (voices?.voices ?? []).filter((v) => v.engine === "openai");
   const localVoices = (voices?.voices ?? []).filter((v) => v.engine !== "openai");
+  const fallbackLabel = localVoices.find((v) => v.id === voices?.fallback[profile])?.label;
 
   async function choose(id: string) {
     if (id === current) return;
@@ -169,7 +170,9 @@ export const VoicePickerSheet: React.FC<{ open: boolean; profile: string; label:
                 </button>
               </div>
               <p className="settings-footnote" style={{ textAlign: "left" }}>
-                Ist das OpenAI-Guthaben leer, liest automatisch eine lokale Stimme vor.
+                Jeder Bot hat automatisch seine eigene ChatGPT-Stimme. Ist das OpenAI-Guthaben leer oder OpenAI nicht
+                erreichbar, liest {label} mit der lokalen Ersatzstimme
+                {fallbackLabel ? ` „${fallbackLabel}“` : ""}. Wählst du unten eine lokale Stimme, bleibt {label} bei ihr.
               </p>
             </>
           )}

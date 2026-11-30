@@ -108,6 +108,8 @@ export interface ServerVoices {
   available: boolean;
   voices: { id: string; label: string; engine?: "piper" | "openai" }[];
   assignments: Record<string, string>;
+  /** The local voice each bot reads with when the ChatGPT voice fails. */
+  fallback: Record<string, string>;
   /** A key for the ChatGPT voices is stored on the server (the key itself never comes back). */
   openaiConfigured: boolean;
 }
@@ -128,6 +130,7 @@ function parseVoices(data: unknown): ServerVoices | null {
     available: Boolean(d.available),
     voices: Array.isArray(d.voices) ? d.voices : [],
     assignments: d.assignments && typeof d.assignments === "object" ? d.assignments : {},
+    fallback: d.fallback && typeof d.fallback === "object" ? d.fallback : {},
     openaiConfigured: Boolean(d.openai?.configured),
   };
 }

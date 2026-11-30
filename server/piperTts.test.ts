@@ -3,16 +3,21 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  LOCAL_CHOICE,
   OPENAI_VOICES,
   VOICES,
   assignVoices,
   availableVoices,
+  chooseVoice,
   cleanSpeechText,
   currentAssignments,
+  currentChatGptAssignments,
+  effectiveAssignments,
   getOpenAiKey,
   isValidOpenAiKeyFormat,
   listBots,
   loadAssignments,
+  loadChatGptAssignments,
   saveOpenAiKey,
   selectableVoices,
 } from "./piperTts.js";
@@ -74,11 +79,37 @@ describe("piper voices", () => {
     const ids = selectableVoices({ dir, dataDir }).map((v) => v.id);
     expect(ids[0]).toBe("openai-marin");
     expect(ids).toContain("kerstin");
-    expect(Object.values(assignVoices(["default", "mia"], {}, availableVoices(dir)))).not.toContain("openai-marin");
-    fs.writeFileSync(path.join(dataDir, "bot-voices.json"), JSON.stringify({ mia: OPENAI_VOICES[0].id }));
-    expect(loadAssignments(dataDir)).toEqual({ mia: "openai-marin" });
     saveOpenAiKey(null, dataDir);
     expect(getOpenAiKey(dataDir)).toBeNull();
+  });
+
+  it("gives every bot its own ChatGPT voice with a key and keeps its local voice as fallback", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "hp-home-"));
+    fs.mkdirSync(path.join(home, "profiles", "mia"), { recursive: true });
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-data-"));
+    const dir = fakePiper(["de_DE-kerstin-medium", "de_DE-ramona-low"]);
+    const opts = { home, dataDir, dir };
+
+    const before = effectiveAssignments(opts);
+    expect(before.voices).toEqual(before.fallback);
+    expect(currentChatGptAssignments(opts)).toEqual({});
+
+    saveOpenAiKey(`sk-${"c".repeat(30)}`, dataDir);
+    const after = effectiveAssignments(opts);
+    expect(after.fallback).toEqual(before.fallback);
+    expect(after.voices.default.startsWith("openai-")).toBe(true);
+    expect(after.voices.mia.startsWith("openai-")).toBe(true);
+    expect(after.voices.mia).not.toBe(after.voices.default);
+
+    chooseVoice("mia", "ramona", opts);
+    expect(effectiveAssignments(opts).voices.mia).toBe("ramona");
+    expect(loadChatGptAssignments(dataDir).mia).toBe(LOCAL_CHOICE);
+    chooseVoice("mia", OPENAI_VOICES[1].id, opts);
+    expect(effectiveAssignments(opts).voices.mia).toBe(OPENAI_VOICES[1].id);
+    expect(effectiveAssignments(opts).fallback.mia).toBe("ramona");
+
+    saveOpenAiKey(null, dataDir);
+    expect(effectiveAssignments(opts).voices.mia).toBe("ramona");
   });
 
   it("cleans and caps the text", () => {

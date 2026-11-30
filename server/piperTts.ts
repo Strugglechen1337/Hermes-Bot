@@ -44,7 +44,6 @@ export const VOICES: VoiceDef[] = [
 export const OPENAI_VOICES: VoiceDef[] = ["marin", "cedar", "coral", "nova", "shimmer", "sage", "ballad", "alloy", "ash", "echo", "fable", "onyx", "verse"].map(
   (v) => ({ id: `openai-${v}`, label: `${v[0].toUpperCase()}${v.slice(1)} (ChatGPT)`, model: "", pitch: 1, engine: "openai", openaiVoice: v })
 );
-const ALL_VOICES = [...VOICES, ...OPENAI_VOICES];
 
 export const MAX_TTS_CHARS = 1500;
 const MAX_CACHE_FILES = 400;
@@ -161,7 +160,7 @@ export function loadAssignments(dataDir?: string): Record<string, string> {
     if (!parsed || typeof parsed !== "object") return {};
     const out: Record<string, string> = {};
     for (const [bot, voice] of Object.entries(parsed as Record<string, unknown>)) {
-      if (SAFE_PROFILE_NAME_RE.test(bot) && typeof voice === "string" && ALL_VOICES.some((v) => v.id === voice)) out[bot] = voice;
+      if (SAFE_PROFILE_NAME_RE.test(bot) && typeof voice === "string" && VOICES.some((v) => v.id === voice)) out[bot] = voice;
     }
     return out;
   } catch {
@@ -220,6 +219,77 @@ export function currentAssignments(opts: { home?: string; dataDir?: string; dir?
     }
   }
   return next;
+}
+
+/** Bright, friendly ChatGPT voices handed out automatically (others can still be picked by hand). */
+const AUTO_CHATGPT_VOICES = ["marin", "coral", "nova", "shimmer", "sage", "alloy"].map((v) => OPENAI_VOICES.find((o) => o.openaiVoice === v)!);
+/** Marker in the ChatGPT map: this bot chose to keep its local voice. */
+export const LOCAL_CHOICE = "local";
+
+function chatGptFile(dataDir = getPushDataDir()): string {
+  return path.join(dataDir, "bot-voices-chatgpt.json");
+}
+
+export function loadChatGptAssignments(dataDir?: string): Record<string, string> {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(chatGptFile(dataDir), "utf8")) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: Record<string, string> = {};
+    for (const [bot, voice] of Object.entries(parsed as Record<string, unknown>)) {
+      if (SAFE_PROFILE_NAME_RE.test(bot) && typeof voice === "string" && (voice === LOCAL_CHOICE || OPENAI_VOICES.some((v) => v.id === voice))) out[bot] = voice;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveChatGptAssignments(map: Record<string, string>, dataDir?: string): void {
+  const file = chatGptFile(dataDir);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(map, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+/** With a key, every bot gets its own ChatGPT voice once (and keeps it); without a key nothing changes. */
+export function currentChatGptAssignments(opts: { home?: string; dataDir?: string } = {}): Record<string, string> {
+  if (!getOpenAiKey(opts.dataDir)) return {};
+  const current = loadChatGptAssignments(opts.dataDir);
+  const next = assignVoices(listBots(opts.home), current, AUTO_CHATGPT_VOICES);
+  if (JSON.stringify(next) !== JSON.stringify(current)) {
+    try {
+      saveChatGptAssignments(next, opts.dataDir);
+    } catch {
+      // read-only data folder
+    }
+  }
+  return next;
+}
+
+/**
+ * The voice each bot speaks with (`voices`) and the local one it falls back to (`fallback`): the ChatGPT voice
+ * when a key is stored and the bot did not choose its local voice, else the local voice.
+ */
+export function effectiveAssignments(opts: { home?: string; dataDir?: string; dir?: string } = {}): {
+  voices: Record<string, string>;
+  fallback: Record<string, string>;
+} {
+  const fallback = currentAssignments(opts);
+  const chat = currentChatGptAssignments(opts);
+  const voices: Record<string, string> = { ...fallback };
+  for (const [bot, voice] of Object.entries(chat)) if (voice !== LOCAL_CHOICE) voices[bot] = voice;
+  return { voices, fallback };
+}
+
+/** A hand-picked voice: a ChatGPT voice goes into the ChatGPT map, a local one becomes the fallback and, with a key, the bot's choice. */
+export function chooseVoice(bot: string, voiceId: string, opts: { home?: string; dataDir?: string; dir?: string } = {}): void {
+  if (OPENAI_VOICES.some((v) => v.id === voiceId)) {
+    saveChatGptAssignments({ ...currentChatGptAssignments(opts), [bot]: voiceId }, opts.dataDir);
+    return;
+  }
+  saveAssignments({ ...currentAssignments(opts), [bot]: voiceId }, opts.dataDir);
+  if (getOpenAiKey(opts.dataDir)) saveChatGptAssignments({ ...currentChatGptAssignments(opts), [bot]: LOCAL_CHOICE }, opts.dataDir);
 }
 
 // ---- synthesis -----------------------------------------------------------------------------------------------
@@ -312,11 +382,12 @@ function pruneCache(dir: string): void {
 }
 
 /** MP3 for one piece of text in one voice; identical requests are served from the disk cache. */
-export async function synthesize(text: string, voiceId: string, opts: { dir?: string; dataDir?: string } = {}): Promise<Buffer> {
+export async function synthesize(text: string, voiceId: string, opts: { dir?: string; dataDir?: string; fallbackId?: string } = {}): Promise<Buffer> {
   const dir = opts.dir ?? piperDir();
   const openAiVoice = OPENAI_VOICES.find((v) => v.id === voiceId);
   const key = openAiVoice ? getOpenAiKey(opts.dataDir) : null;
-  const piperFallback = availableVoices(dir)[0];
+  const installed = availableVoices(dir);
+  const piperFallback = installed.find((v) => v.id === opts.fallbackId) ?? installed[0];
   if (openAiVoice && key) {
     try {
       return await synthesizeWith(text, openAiVoice, () => runOpenAi(cleanSpeechText(text), openAiVoice, key), opts.dataDir);
@@ -403,7 +474,10 @@ export async function handlePocketTtsRoute(req: IncomingMessage, res: ServerResp
       ok: true,
       available: voices.length > 0,
       voices: voices.map((v) => ({ id: v.id, label: v.label, engine: v.engine ?? "piper" })),
-      assignments: currentAssignments(),
+      ...(() => {
+        const { voices: assignments, fallback } = effectiveAssignments();
+        return { assignments, fallback };
+      })(),
       openai: { configured: Boolean(getOpenAiKey()) },
     };
   };
@@ -458,7 +532,7 @@ export async function handlePocketTtsRoute(req: IncomingMessage, res: ServerResp
       sendJson(res, 400, { error: "bad_request", detail: "Unbekannter Bot oder unbekannte Stimme." });
       return true;
     }
-    saveAssignments({ ...currentAssignments(), [bot]: voice });
+    chooseVoice(bot, voice);
     sendJson(res, 200, voicesPayload());
     return true;
   }
@@ -474,10 +548,15 @@ export async function handlePocketTtsRoute(req: IncomingMessage, res: ServerResp
   const body = await readJsonBody(req);
   const text = typeof body.text === "string" ? body.text : "";
   let voice = typeof body.voice === "string" ? body.voice : "";
-  if (!voice && typeof body.bot === "string") voice = currentAssignments()[body.bot.trim()] ?? "";
+  let fallbackId: string | undefined;
+  if (!voice && typeof body.bot === "string") {
+    const { voices, fallback } = effectiveAssignments();
+    voice = voices[body.bot.trim()] ?? "";
+    fallbackId = fallback[body.bot.trim()];
+  }
   if (!voice) voice = availableVoices()[0]?.id ?? "";
   try {
-    const audio = await synthesize(text, voice);
+    const audio = await synthesize(text, voice, { fallbackId });
     res.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": String(audio.length), "Cache-Control": "private, max-age=86400" });
     res.end(audio);
   } catch (err) {
