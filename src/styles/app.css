@@ -4250,29 +4250,30 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 }
 .oauth-wait { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); }
 
-/* ───────── Desktop / big windows: scale up instead of floating in a small box ───────── */
+/* ───────── Desktop / big windows: everything grows with the window, no fixed steps or caps ─────────
+   Text scales smoothly from 16px (1100px window) to 21px (about 2400px and wider). The bot split fills the
+   whole window; the sidebar takes a share of it; the chat column is measured in rem, so it widens together
+   with the text and keeps a comfortable line length. Single-column tabs (groups, routines, connectors)
+   grow with the text too. */
 @media (min-width: 1100px) {
-  html { font-size: 17px; }
-  .app-shell { max-width: 1000px; }
-  .app-shell.wide-split { max-width: min(1800px, 100vw); }
-  .desktop-sidebar { width: clamp(340px, 27vw, 460px); }
+  html { font-size: clamp(16px, 0.42vw + 11px, 21px); }
+  .app-shell { max-width: 58rem; }
+  .app-shell.wide-split { max-width: 100vw; }
+  .desktop-sidebar { width: clamp(340px, 23vw, 640px); }
   /* messages and composer sit in one calm centered column */
   .desktop-main .chat-messages {
-    padding-left: max(20px, calc((100% - 960px) / 2));
-    padding-right: max(20px, calc((100% - 960px) / 2));
+    padding-left: max(20px, calc((100% - 56rem) / 2));
+    padding-right: max(20px, calc((100% - 56rem) / 2));
   }
   .desktop-main .composer-wrap {
-    padding-left: max(16px, calc((100% - 960px) / 2));
-    padding-right: max(16px, calc((100% - 960px) / 2));
+    padding-left: max(16px, calc((100% - 56rem) / 2));
+    padding-right: max(16px, calc((100% - 56rem) / 2));
   }
   .desktop-main .chat-floating-header {
-    padding-left: max(16px, calc((100% - 960px) / 2));
-    padding-right: max(16px, calc((100% - 960px) / 2));
+    padding-left: max(16px, calc((100% - 56rem) / 2));
+    padding-right: max(16px, calc((100% - 56rem) / 2));
   }
-  .sheet { max-width: 720px; }
-}
-@media (min-width: 1500px) {
-  html { font-size: 18px; }
+  .sheet { max-width: 42rem; }
 }
 
 /* writing style editor */
