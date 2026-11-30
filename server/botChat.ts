@@ -44,6 +44,64 @@ async function queryCanonicalId(dbPath: string, title: string): Promise<string |
   }
 }
 
+export interface CanonicalChatInfo {
+  title: string;
+  lastActive: number;
+  messageCount: number;
+  /** The newest bot answer or user message, shortened ("Du: …" for the user's own). */
+  preview: string;
+}
+
+/** One line for the bot list: tags, markdown and a routine's header removed. */
+export function previewLine(role: string, content: string): string {
+  const text = (content || "")
+    .replace(/^Cronjob Response:[\s\S]*?-{3,}\s*/i, "")
+    .replace(/\[(?:REACT|CHOICE_CARD|POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SILENT)[^\]]*\]/gi, " ")
+    .replace(/MEDIA:\s*\S+/g, " 📎 ")
+    .replace(/[*_`#>]+/g, "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140);
+  if (!text) return "";
+  return role === "user" ? `Du: ${text}` : text;
+}
+
+/** Title, time of the newest message and message count of one session (the list API's own last_active can be stale). */
+async function queryChatInfo(dbPath: string, sessionId: string): Promise<CanonicalChatInfo | null> {
+  if (!SESSION_ID_RE.test(sessionId)) return null;
+  const sql =
+    "SELECT COALESCE(s.title,''), COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at, 0), " +
+    // all rows, like the session list's message_count the read cursors were built from
+    "(SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id), " +
+    "COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), " +
+    "replace(replace(COALESCE((SELECT substr(p.content,1,600) FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') " +
+    "FROM sessions s WHERE s.id = '" +
+    sessionId +
+    "' LIMIT 1";
+  try {
+    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-separator", "\u001f", dbPath, sql], {
+      timeout: 3000,
+      maxBuffer: 65536,
+    });
+    const [title = "", last = "0", count = "0", role = "", content = ""] = (stdout || "").replace(/\r?\n$/, "").split("\u001f");
+    if (!title && last === "0") return null;
+    return { title, lastActive: Number(last) || 0, messageCount: Number(count) || 0, preview: previewLine(role, content) };
+  } catch {
+    return null;
+  }
+}
+
+export async function readCanonicalChatInfo(
+  profile: string,
+  sessionId: string,
+  opts: { hermesHome?: string } = {}
+): Promise<CanonicalChatInfo | null> {
+  if (!SAFE_PROFILE_NAME_RE.test(profile)) return null;
+  const hermesHome = opts.hermesHome || process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
+  return queryChatInfo(dbPathForProfile(hermesHome, profile), sessionId);
+}
+
 export async function readCanonicalChatId(
   profile: string,
   title: string,
@@ -75,6 +133,9 @@ export async function handlePocketBotChatRoute(
   }
   const profile = parsedUrl.searchParams.get("profile") || "";
   const title = parsedUrl.searchParams.get("title") || "Bot Chat";
-  send(200, { ok: true, sessionId: await readCanonicalChatId(profile, title) });
+  const sessionId = await readCanonicalChatId(profile, title);
+  // `info=1`: also title, newest message time and count, for the bot list and the unread check
+  const info = sessionId && parsedUrl.searchParams.get("info") === "1" ? await readCanonicalChatInfo(profile, sessionId) : null;
+  send(200, { ok: true, sessionId, ...(info ? { info } : {}) });
   return true;
 }

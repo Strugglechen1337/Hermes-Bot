@@ -66,6 +66,23 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
   const [subTab, setSubTab] = useState<SubTab>("connectors");
   const [selectedProfile, setSelectedProfile] = useState<string>(defaultProfile);
   const [search, setSearch] = useState("");
+  // Services the bot already reaches through its own settings (names only, from the server)
+  const [botServices, setBotServices] = useState<string[]>([]);
+  const [showMoreConnectors, setShowMoreConnectors] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setBotServices([]);
+    setShowMoreConnectors(false);
+    fetch(`/api/pocket/bot-access?profile=${encodeURIComponent(selectedProfile)}`, { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { services?: unknown } | null) => {
+        if (!cancelled && Array.isArray(d?.services)) setBotServices(d!.services.filter((x): x is string => typeof x === "string"));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProfile]);
 
   // Hosted Connectors (WS RPC)
   const [hostedAvailable, setHostedAvailable] = useState<boolean>(true);
@@ -1051,75 +1068,83 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
                 </div>
               )}
 
-              <div className="section-header">
-                <h3 className="section-title">
-                  Hermes Connectoren ({mergedConnectors.length})
-                </h3>
-              </div>
-
-              {loadingHosted ? (
-                <div className="empty-state">
-                  <p>Lade Hermes-Connectoren…</p>
-                </div>
-              ) : mergedConnectors.length === 0 ? (
-                <div className="empty-state">
-                  <Plug size={28} style={{ color: "var(--text-secondary)" }} />
-                  <h3>
-                    {hostedAvailable
-                      ? "Keine passenden Connectoren"
-                      : "Hosted Connectoren nicht aktiviert"}
-                  </h3>
-                  <p>
-                    {hostedAvailable
-                      ? "Kein Connector passt zum Suchbegriff."
-                      : "Für dieses Profil sind aktuell keine Hosted-Connectoren aktiv. Wechsle oben auf „MCP“ oder „E-Mail“, um deine eingerichteten Hermes-MCP-Server und E-Mail-Zugänge zu verwalten."}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn sm primary"
-                    onClick={() => setSubTab("mcp")}
-                  >
-                    Zu MCP-Servern wechseln
-                  </button>
-                </div>
-              ) : (
-                <div className="card-stack">
-                  {mergedConnectors.map((item) => (
-                    <div key={item.slug} className="card">
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{item.name}</div>
-                          {item.description && (
-                            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: 3 }}>
-                              {item.description}
-                            </div>
-                          )}
-                        </div>
-                        <span className={`pill ${item.connected ? "ok" : ""}`}>
-                          <span className="dot" />
-                          {item.connected ? "Verbunden" : item.status || "Getrennt"}
-                        </span>
-                      </div>
-
-                      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                        <button
-                          type="button"
-                          className={`btn sm full ${item.connected ? "" : "primary"}`}
-                          disabled={connectingSlug === item.slug}
-                          onClick={() => void handleConnectHosted(item.slug, item.connected)}
-                        >
-                          <Link2 size={14} />
-                          {connectingSlug === item.slug
-                            ? "Starte…"
-                            : item.connected
-                              ? "Neu verbinden"
-                              : "Verbinden"}
-                        </button>
-                      </div>
+              {(() => {
+                const connected = mergedConnectors.filter((c) => c.connected);
+                const others = mergedConnectors.filter((c) => !c.connected);
+                const searching = search.trim().length > 0;
+                const row = (item: (typeof mergedConnectors)[number]) => (
+                  <div key={item.slug} className="connector-row">
+                    <div className="connector-row-text">
+                      <span className="connector-row-name">{item.name}</span>
+                      {item.description && <span className="connector-row-desc">{item.description}</span>}
                     </div>
-                  ))}
-                </div>
-              )}
+                    <button
+                      type="button"
+                      className={`btn sm ${item.connected ? "ghost" : ""}`}
+                      disabled={connectingSlug === item.slug}
+                      onClick={() => void handleConnectHosted(item.slug, item.connected)}
+                    >
+                      {connectingSlug === item.slug ? "Starte…" : item.connected ? "Neu verbinden" : "Verbinden"}
+                    </button>
+                  </div>
+                );
+                return (
+                  <>
+                    <div className="section-header">
+                      <h3 className="section-title">Eingerichtet</h3>
+                    </div>
+                    {botServices.length === 0 && connected.length === 0 ? (
+                      <p className="connector-empty">Noch nichts verbunden.</p>
+                    ) : (
+                      <div className="connector-list">
+                        {botServices.length > 0 && (
+                          <div className="connector-row">
+                            <div className="connector-row-text">
+                              <span className="connector-row-name">Eigene Zugänge</span>
+                              <span className="connector-row-desc wrap">{botServices.join(" · ")}</span>
+                            </div>
+                            <span className="pill ok">
+                              <span className="dot" /> Aktiv
+                            </span>
+                          </div>
+                        )}
+                        {connected.map(row)}
+                      </div>
+                    )}
+
+                    <div className="section-header">
+                      <h3 className="section-title">Weitere Dienste ({others.length})</h3>
+                      {!searching && others.length > 0 && (
+                        <button type="button" className="btn ghost sm" onClick={() => setShowMoreConnectors((v) => !v)}>
+                          {showMoreConnectors ? "Weniger" : "Alle zeigen"}
+                        </button>
+                      )}
+                    </div>
+                    {loadingHosted ? (
+                      <div className="empty-state">
+                        <p>Lade Dienste…</p>
+                      </div>
+                    ) : mergedConnectors.length === 0 ? (
+                      <div className="empty-state">
+                        <Plug size={28} style={{ color: "var(--text-secondary)" }} />
+                        <h3>{hostedAvailable ? "Keine passenden Dienste" : "Keine weiteren Dienste aktiv"}</h3>
+                        <p>
+                          {hostedAvailable
+                            ? "Kein Dienst passt zum Suchbegriff."
+                            : "Für diesen Bot sind keine Hosted-Dienste aktiv. Eigene Server findest du unter „MCP“, Postfächer unter „E-Mail“."}
+                        </p>
+                      </div>
+                    ) : searching || showMoreConnectors ? (
+                      <div className="connector-list">{others.map(row)}</div>
+                    ) : (
+                      <p className="connector-empty">
+                        {others.slice(0, 6).map((c) => c.name).join(", ")}
+                        {others.length > 6 ? ` und ${others.length - 6} weitere` : ""}. Oben suchen oder „Alle zeigen“.
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
             </>
           )}
 

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { HermesProfile } from "../../shared/types";
 import { getBotVisual } from "../lib/botTheme";
-import { formatRelativeTime } from "../lib/format";
+import { formatRelativeTime, toTimestampMs } from "../lib/format";
 import { fetchPocketPages, fetchServerUiPreferences, updateServerUiPreferences, type PocketPageSummary } from "../lib/hermesApi";
 import type { DetectedPocketPage } from "../lib/secretDetection";
 import { BotAvatar } from "./BotAvatar";
@@ -24,6 +24,19 @@ interface PagesArchiveSheetProps {
   privateProfileNames: string[];
   avatars: Record<string, string>;
   onClose: () => void;
+}
+
+/** "Heute", "Gestern", "Diese Woche" or "Älter" for a page's creation time. */
+function pageDayLabel(createdAt: number | string | null | undefined): string {
+  const ms = toTimestampMs(createdAt);
+  if (ms === null) return "Älter";
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const today = start.getTime();
+  if (ms >= today) return "Heute";
+  if (ms >= today - 86_400_000) return "Gestern";
+  if (ms >= today - 6 * 86_400_000) return "Diese Woche";
+  return "Älter";
 }
 
 export const PagesArchiveSheet: React.FC<PagesArchiveSheetProps> = ({
@@ -159,7 +172,9 @@ export const PagesArchiveSheet: React.FC<PagesArchiveSheetProps> = ({
           </div>
         ) : (
           <div className="card-stack">
-            {visiblePages.map((page) => {
+            {visiblePages.map((page, idx) => {
+              const day = pageDayLabel(page.createdAt);
+              const showDay = idx === 0 || pageDayLabel(visiblePages[idx - 1].createdAt) !== day;
               const prof = profiles.find((p) => p.name === page.bot);
               const vis = prof
                 ? getBotVisual(prof)
@@ -173,7 +188,9 @@ export const PagesArchiveSheet: React.FC<PagesArchiveSheetProps> = ({
                     })
                   : null;
               return (
-                <div key={page.id} className="archive-page-card">
+                <React.Fragment key={page.id}>
+                {showDay && <div className="actions-section-title">{day}</div>}
+                <div className="archive-page-card">
                   <button
                     type="button"
                     className="archive-page-main"
@@ -234,6 +251,7 @@ export const PagesArchiveSheet: React.FC<PagesArchiveSheetProps> = ({
                     {copiedId === page.id ? <Check size={15} /> : <Share2 size={15} />}
                   </button>
                 </div>
+                </React.Fragment>
               );
             })}
           </div>

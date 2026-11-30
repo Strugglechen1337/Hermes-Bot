@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CalendarClock, CheckCircle2, Loader2, X } from "lucide-react";
 import type { HermesCronJob, HermesProfile } from "../../shared/types";
 import { getBotVisual } from "../lib/botTheme";
-import { formatRelativeTime, toTimestampMs } from "../lib/format";
+import { formatRelativeTime, formatUpcoming, toTimestampMs } from "../lib/format";
 import { fetchCronJobs } from "../lib/hermesApi";
 import { useBotActivity } from "../lib/useBotActivity";
 import { workLabel } from "../lib/liveActivity";
@@ -20,18 +20,6 @@ interface TasksSheetProps {
 
 function jobBot(job: HermesCronJob): string {
   return (job.profile_name || job.profile || "default").toString();
-}
-
-function formatUpcoming(value: string | number | null | undefined): string {
-  const ms = toTimestampMs(value);
-  if (ms === null) return "";
-  const date = new Date(ms);
-  const time = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" }).format(date);
-  if (ms - Date.now() < 0) return "fällig";
-  if (new Date().toDateString() === date.toDateString()) return `heute ${time}`;
-  const tomorrow = new Date(Date.now() + 86_400_000);
-  if (tomorrow.toDateString() === date.toDateString()) return `morgen ${time}`;
-  return `${new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" }).format(date)} ${time}`;
 }
 
 /** Everything the bots do in one place: working right now, next routines, last runs. */

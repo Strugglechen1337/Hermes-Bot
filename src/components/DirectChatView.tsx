@@ -310,6 +310,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   const [showSessionsSheet, setShowSessionsSheet] = useState(false);
   const [showActionsSheet, setShowActionsSheet] = useState(false);
+  const [actionsMode, setActionsMode] = useState<"all" | "attach">("all");
   const [browserDesktop, setBrowserDesktop] = useState<BrowserDesktopInfo | null>(null);
   // Rotating the phone switches the app between one- and two-column layout, which remounts this
   // chat. Remember (at module level) that the live browser was open so it comes back after rotating.
@@ -2410,7 +2411,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           type="button"
           className="glass-circle-btn"
           aria-label="Chat-Optionen"
-          onClick={() => setShowActionsSheet(true)}
+          onClick={() => {
+            setActionsMode("all");
+            setShowActionsSheet(true);
+          }}
         >
           <MoreHorizontal size={20} />
         </button>
@@ -2524,7 +2528,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             <p>{profile.description || `Schreibe eine Nachricht an ${visual.label}.`}</p>
           </div>
         ) : (
-          messages.map((msg, i) => {
+          messages.map((msg, i, all) => {
+            // The quick buttons sit under the newest answer only; every message has them on a long press.
+            const isNewestAnswer =
+              msg.role === "assistant" &&
+              !all.slice(i + 1).some((m) => m.role === "assistant" && !m.streaming && m.content.trim());
             if (i < renderFrom) return null;
             const curMs = toTimestampMs(msg.timestamp);
             const prevMs = i > 0 ? toTimestampMs(messages[i - 1].timestamp) : null;
@@ -2856,12 +2864,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       ))}
                     </div>
                   )}
-                  {msg.role === "assistant" && !msg.streaming && msg.content.trim() && (
-                    <div className="msg-actions-row">
+                  {msg.role === "assistant" && !msg.streaming && msg.content.trim() && (isNewestAnswer || speakingMsgKey === msgKey) && (
+                    <div className="msg-actions-row compact">
                       <button
                         type="button"
                         className="msg-action-btn"
                         aria-label="Auf Nachricht antworten"
+                          title="Auf Nachricht antworten"
                         onClick={() => {
                           const clean = (stripSecretRequestTag(msg.content) || msg.content)
                             .replace(/\s+/g, " ")
@@ -2873,23 +2882,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                           requestAnimationFrame(() => textareaRef.current?.focus());
                         }}
                       >
-                        <Reply size={12} /> Antworten
+                        <Reply size={15} />
                       </button>
                       {isTtsSupported() && (
                         <button
                           type="button"
                           className={`msg-action-btn${speakingMsgKey === msgKey ? " active" : ""}`}
                           aria-label={speakingMsgKey === msgKey ? "Vorlesen stoppen" : "Nachricht vorlesen"}
+                          title={speakingMsgKey === msgKey ? "Vorlesen stoppen" : "Vorlesen"}
                           onClick={() => toggleSpeakText(msgKey, stripSecretRequestTag(msg.content) || msg.content, { bot: profile.name })}
                         >
-                          {speakingMsgKey === msgKey ? <Square size={11} /> : <Volume2 size={12} />}{" "}
-                          {speakingMsgKey === msgKey ? "Stopp" : "Vorlesen"}
+                          {speakingMsgKey === msgKey ? <Square size={13} /> : <Volume2 size={15} />}
                         </button>
                       )}
                       <button
                         type="button"
                         className="msg-action-btn"
                         aria-label="Nachricht kopieren"
+                          title="Nachricht kopieren"
                         onClick={() => {
                           const clean = stripSecretRequestTag(msg.content) || msg.content;
                           const key = String(msg.id ?? i);
@@ -2902,13 +2912,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                         }}
                       >
                         {copiedMsgKey === String(msg.id ?? i) ? (
-                          <>
-                            <Check size={12} /> Kopiert
-                          </>
+                          <Check size={15} />
                         ) : (
-                          <>
-                            <Copy size={12} /> Kopieren
-                          </>
+                          <Copy size={15} />
                         )}
                       </button>
                       {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
@@ -2916,6 +2922,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                           type="button"
                           className="msg-action-btn"
                           aria-label="Nachricht teilen"
+                          title="Nachricht teilen"
                           onClick={() => {
                             const clean = stripSecretRequestTag(msg.content) || msg.content;
                             void navigator
@@ -2923,7 +2930,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                               .catch(() => undefined);
                           }}
                         >
-                          <Share2 size={12} /> Teilen
+                          <Share2 size={15} />
                         </button>
                       )}
                       {!isPrivateBot && teammates.length > 0 && onForwardToBot && (
@@ -2931,12 +2938,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                           type="button"
                           className="msg-action-btn"
                           aria-label="An anderen Bot weiterleiten"
+                          title="An anderen Bot weiterleiten"
                           onClick={() => {
                             const clean = msg.content.trim();
                             setForwardText(`Weitergeleitet von ${visual.label}:\n\n${clean}`);
                           }}
                         >
-                          <Forward size={12} /> An Bot
+                          <Forward size={15} />
                         </button>
                       )}
                     </div>
@@ -3212,9 +3220,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             </button>
           </div>
         )}
+        {(() => {
+          // Used up but the fallback keeps the chat running: a note, not an alarm.
+          const usedUp = limitSummary.mode === "remaining" && limitSummary.remainingPercent === 0;
+          const coveredByFallback = usedUp && hasAnthropicFallback;
+          const severity = coveredByFallback && limitSummary.severity === "critical" ? "warn" : limitSummary.severity;
+          return (
         <button
           type="button"
-          className={`chat-limit-bar ${limitSummary.severity === "normal" ? "" : limitSummary.severity}`}
+          className={`chat-limit-bar ${severity === "normal" ? "" : severity}`}
           onClick={() => {
             void refreshAccountUsage(activeSessionId);
             setShowLimitSheet(true);
@@ -3223,16 +3237,18 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           <span className="chat-limit-left">
             <Gauge size={13} style={{ flexShrink: 0 }} />
             <span className="chat-limit-text">
-              {limitSummary.mode === "remaining" && limitSummary.remainingPercent !== null
+              {coveredByFallback
+                ? `${formatCompactWindowLabel(limitSummary.label)} aufgebraucht · läuft über Fallback`
+                : limitSummary.mode === "remaining" && limitSummary.remainingPercent !== null
                 ? `${formatCompactWindowLabel(limitSummary.label)}: ${limitSummary.remainingPercent}% frei`
                 : limitSummary.mode === "context" && limitSummary.usedPercent !== null
                   ? `Kontext ${limitSummary.usedPercent}%`
                   : `${currentActiveModel}`}
             </span>
-            {limitSummary.barPercent !== null && (
+            {limitSummary.barPercent !== null && !coveredByFallback && (
               <span className="chat-limit-meter" aria-hidden="true">
                 <span
-                  className={`chat-limit-meter-fill ${limitSummary.severity === "normal" ? "" : limitSummary.severity}`}
+                  className={`chat-limit-meter-fill ${severity === "normal" ? "" : severity}`}
                   style={{ width: `${limitSummary.barPercent}%` }}
                 />
               </span>
@@ -3242,7 +3258,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             {usage.contextPercent !== null && limitSummary.mode !== "context" && (
               <span>Kontext {usage.contextPercent}%</span>
             )}
-            {hasAnthropicFallback && (
+            {hasAnthropicFallback && !coveredByFallback && (
               <span className="chat-limit-fallback-dot" title="Anthropic-Fallback aktiv">
                 <ShieldCheck size={11} />
                 Fallback
@@ -3251,6 +3267,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             <ChevronRight size={13} />
           </span>
         </button>
+          );
+        })()}
 
         {attachments.length > 0 && !input.trim() && (
           <div className="quick-prompts-bar" aria-label="Vorschläge für den Anhang">
@@ -3355,8 +3373,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           <button
             type="button"
             className="composer-plus-btn"
-            aria-label="Anhang oder Aktionen"
-            onClick={() => setShowActionsSheet(true)}
+            aria-label="Foto, Datei oder Browser senden"
+            onClick={() => {
+              setActionsMode("attach");
+              setShowActionsSheet(true);
+            }}
           >
             <Plus size={19} />
           </button>
@@ -3708,7 +3729,7 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
 
       <Sheet open={showActionsSheet} onClose={() => setShowActionsSheet(false)}>
         <div className="sheet-header">
-          <h2 className="sheet-title">{visual.label}</h2>
+          <h2 className="sheet-title">{actionsMode === "attach" ? "Senden" : visual.label}</h2>
           <button
             type="button"
             className="icon-btn ghost"
@@ -3719,137 +3740,146 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
           </button>
         </div>
 
-        <div className="card-stack">
-          {teammates.length > 0 && (
-            <div className="card" style={{ padding: "11px 12px" }}>
-              <div style={{ fontSize: "0.73rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", marginBottom: 7 }}>
-                Anderen Bot ansprechen (Bot-zu-Bot aktiv)
-              </div>
-              <div className="chip-row">
-                {teammates.map((tm) => (
-                  <button
-                    key={tm.name}
-                    type="button"
-                    className="chip"
-                    style={{ minHeight: 32, fontSize: "0.78rem" }}
-                    onClick={() => {
-                      setShowActionsSheet(false);
-                      setInput((prev) =>
-                        prev.trim() ? `${prev.trim()} ${tm.label} ` : `Frag ${tm.label}: `
-                      );
-                      requestAnimationFrame(() => textareaRef.current?.focus());
-                    }}
-                  >
-                    {tm.label}
-                  </button>
-                ))}
-              </div>
+        {(() => {
+          type Tile = { key: string; icon: React.ReactNode; label: string; sub?: string; run: () => void };
+          const sendTiles: Tile[] = [
+            { key: "photo", icon: <ImageIcon size={20} />, label: "Foto", run: () => imagePickerRef.current?.click() },
+            { key: "file", icon: <Paperclip size={20} />, label: "Datei / PDF", run: () => filePickerRef.current?.click() },
+            ...(browserDesktop?.available && browserDesktop.path
+              ? [
+                  {
+                    key: "browser",
+                    icon: <Monitor size={20} />,
+                    label: "Browser live",
+                    sub:
+                      browserDesktop.online === false
+                        ? "nicht erreichbar"
+                        : typeof browserDesktop.tabs === "number"
+                          ? `${browserDesktop.tabs} Tab${browserDesktop.tabs === 1 ? "" : "s"}`
+                          : browserDesktop.label || undefined,
+                    run: () => setShowBrowserDesktop(true),
+                  },
+                ]
+              : []),
+            {
+              key: "secret",
+              icon: <KeyRound size={20} />,
+              label: "Geheimnis",
+              sub: "sicher",
+              run: () => {
+                setManualSecret({ open: true, initialKey: "" });
+                scrollToBottomWithSettle();
+              },
+            },
+          ];
+          const chatTiles: Tile[] = [
+            { key: "new", icon: <MessageSquarePlus size={20} />, label: "Neuer Chat", run: () => void startNewChat() },
+            {
+              key: "search",
+              icon: <Search size={20} />,
+              label: "Suchen",
+              run: () => {
+                setInChatSearchOpen(true);
+                requestAnimationFrame(() => searchInputRef.current?.focus());
+              },
+            },
+            {
+              key: "history",
+              icon: <History size={20} />,
+              label: "Verlauf",
+              sub: sessions.length > 1 ? `${sessions.length} Chats` : undefined,
+              run: () => {
+                void refreshSessionsList(false);
+                setShowSessionsSheet(true);
+              },
+            },
+            { key: "media", icon: <ImageIcon size={20} />, label: "Medien", run: () => setShowMediaGallery(true) },
+          ];
+          const botTiles: Tile[] = [
+            {
+              key: "model",
+              icon: <Cpu size={20} />,
+              label: "Modell",
+              sub: String(currentActiveModel),
+              run: () => setModelPickerState({ open: true, search: "", provider: "" }),
+            },
+            {
+              key: "limit",
+              icon: <Gauge size={20} />,
+              label: "Limit",
+              run: () => {
+                void refreshAccountUsage(activeSessionId);
+                setShowLimitSheet(true);
+              },
+            },
+            { key: "routines", icon: <CalendarClock size={20} />, label: "Routinen", run: () => setShowBotRoutines(true) },
+            ...(onOpenConnectors
+              ? [{ key: "connectors", icon: <Plug size={20} />, label: "Verbindungen", run: () => onOpenConnectors() }]
+              : []),
+            { key: "settings", icon: <Settings2 size={20} />, label: "Profil", sub: "Name, Bild, Stimme", run: () => onOpenBotSettings() },
+          ];
+          const grid = (tiles: Tile[]) => (
+            <div className="action-grid">
+              {tiles.map((tile) => (
+                <button
+                  key={tile.key}
+                  type="button"
+                  className="action-tile"
+                  onClick={() => {
+                    setShowActionsSheet(false);
+                    tile.run();
+                  }}
+                >
+                  <span className="action-tile-icon">{tile.icon}</span>
+                  <span className="action-tile-label">{tile.label}</span>
+                  {tile.sub && <span className="action-tile-sub">{tile.sub}</span>}
+                </button>
+              ))}
             </div>
-          )}
-          <div className="action-grid">
-            {(
-              [
-                {
-                  key: "photo",
-                  icon: <ImageIcon size={20} />,
-                  label: "Foto",
-                  primary: true,
-                  run: () => imagePickerRef.current?.click(),
-                },
-                { key: "file", icon: <Paperclip size={20} />, label: "Datei / PDF", run: () => filePickerRef.current?.click() },
-                ...(browserDesktop?.available && browserDesktop.path
-                  ? [
-                      {
-                        key: "browser",
-                        icon: <Monitor size={20} />,
-                        label: "Browser live",
-                        sub:
-                          browserDesktop.online === false
-                            ? "nicht erreichbar"
-                            : typeof browserDesktop.tabs === "number"
-                              ? `bereit · ${browserDesktop.tabs} Tab${browserDesktop.tabs === 1 ? "" : "s"}`
-                              : browserDesktop.label || undefined,
-                        run: () => setShowBrowserDesktop(true),
-                      },
-                    ]
-                  : []),
-                {
-                  key: "model",
-                  icon: <Cpu size={20} />,
-                  label: "Modell",
-                  sub: String(currentActiveModel),
-                  run: () => setModelPickerState({ open: true, search: "", provider: "" }),
-                },
-                {
-                  key: "limit",
-                  icon: <Gauge size={20} />,
-                  label: "Limit",
-                  run: () => {
-                    void refreshAccountUsage(activeSessionId);
-                    setShowLimitSheet(true);
-                  },
-                },
-                {
-                  key: "secret",
-                  icon: <KeyRound size={20} />,
-                  label: "Geheimnis",
-                  sub: "sicher ablegen",
-                  run: () => {
-                    setManualSecret({ open: true, initialKey: "" });
-                    scrollToBottomWithSettle();
-                  },
-                },
-                { key: "new", icon: <MessageSquarePlus size={20} />, label: "Neuer Chat", run: () => void startNewChat() },
-                {
-                  key: "search",
-                  icon: <Search size={20} />,
-                  label: "Suchen",
-                  run: () => {
-                    setInChatSearchOpen(true);
-                    requestAnimationFrame(() => searchInputRef.current?.focus());
-                  },
-                },
-                { key: "routines", icon: <CalendarClock size={20} />, label: "Routinen", run: () => setShowBotRoutines(true) },
-                { key: "media", icon: <ImageIcon size={20} />, label: "Medien", run: () => setShowMediaGallery(true) },
-                {
-                  key: "history",
-                  icon: <History size={20} />,
-                  label: "Verlauf",
-                  sub: `${sessions.length} Chats`,
-                  run: () => {
-                    void refreshSessionsList(false);
-                    setShowSessionsSheet(true);
-                  },
-                },
-                ...(onOpenConnectors
-                  ? [{ key: "connectors", icon: <Plug size={20} />, label: "Verbindungen", sub: "E-Mail & Co.", run: () => onOpenConnectors() }]
-                  : []),
-                { key: "settings", icon: <Settings2 size={20} />, label: "Bot", sub: "Profil & Bild", run: () => onOpenBotSettings() },
-              ] as {
-                key: string;
-                icon: React.ReactNode;
-                label: string;
-                sub?: string;
-                primary?: boolean;
-                run: () => void;
-              }[]
-            ).map((tile) => (
-              <button
-                key={tile.key}
-                type="button"
-                className={`action-tile${tile.primary ? " primary" : ""}`}
-                onClick={() => {
-                  setShowActionsSheet(false);
-                  tile.run();
-                }}
-              >
-                <span className="action-tile-icon">{tile.icon}</span>
-                <span className="action-tile-label">{tile.label}</span>
-                {tile.sub && <span className="action-tile-sub">{tile.sub}</span>}
-              </button>
-            ))}
-          </div>
-        </div>
+          );
+          if (actionsMode === "attach") {
+            return (
+              <div className="card-stack">
+                {grid(sendTiles)}
+                <button type="button" className="btn ghost sm actions-more-btn" onClick={() => setActionsMode("all")}>
+                  Alle Aktionen
+                </button>
+              </div>
+            );
+          }
+          return (
+            <div className="card-stack">
+              <div className="actions-section-title">Senden</div>
+              {grid(sendTiles)}
+              <div className="actions-section-title">Chat</div>
+              {grid(chatTiles)}
+              <div className="actions-section-title">{visual.label}</div>
+              {grid(botTiles)}
+              {teammates.length > 0 && (
+                <>
+                  <div className="actions-section-title">Anderen Bot fragen</div>
+                  <div className="chip-row">
+                    {teammates.map((tm) => (
+                      <button
+                        key={tm.name}
+                        type="button"
+                        className="chip"
+                        style={{ minHeight: 32, fontSize: "0.78rem" }}
+                        onClick={() => {
+                          setShowActionsSheet(false);
+                          setInput((prev) => (prev.trim() ? `${prev.trim()} ${tm.label} ` : `Frag ${tm.label}: `));
+                          requestAnimationFrame(() => textareaRef.current?.focus());
+                        }}
+                      >
+                        {tm.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })()}
       </Sheet>
 
       <Sheet open={showSessionsSheet} onClose={() => setShowSessionsSheet(false)}>

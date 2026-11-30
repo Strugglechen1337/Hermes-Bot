@@ -3,7 +3,6 @@ import {
   AlertCircle,
   CalendarClock,
   CheckCircle2,
-  Clock,
   Pause,
   Play,
   RefreshCw,
@@ -13,7 +12,8 @@ import {
 } from "lucide-react";
 import type { HermesCronJob, HermesCronRun, HermesProfile } from "../../shared/types";
 import { getProfileAvatarByName } from "../lib/botTheme";
-import { formatRelativeTime } from "../lib/format";
+import { formatRelativeTime, formatUpcoming, toTimestampMs } from "../lib/format";
+import { humanSchedule } from "../lib/scheduleText";
 import {
   fetchCronJobRuns,
   fetchCronJobs,
@@ -38,13 +38,20 @@ function jobProfileName(job: HermesCronJob): string {
 }
 
 function formatSchedule(job: HermesCronJob): string {
-  return (
-    job.schedule_display ||
-    job.schedule?.display ||
-    job.schedule?.expr ||
-    job.schedule?.run_at ||
-    "Zeitplan nicht angegeben"
-  );
+  return humanSchedule(job.schedule_display || job.schedule?.display || job.schedule?.expr || job.schedule?.run_at);
+}
+
+/** Where a routine's result goes, in words. */
+function deliverText(deliver: string | null | undefined): string {
+  const d = (deliver || "").trim().toLowerCase();
+  if (!d || d === "origin") return "in den Chat des Bots";
+  if (d === "local") return "nur gespeichert, ohne Nachricht";
+  if (d === "none") return "nirgends";
+  return d.charAt(0).toUpperCase() + d.slice(1);
+}
+
+function isJobPaused(job: HermesCronJob): boolean {
+  return !job.enabled || job.state === "paused";
 }
 
 export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
@@ -77,9 +84,16 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
     void loadJobs();
   }, [loadJobs]);
 
+  // Active ones first, by their next run; paused ones after, by name.
   const filteredJobs = useMemo(() => {
-    if (profileFilter === "all") return jobs;
-    return jobs.filter((j) => jobProfileName(j) === profileFilter);
+    const list = profileFilter === "all" ? jobs : jobs.filter((j) => jobProfileName(j) === profileFilter);
+    return [...list].sort((a, b) => {
+      const pa = isJobPaused(a) ? 1 : 0;
+      const pb = isJobPaused(b) ? 1 : 0;
+      if (pa !== pb) return pa - pb;
+      if (!pa) return (toTimestampMs(a.next_run_at) ?? Infinity) - (toTimestampMs(b.next_run_at) ?? Infinity);
+      return (a.name || "").localeCompare(b.name || "", "de");
+    });
   }, [jobs, profileFilter]);
 
   const availableFilterProfiles = useMemo(() => {
@@ -144,13 +158,9 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
 
   return (
     <div>
-      <div className="notice warn" style={{ marginBottom: 14 }}>
-        <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-        <span>
-          Sicherheitsmodus: Importierte Routinen bleiben pausiert, bis du sie bewusst nach Prüfung
-          von E-Mail-Zugang und Zustellung aktivierst.
-        </span>
-      </div>
+      <p className="routine-hint">
+        <ShieldAlert size={14} /> Neue und importierte Routinen bleiben pausiert, bis du sie einschaltest.
+      </p>
 
       {feedback && (
         <div className="notice ok" style={{ marginBottom: 12 }}>
@@ -189,7 +199,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
       )}
 
       <div className="section-header">
-        <h2 className="section-title">Hermes-Routinen ({filteredJobs.length})</h2>
+        <h2 className="section-title">Routinen ({filteredJobs.length})</h2>
         <button
           type="button"
           className="icon-btn ghost"
@@ -214,87 +224,44 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
           </p>
         </div>
       ) : (
-        <div className="card-stack">
+        <div className="routine-list">
           {filteredJobs.map((job) => {
             const pName = jobProfileName(job);
             const vis = getProfileAvatarByName(pName, profiles);
-            const isPaused = !job.enabled || job.state === "paused";
+            const isPaused = isJobPaused(job);
             const busy = busyJobId === job.id;
-
+            const next = isPaused ? "" : formatUpcoming(job.next_run_at);
             return (
-              <div key={`${pName}:${job.id}`} className="card">
-                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-                  <button
-                    type="button"
-                    style={{ textAlign: "left", flex: 1, minWidth: 0 }}
-                    onClick={() => void openDetail(job)}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                      <span className="avatar xs" style={{ background: vis.gradient }}>
-                        {vis.initials}
-                      </span>
-                      <span style={{ fontWeight: 700, fontSize: "0.95rem" }}>
-                        {job.name?.trim() || `Routine ${job.id.slice(0, 8)}`}
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                      <Clock size={13} />
-                      <span>{formatSchedule(job)}</span>
-                    </div>
-                    <div className="bot-card-tags" style={{ marginTop: 8 }}>
-                      <span className="mini-tag">Bot: {vis.label}</span>
-                      {job.deliver && <span className="mini-tag">Zustellung: {job.deliver}</span>}
-                      {job.last_run_at && (
-                        <span className="mini-tag">
-                          Letzter Lauf: {formatRelativeTime(job.last_run_at)}
-                        </span>
-                      )}
-                    </div>
-                  </button>
-
-                  <span className={`pill ${isPaused ? "warn" : "ok"}`}>
-                    <span className="dot" />
-                    {isPaused ? "Pausiert" : "Aktiv"}
+              <div key={`${pName}:${job.id}`} className={`routine-row${isPaused ? " paused" : ""}`}>
+                <button type="button" className="routine-row-main" onClick={() => void openDetail(job)}>
+                  <span className="avatar xs" style={{ background: vis.gradient }}>
+                    {vis.initials}
                   </span>
-                </div>
-
-                {job.last_error && (
-                  <div className="notice err" style={{ marginTop: 10, padding: "8px 10px" }}>
-                    <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                    <span>{job.last_error}</span>
-                  </div>
-                )}
-
-                <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                  {isPaused ? (
-                    <button
-                      type="button"
-                      className="btn sm full"
-                      disabled={busy}
-                      onClick={() => setPendingAction({ kind: "resume", job })}
-                    >
-                      <Play size={14} /> Aktivieren…
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn sm full"
-                      disabled={busy}
-                      onClick={() => void handlePause(job)}
-                    >
-                      <Pause size={14} /> Pausieren
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    className="btn sm full"
-                    disabled={busy}
-                    onClick={() => setPendingAction({ kind: "trigger", job })}
-                  >
-                    <Zap size={14} /> Jetzt testen…
-                  </button>
-                </div>
+                  <span className="routine-row-text">
+                    <span className="routine-row-name">{job.name?.trim() || `Routine ${job.id.slice(0, 8)}`}</span>
+                    <span className="routine-row-sub">
+                      {formatSchedule(job)}
+                      {next ? ` · nächster ${next}` : ""}
+                      {profileFilter === "all" ? ` · ${vis.label}` : ""}
+                    </span>
+                    {job.last_error && (
+                      <span className="routine-row-err">
+                        <AlertCircle size={12} /> Letzter Lauf mit Fehler
+                      </span>
+                    )}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!isPaused}
+                  aria-label={`${job.name || "Routine"} ${isPaused ? "einschalten" : "pausieren"}`}
+                  disabled={busy}
+                  className={`push-toggle-switch ${isPaused ? "" : "on"}`}
+                  onClick={() => (isPaused ? setPendingAction({ kind: "resume", job }) : void handlePause(job))}
+                >
+                  <span className="push-toggle-knob" />
+                </button>
               </div>
             );
           })}
@@ -316,12 +283,71 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
               </button>
             </div>
 
-            <div className="bot-card-tags" style={{ marginBottom: 12 }}>
-              <span className={`pill ${!detailJob.enabled ? "warn" : "ok"}`}>
-                {!detailJob.enabled ? "Pausiert" : "Aktiv"}
-              </span>
-              <span className="pill">{formatSchedule(detailJob)}</span>
-              <span className="pill">Profil: {jobProfileName(detailJob)}</span>
+            <div className="routine-facts">
+              <div>
+                <span>Wann</span>
+                {formatSchedule(detailJob)}
+              </div>
+              <div>
+                <span>Bot</span>
+                {getProfileAvatarByName(jobProfileName(detailJob), profiles).label}
+              </div>
+              <div>
+                <span>Status</span>
+                {isJobPaused(detailJob)
+                  ? "Pausiert"
+                  : `Aktiv${detailJob.next_run_at ? ` · nächster Lauf ${formatUpcoming(detailJob.next_run_at)}` : ""}`}
+              </div>
+              {detailJob.last_run_at && (
+                <div>
+                  <span>Zuletzt</span>
+                  {formatRelativeTime(detailJob.last_run_at)}
+                </div>
+              )}
+              <div>
+                <span>Ergebnis</span>
+                {deliverText(detailJob.deliver)}
+              </div>
+            </div>
+
+            {detailJob.last_error && (
+              <div className="notice err" style={{ marginBottom: 12, padding: "8px 10px" }}>
+                <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>{detailJob.last_error}</span>
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+              {isJobPaused(detailJob) ? (
+                <button
+                  type="button"
+                  className="btn sm full"
+                  disabled={busyJobId === detailJob.id}
+                  onClick={() => setPendingAction({ kind: "resume", job: detailJob })}
+                >
+                  <Play size={14} /> Einschalten…
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn sm full"
+                  disabled={busyJobId === detailJob.id}
+                  onClick={() => {
+                    void handlePause(detailJob);
+                    setDetailJob(null);
+                  }}
+                >
+                  <Pause size={14} /> Pausieren
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn sm full"
+                disabled={busyJobId === detailJob.id}
+                onClick={() => setPendingAction({ kind: "trigger", job: detailJob })}
+              >
+                <Zap size={14} /> Jetzt testen…
+              </button>
             </div>
 
             {detailJob.prompt && (

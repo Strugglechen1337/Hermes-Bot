@@ -94,6 +94,7 @@ import {
   fetchSessionMessages,
   looksLikeGroupRoomMessages,
   fetchSessions,
+  fetchBotChatSummary,
   fetchShortcutConfig,
   fetchStatus,
   logout,
@@ -118,8 +119,10 @@ import {
   hydrateVaultPinHash,
   isProfilePrivate,
   loadLocalPrivateProfiles,
+  PRIVATE_CHAT_TITLE,
   saveLocalPrivateProfiles,
 } from "./lib/privateVault";
+import { BOT_CHAT_TITLE } from "./lib/botCollaboration";
 import {
   disablePushNotifications,
   enablePushNotifications,
@@ -949,25 +952,36 @@ export const App: React.FC = () => {
       const privateList = loadLocalPrivateProfiles();
       const entries = await Promise.all(
         currentProfiles.map(async (p) => {
-          try {
-            const list = await fetchSessions(p.name, 8, { excludeBackground: true });
-            return [p, list] as const;
-          } catch {
-            return [p, null] as const;
-          }
+          const isPriv = isProfilePrivate(p, privateList);
+          const [list, main] = await Promise.all([
+            fetchSessions(p.name, 8, { excludeBackground: true }).catch(() => null),
+            fetchBotChatSummary(p.name, isPriv ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE).catch(() => null),
+          ]);
+          return [p, list, main] as const;
         })
       );
 
       let cursorsDirty = false;
       const nextRecent: Record<string, HermesSessionSummary> = {};
+      const RESEED_KEY = "hp.unread.mainChatReseed.v1";
+      let needsMainChatReseed = false;
+      try {
+        needsMainChatReseed = localStorage.getItem(RESEED_KEY) !== "1";
+      } catch {
+        // storage blocked: no reseed
+      }
 
-      for (const [profile, list] of entries) {
-        if (!list) continue;
-        for (const s of list) {
+      for (const [profile, list, main] of entries) {
+        if (!list && !main) continue;
+        for (const s of list || []) {
           if (s.id) sessionToProfileRef.current.set(s.id, profile.name);
         }
+        if (main?.id) sessionToProfileRef.current.set(main.id, profile.name);
         const isPriv = isProfilePrivate(profile, privateList);
-        const primary = pickSessionForUnreadCheck(list, isPriv);
+        // The main chat as the chat view opens it (the list can rank an old chat above it).
+        const picked = main ? null : pickSessionForUnreadCheck(list || [], isPriv);
+        // the list API's `preview` is the chat's FIRST message, not the newest: never shown as such
+        const primary = main ?? (picked ? { ...picked, preview: null } : null);
         if (!primary) continue;
         nextRecent[profile.name] = primary;
 
@@ -977,6 +991,17 @@ export const App: React.FC = () => {
           document.visibilityState === "visible";
 
         const existingCursor = botReadCursorsRef.current[profile.name];
+
+        // Once after v4.18: the badge now follows the real main chat. A read mark kept for the old,
+        // wrongly picked chat would count that whole chat as new, so it starts again from "all read".
+        if (needsMainChatReseed && existingCursor && existingCursor.sessionId !== primary.id) {
+          const seeded = buildReadCursorFromSession(primary);
+          if (seeded) {
+            botReadCursorsRef.current[profile.name] = seeded;
+            cursorsDirty = true;
+          }
+          continue;
+        }
 
         if (isViewingNow) {
           const updated = buildReadCursorFromSession(primary);
@@ -1036,6 +1061,13 @@ export const App: React.FC = () => {
       }
       if (cursorsDirty) {
         saveBotReadCursors(botReadCursorsRef.current);
+      }
+      if (needsMainChatReseed && entries.some(([, , main]) => Boolean(main))) {
+        try {
+          localStorage.setItem(RESEED_KEY, "1");
+        } catch {
+          // ignore
+        }
       }
     },
     [markBotUnread]
@@ -2151,7 +2183,7 @@ export const App: React.FC = () => {
           />
           <UiRow
             icon={<RefreshCw size={18} />}
-            label={`Version ${updateStatus ? `v${updateStatus.currentVersion}` : "v3.5.0"}`}
+            label={`Version v${updateStatus?.currentVersion || __APP_VERSION__}`}
             value={
               checkingUpdate
                 ? "Prüfe…"

@@ -102,6 +102,10 @@ export const GettingStartedCard: React.FC<{
   ];
   const required = steps.filter((s) => !s.optional);
   if (required.every((s) => s.done)) return null;
+  // A set-up installation (KI and several bots) opened on another device or in a browser: only the
+  // device steps are open there, which is no reason to greet the user with a checklist again.
+  const setUp = steps[0].done && steps[1].done && profiles.length >= 3;
+  if (setUp) return null;
   const doneCount = required.filter((s) => s.done).length;
 
   return (

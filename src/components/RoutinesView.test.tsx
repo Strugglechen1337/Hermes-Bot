@@ -52,10 +52,12 @@ describe("RoutinesView safety guardrails", () => {
     );
 
     expect(await screen.findByText("Mika: Wichtige Mails melden")).toBeInTheDocument();
-    expect(screen.getByText("Pausiert")).toBeInTheDocument();
+    // a paused routine shows its switch off
+    const toggle = screen.getByRole("switch", { name: /einschalten/i });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
 
-    // Tapping "Aktivieren…" must NOT call resumeCronJob directly; it must show the warning confirmation sheet
-    fireEvent.click(screen.getByRole("button", { name: /Aktivieren/i }));
+    // Turning the switch on must NOT call resumeCronJob directly; it must show the warning confirmation sheet
+    fireEvent.click(toggle);
     expect(api.resumeCronJob).not.toHaveBeenCalled();
     expect(screen.getByText("Routine wirklich aktivieren?")).toBeInTheDocument();
 

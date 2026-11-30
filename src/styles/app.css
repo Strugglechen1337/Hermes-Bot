@@ -4471,3 +4471,156 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   color: var(--text-secondary);
   padding: 32px 16px;
 }
+
+/* Chat menu groups (DirectChatView actions sheet) */
+.actions-section-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin: 6px 2px -4px;
+}
+.actions-more-btn {
+  align-self: center;
+  margin-top: 2px;
+}
+
+/* Newest answer only: one quiet row of round icon buttons */
+.msg-actions-row.compact {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.msg-actions-row.compact .msg-action-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* Routines tab: compact rows with a switch (RoutinesView) */
+.routine-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin: 0 2px 12px;
+}
+.routine-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--bg-elevated, rgba(255, 255, 255, 0.03));
+}
+.routine-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.routine-row:last-child {
+  border-bottom: none;
+}
+.routine-row.paused .routine-row-text {
+  opacity: 0.55;
+}
+.routine-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.routine-row-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.routine-row-name {
+  font-weight: 650;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.routine-row-sub {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.routine-row-err {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--status-err);
+}
+.routine-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 0.86rem;
+}
+.routine-facts > div {
+  display: flex;
+  gap: 10px;
+}
+.routine-facts span {
+  flex: 0 0 74px;
+  color: var(--text-muted);
+}
+
+/* Connectors tab: compact rows (ConnectorsView) */
+.connector-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.connector-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.connector-row:last-child {
+  border-bottom: none;
+}
+.connector-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.connector-row-name {
+  font-weight: 650;
+  font-size: 0.9rem;
+}
+.connector-row-desc {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connector-empty {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin: 0 2px 16px;
+}
+.connector-row-desc.wrap {
+  white-space: normal;
+}

@@ -1045,6 +1045,29 @@ export async function fetchBotChatId(profile: string, title: string): Promise<st
   return typeof data.sessionId === "string" && data.sessionId ? data.sessionId : null;
 }
 
+/**
+ * The bot's main chat as a session summary, read straight from the store. The session list can miss it:
+ * Hermes does not always move a session's `last_active` forward, so an old chat can rank above it.
+ */
+export async function fetchBotChatSummary(profile: string, title: string): Promise<HermesSessionSummary | null> {
+  const data = await requestJson<{
+    sessionId?: string | null;
+    info?: { title?: string; lastActive?: number; messageCount?: number; preview?: string };
+  }>(
+    `/api/pocket/bot-chat?profile=${encodeURIComponent(profile)}&title=${encodeURIComponent(title)}&info=1`
+  );
+  const id = typeof data.sessionId === "string" ? data.sessionId : "";
+  if (!id || !data.info) return null;
+  return {
+    id,
+    title: data.info.title || title,
+    source: "local",
+    last_active: data.info.lastActive,
+    message_count: data.info.messageCount,
+    preview: data.info.preview || null,
+  } as HermesSessionSummary;
+}
+
 export interface SelfCheckItem {
   name: string;
   status: "ok" | "warn" | "fail";

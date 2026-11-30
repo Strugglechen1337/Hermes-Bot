@@ -89,3 +89,16 @@ export function randomClientId(prefix: string): string {
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+/** A coming time: "heute 8:50", "morgen 7:00", "Mo., 01.12. 9:00", or "fällig" once it has passed. */
+export function formatUpcoming(value: string | number | null | undefined): string {
+  const ms = toTimestampMs(value);
+  if (ms === null) return "";
+  const date = new Date(ms);
+  const time = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" }).format(date);
+  if (ms - Date.now() < 0) return "fällig";
+  if (new Date().toDateString() === date.toDateString()) return `heute ${time}`;
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  if (tomorrow.toDateString() === date.toDateString()) return `morgen ${time}`;
+  return `${new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" }).format(date)} ${time}`;
+}

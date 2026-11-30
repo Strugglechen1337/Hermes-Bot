@@ -15,6 +15,8 @@ import { handlePocketMemoryRoute } from "./botMemory.js";
 import { handlePocketTtsRoute } from "./piperTts.js";
 import { handlePocketBotActivityRoute } from "./botActivity.js";
 import { handlePocketBotChatRoute } from "./botChat.js";
+import { handlePocketBotAccessRoute } from "./botAccess.js";
+import { handlePocketGroupPreviewsRoute } from "./groupPreviews.js";
 import { handlePocketSelfCheckRoute } from "./selfCheck.js";
 import { handlePocketBrowserAssignRoute } from "./browserConfig.js";
 import { handlePocketBotStyleRoute } from "./botStyle.js";
@@ -851,6 +853,14 @@ export async function handleHermesHttpProxy(
 
   if (pathname === "/api/pocket/bot-chat") {
     return handlePocketBotChatRoute(req, res, config, parsedUrl);
+  }
+
+  if (pathname === "/api/pocket/group-previews") {
+    return handlePocketGroupPreviewsRoute(req, res, config);
+  }
+
+  if (pathname === "/api/pocket/bot-access") {
+    return handlePocketBotAccessRoute(req, res, config, parsedUrl, (name) => readPocketProfileMeta(name).private === true);
   }
 
   if (pathname === "/api/pocket/bot-activity") {

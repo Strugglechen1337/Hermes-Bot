@@ -1026,9 +1026,10 @@ export const BotsView: React.FC<BotsViewProps> = ({
                                 {botDrafts[profile.name]}
                               </>
                             ) : (
+                              // like a messenger: the newest message, the role only while there is no chat yet
                               unread?.preview ||
+                              recent?.preview?.trim() ||
                               profile.description?.trim() ||
-                              recent?.title ||
                               "Bereit zum Chatten"
                             )}
                           </span>

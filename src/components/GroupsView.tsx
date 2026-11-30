@@ -83,6 +83,8 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
   onMarkGroupRead,
 }) => {
   const [rooms, setRooms] = useState<HermesRoom[]>([]);
+  // newest message per room for the list ("Mia: …"), read by the server from the room events
+  const [roomPreviews, setRoomPreviews] = useState<Record<string, { text: string; at: number }>>({});
   const groupPics = useGroupAvatars(useMemo(() => rooms.map((r) => r.room_id), [rooms]));
   const [capabilities, setCapabilities] = useState<HermesGroupsCapabilities | null>(null);
   const [loading, setLoading] = useState(true);
@@ -114,6 +116,12 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
       ]);
       if (caps) setCapabilities(caps);
       setRooms(Array.isArray(listRes?.rooms) ? listRes.rooms : []);
+      void fetch("/api/pocket/group-previews", { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { previews?: Record<string, { text: string; at: number }> } | null) => {
+          if (d?.previews && typeof d.previews === "object") setRoomPreviews(d.previews);
+        })
+        .catch(() => undefined);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Gruppenräume konnten nicht geladen werden."
@@ -356,16 +364,9 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
                       )}
                     </div>
                   </div>
-                  <div className="bot-card-meta">
-                    {room.members
-                      .map((m) => m.display_name || m.profile || m.member_id || "Bot")
-                      .join(" · ")}
-                  </div>
-                  <div className="bot-card-tags">
-                    <span className="mini-tag">{room.members.length} Bots</span>
-                    {typeof room.latest_seq === "number" && (
-                      <span className="mini-tag">{room.latest_seq} Ereignisse</span>
-                    )}
+                  <div className={`bot-card-meta ${unread ? "unread" : ""}`}>
+                    {roomPreviews[room.room_id]?.text ||
+                      room.members.map((m) => m.display_name || m.profile || m.member_id || "Bot").join(" · ")}
                   </div>
                 </div>
                 <ChevronRight size={18} style={{ color: "var(--text-muted)", flexShrink: 0 }} />

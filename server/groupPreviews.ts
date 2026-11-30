@@ -1,0 +1,98 @@
+import { execFile } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { ServerConfig } from "./config.js";
+import { verifyHermesSession } from "./push.js";
+import { previewLine } from "./botChat.js";
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * The newest visible message per group room for the group list ("Mia: Gefunden!", "Du: …"), read from the
+ * main bot's store where Hermes keeps the room events. Silent turns, reactions-only turns and the app's
+ * hidden reaction notes are skipped.
+ */
+
+export interface GroupPreview {
+  text: string;
+  at: number;
+}
+
+interface RoomEventRow {
+  room_id?: string;
+  kind?: string;
+  actor_json?: string | null;
+  payload_json?: string | null;
+  created_at?: number | string | null;
+}
+
+function parse(json: string | null | undefined): Record<string, unknown> {
+  if (!json) return {};
+  try {
+    const v = JSON.parse(json) as unknown;
+    return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function firstWord(name: string): string {
+  const w = name.trim().split(/[-_\s]/)[0] || name;
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+
+/** Rows newest first → one preview per room. */
+export function previewsFromRows(rows: RoomEventRow[]): Record<string, GroupPreview> {
+  const out: Record<string, GroupPreview> = {};
+  for (const row of rows) {
+    const room = row.room_id || "";
+    if (!room || out[room]) continue;
+    if (row.kind && row.kind !== "message" && row.kind !== "chat.message") continue;
+    const payload = parse(row.payload_json);
+    const raw = [payload.text, payload.body, payload.content].find((v) => typeof v === "string") as string | undefined;
+    const text = (raw || "").trim();
+    if (!text || /^(?:\[SILENT\]|NO_REPLY)$/i.test(text) || /^\[REAKTION\]/.test(text)) continue;
+    if (!text.replace(/\[REACT:[^\]]*\]/gi, "").trim()) continue;
+    const actor = parse(row.actor_json);
+    const kind = String(actor.kind || actor.type || actor.role || "").toLowerCase();
+    const isUser = kind === "user" || kind === "human" || actor.is_human === true;
+    const line = previewLine(isUser ? "user" : "assistant", text);
+    if (!line) continue;
+    const sender = isUser
+      ? ""
+      : firstWord(String(actor.display_name || actor.name || actor.profile || "Bot"));
+    const at = Number(row.created_at) || 0;
+    out[room] = { text: isUser ? line : `${sender}: ${line}`, at: at > 1e12 ? at / 1000 : at };
+  }
+  return out;
+}
+
+export async function readGroupPreviews(hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes")) {
+  const sql =
+    "SELECT room_id, kind, actor_json, substr(payload_json,1,4000) AS payload_json, created_at FROM hosted_room_events ORDER BY rowid DESC LIMIT 400;";
+  try {
+    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-json", path.join(hermesHome, "state.db"), sql], {
+      timeout: 3000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    const rows = JSON.parse((stdout || "").trim() || "[]") as RoomEventRow[];
+    return previewsFromRows(Array.isArray(rows) ? rows : []);
+  } catch {
+    return {};
+  }
+}
+
+export async function handlePocketGroupPreviewsRoute(req: IncomingMessage, res: ServerResponse, config: ServerConfig) {
+  const send = (status: number, payload: Record<string, unknown>) => {
+    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(payload));
+  };
+  if (!(await verifyHermesSession(req, config))) {
+    send(401, { error: "unauthorized" });
+    return true;
+  }
+  send(200, { ok: true, previews: await readGroupPreviews() });
+  return true;
+}
