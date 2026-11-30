@@ -1046,6 +1046,18 @@ export async function fetchBotChatId(profile: string, title: string): Promise<st
 }
 
 /**
+ * A short stamp of one chat ("<newest message time>:<message count>"), or null when the store has no answer.
+ * An open chat compares it with the last one before downloading the whole history again.
+ */
+export async function fetchChatStamp(profile: string, sessionId: string): Promise<string | null> {
+  const data = await requestJson<{ info?: { lastActive?: number; messageCount?: number } }>(
+    `/api/pocket/bot-chat?profile=${encodeURIComponent(profile)}&session=${encodeURIComponent(sessionId)}`
+  );
+  if (!data.info) return null;
+  return `${data.info.lastActive ?? 0}:${data.info.messageCount ?? 0}`;
+}
+
+/**
  * The bot's main chat as a session summary, read straight from the store. The session list can miss it:
  * Hermes does not always move a session's `last_active` forward, so an old chat can rank above it.
  */

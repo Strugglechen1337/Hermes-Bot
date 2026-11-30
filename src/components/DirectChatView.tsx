@@ -84,6 +84,7 @@ import {
   fetchProfileFallback,
   fetchServerUiPreferences,
   fetchSessionMessages,
+  fetchChatStamp,
   fetchBotActivity,
   fetchBotChatId,
   type BotActivityMap,
@@ -376,6 +377,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const imagePickerRef = useRef<HTMLInputElement | null>(null);
   const filePickerRef = useRef<HTMLInputElement | null>(null);
   const activeSessionRef = useRef<string | null>(null);
+  // stamp of the history last downloaded by the background sync (see syncLatestMessages)
+  const lastChatStampRef = useRef<{ sid: string; stamp: string } | null>(null);
   const attachedOnWsRef = useRef<boolean>(false);
   const execGenerationRef = useRef<number>(0);
   const sessionLoadGenRef = useRef<number>(0);
@@ -762,7 +765,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // Auto-sync missed messages when returning from standby / screen lock, regaining network,
   // or while viewing a chat where cron jobs / background deliveries may append messages
   useEffect(() => {
-    const syncLatestMessages = (forceEvenIfStreaming = false) => {
+    // The interval only asks for the chat's short stamp; the whole history (up to 1.5 MB for a long chat) is
+    // downloaded again only when the stamp changed. Resume, reconnect and explicit sync requests always load it.
+    const syncLatestMessages = (forceEvenIfStreaming = false, onlyIfChanged = false) => {
       if (document.visibilityState !== "visible") return;
       if (hermesWs.getState() === "disconnected") {
         hermesWs.connect();
@@ -770,8 +775,18 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       const sid = activeSessionRef.current;
       if (!sid) return;
       if (isStreamingRef.current && !forceEvenIfStreaming) return;
-      void fetchSessionMessages(sid, profile.name)
+      void fetchChatStamp(profile.name, sid)
+        .catch(() => null)
+        .then((stamp) => {
+          const last = lastChatStampRef.current;
+          if (onlyIfChanged && stamp && last?.sid === sid && last.stamp === stamp) return null;
+          return fetchSessionMessages(sid, profile.name).then((fresh) => {
+            lastChatStampRef.current = stamp ? { sid, stamp } : null;
+            return fresh;
+          });
+        })
         .then((fresh) => {
+          if (!fresh) return;
           if (fresh.length === 0) return;
           setMessages((prev) => {
             if (
@@ -816,7 +831,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     window.addEventListener("hp:chat-sync-force", onForce);
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("online", onResume);
-    const pollTimer = window.setInterval(() => syncLatestMessages(false), 8_000);
+    const pollTimer = window.setInterval(() => syncLatestMessages(false, true), 8_000);
     return () => {
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("online", onResume);

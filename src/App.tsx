@@ -292,6 +292,10 @@ export const App: React.FC = () => {
   const botReadCursorsRef = useRef<Record<string, BotReadCursor>>(loadBotReadCursors());
   const groupReadCursorsRef = useRef<Record<string, GroupReadCursor>>(loadGroupReadCursors());
   const sessionToProfileRef = useRef<Map<string, string>>(new Map());
+  // bot-list poll: round counter, last session list per bot, and the main-chat state last checked for unread
+  const pollRoundRef = useRef(0);
+  const sessionListCacheRef = useRef<Map<string, HermesSessionSummary[]>>(new Map());
+  const checkedStateRef = useRef<Map<string, string>>(new Map());
   const pollInitializedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -950,13 +954,19 @@ export const App: React.FC = () => {
       if (currentProfiles.length === 0) return;
 
       const privateList = loadLocalPrivateProfiles();
+      // The session lists only feed the session→bot map (and the fallback when the store has no main chat):
+      // refreshed every fourth round (about once a minute), the cheap main-chat summary every round.
+      const refreshLists = pollRoundRef.current % 4 === 0;
+      pollRoundRef.current += 1;
       const entries = await Promise.all(
         currentProfiles.map(async (p) => {
           const isPriv = isProfilePrivate(p, privateList);
-          const [list, main] = await Promise.all([
-            fetchSessions(p.name, 8, { excludeBackground: true }).catch(() => null),
-            fetchBotChatSummary(p.name, isPriv ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE).catch(() => null),
-          ]);
+          const main = await fetchBotChatSummary(p.name, isPriv ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE).catch(() => null);
+          let list = sessionListCacheRef.current.get(p.name) ?? null;
+          if (refreshLists || !main || !list) {
+            list = await fetchSessions(p.name, 8, { excludeBackground: true }).catch(() => list);
+            if (list) sessionListCacheRef.current.set(p.name, list);
+          }
           return [p, list, main] as const;
         })
       );
@@ -1030,9 +1040,13 @@ export const App: React.FC = () => {
           continue;
         }
 
-        if (hasSessionNewActivity(primary, existingCursor)) {
+        // The same state already checked (e.g. the newest row is an internal note, not a bot answer): the cursor
+        // stays put, so without this the whole history was downloaded again every round.
+        const stateKey = `${primary.id}:${primary.last_active ?? ""}:${primary.message_count ?? ""}`;
+        if (hasSessionNewActivity(primary, existingCursor) && checkedStateRef.current.get(profile.name) !== stateKey) {
           try {
             const msgs = await fetchSessionMessages(primary.id, profile.name);
+            checkedStateRef.current.set(profile.name, stateKey);
             const metrics = extractSessionMetrics(primary);
             const detected = detectUnreadAssistantMessages(
               msgs,

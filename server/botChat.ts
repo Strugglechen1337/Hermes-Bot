@@ -132,6 +132,14 @@ export async function handlePocketBotChatRoute(
     return true;
   }
   const profile = parsedUrl.searchParams.get("profile") || "";
+  // `session=<id>`: only the stamp of that one chat (newest message time and count), so an open chat can ask
+  // cheaply whether anything changed instead of downloading its whole history every few seconds.
+  const stampFor = parsedUrl.searchParams.get("session") || "";
+  if (stampFor) {
+    const info = SESSION_ID_RE.test(stampFor) ? await readCanonicalChatInfo(profile, stampFor) : null;
+    send(200, { ok: true, sessionId: info ? stampFor : null, ...(info ? { info: { lastActive: info.lastActive, messageCount: info.messageCount } } : {}) });
+    return true;
+  }
   const title = parsedUrl.searchParams.get("title") || "Bot Chat";
   const sessionId = await readCanonicalChatId(profile, title);
   // `info=1`: also title, newest message time and count, for the bot list and the unread check
