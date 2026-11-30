@@ -6,6 +6,7 @@ interface PackageTrackingCardProps {
   pkg: DetectedPackageCard;
 }
 
+/** `short` empty: no readable label fits, the badge shows a truck instead of a cut-off name. */
 function getCarrierAccent(carrier: string): { bg: string; fg: string; short: string } {
   const c = carrier.trim().toLowerCase();
   if (c.includes("dhl")) return { bg: "#ffcc00", fg: "#b91c1c", short: "DHL" };
@@ -14,7 +15,8 @@ function getCarrierAccent(carrier: string): { bg: string; fg: string; short: str
   if (c.includes("ups")) return { bg: "#78350f", fg: "#fbbf24", short: "UPS" };
   if (c.includes("gls")) return { bg: "#1d4ed8", fg: "#fde047", short: "GLS" };
   if (c.includes("amazon")) return { bg: "#f59e0b", fg: "#090b10", short: "AMZ" };
-  return { bg: "#334155", fg: "#f8fafc", short: carrier.slice(0, 6) || "Paket" };
+  const name = carrier.trim();
+  return { bg: "#334155", fg: "#f8fafc", short: name && name !== "Paketdienst" && name.length <= 6 ? name : "" };
 }
 
 export const PackageTrackingCard: React.FC<PackageTrackingCardProps> = ({ pkg }) => {
@@ -71,7 +73,7 @@ export const PackageTrackingCard: React.FC<PackageTrackingCardProps> = ({ pkg })
           style={{ background: accent.bg, color: accent.fg }}
           title={pkg.carrier}
         >
-          {accent.short}
+          {accent.short || <Truck size={13} aria-label={pkg.carrier} />}
         </span>
         <span
           className={`package-node transit${pkg.progress >= 50 ? " active" : ""}`}

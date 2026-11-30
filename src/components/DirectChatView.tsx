@@ -3321,11 +3321,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             messages.length >= LONG_CHAT_MESSAGES ||
             (storedEntries?.sid === activeSessionId && storedEntries.count >= LONG_CHAT_STORED_ENTRIES)) && (
             <div className="long-chat-hint" role="note">
-              <span className="long-chat-hint-text">
-                Langer Chat – Antworten werden langsamer und teurer. Der alte Chat bleibt im Verlauf.
+              <span
+                className="long-chat-hint-text"
+                title="Antworten werden langsamer und teurer. Der alte Chat bleibt im Verlauf."
+              >
+                Langer Chat – wird langsamer
               </span>
-              <button type="button" className="btn sm" onClick={() => void startNewChat()}>
-                Neuen Chat beginnen
+              <button type="button" className="long-chat-hint-btn" onClick={() => void startNewChat()}>
+                Neuer Chat
               </button>
               <button
                 type="button"

@@ -700,11 +700,11 @@ export const App: React.FC = () => {
     }
   }
 
-  const loadProfiles = useCallback(async () => {
+  const loadProfiles = useCallback(async (prefetched?: Promise<HermesProfile[]>) => {
     setProfilesLoading(true);
     setProfilesError(null);
     try {
-      const list = await fetchProfiles();
+      const list = await (prefetched ?? fetchProfiles());
       setProfiles(list);
     } catch (err) {
       setProfilesError(
@@ -779,6 +779,34 @@ export const App: React.FC = () => {
     },
     [markGroupRead]
   );
+
+  // Browser / Android back closes an open chat instead of leaving the app (which reloaded it): opening a chat
+  // adds one history entry, back takes it away again. Closing with the app's own arrow removes the entry too,
+  // so they never pile up.
+  const chatOpen = Boolean(selectedBotName) || Boolean(selectedRoomId);
+  const chatHistoryRef = useRef({ pushed: false, popping: false });
+  useEffect(() => {
+    const h = chatHistoryRef.current;
+    if (chatOpen && !h.pushed) {
+      window.history.pushState({ hpChat: true }, "");
+      h.pushed = true;
+    } else if (!chatOpen && h.pushed) {
+      h.pushed = false;
+      if (h.popping) h.popping = false;
+      else if ((window.history.state as { hpChat?: boolean } | null)?.hpChat) window.history.back();
+    }
+  }, [chatOpen]);
+  useEffect(() => {
+    const onPop = () => {
+      const h = chatHistoryRef.current;
+      if (!h.pushed) return;
+      h.popping = true;
+      setSelectedBotName(null);
+      setSelectedRoomId(null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   const privateProfiles = useMemo(
     () => profiles.filter((p) => isProfilePrivate(p, localPrivateProfiles)),
@@ -866,12 +894,16 @@ export const App: React.FC = () => {
     setBooting(true);
     setStatusError(null);
     try {
+      // The bot list is asked for at the same time and only used once the session turned out to be valid;
+      // waiting for the status first made every start about 0.15 s slower.
+      const profilesEarly = fetchProfiles();
+      profilesEarly.catch(() => null);
       const [srvStatus, me] = await Promise.all([fetchStatus(), fetchCurrentUser()]);
       setStatus(srvStatus);
       setUser(me);
       if (me || !srvStatus.auth_required) {
         hermesWs.connect();
-        await loadProfiles();
+        await loadProfiles(profilesEarly);
         void fetchPushPreferences().then(setPushPreferences);
         void fetchServerUiPreferences()
           .then((srvPrefs) => {
@@ -1387,39 +1419,43 @@ export const App: React.FC = () => {
         )}
         <button
           type="button"
-          className="icon-btn ghost"
+          className="topbar-tool"
           aria-label="Gemerkte Nachrichten"
           title="Gemerkte Nachrichten"
           onClick={() => setShowBookmarks(true)}
         >
           <Bookmark size={18} />
+          <span aria-hidden="true">Gemerkt</span>
         </button>
         <button
           type="button"
-          className="icon-btn ghost"
+          className="topbar-tool"
           aria-label="Briefings & Seiten"
           title="Briefings & Seiten"
           onClick={() => setShowPagesArchive(true)}
         >
           <FileText size={18} />
+          <span aria-hidden="true">Briefings</span>
         </button>
         <button
           type="button"
-          className="icon-btn ghost"
+          className="topbar-tool"
           aria-label="Aufgaben"
           title="Aufgaben"
           onClick={() => setShowTasks(true)}
         >
           <ListChecks size={18} />
+          <span aria-hidden="true">Aufgaben</span>
         </button>
         <button
           type="button"
-          className="icon-btn ghost"
+          className="topbar-tool"
           aria-label="Gemeinsamer Ordner"
           title="Gemeinsamer Ordner"
           onClick={() => setShowSharedFiles(true)}
         >
           <FolderOpen size={18} />
+          <span aria-hidden="true">Ordner</span>
         </button>
         {tab === "bots" && (
           <button
@@ -1762,7 +1798,7 @@ export const App: React.FC = () => {
               )}
               {tab === "routines" && (
                 <Suspense fallback={<div className="empty-state"><p>Lade Routinen…</p></div>}>
-                  <RoutinesView profiles={publicProfiles} />
+                  <RoutinesView profiles={publicProfiles} avatars={avatars} />
                 </Suspense>
               )}
               {tab === "connectors" && (

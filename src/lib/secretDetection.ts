@@ -433,25 +433,35 @@ function inferPackageProgress(status: string): number {
  * Extracts package delivery tracking cards emitted as:
  * `[PACKAGE_CARD: Shop | Produkt | Status | Ankunft | Paketdienst | Bestellnummer | Sendungsnummer | TrackingURL]`
  */
+/** A field the bot filled with "Unbekannt", "noch offen", "-" … instead of leaving it empty. */
+export function isPackagePlaceholder(value: string | undefined): boolean {
+  const v = (value || "").trim().toLowerCase().replace(/[.…]+$/, "");
+  return !v || /^(?:-+|–|—|\?+|n\/?a|k\.?\s?a|keine angabe|(?:noch\s+)?(?:unbekannt|nicht bekannt|offen|ausstehend)|unknown|tbd)$/.test(v);
+}
+
 export function extractPackageCards(text: string): DetectedPackageCard[] {
   if (!text) return [];
   const out: DetectedPackageCard[] = [];
   for (const m of text.matchAll(PACKAGE_CARD_GLOBAL_RE)) {
     const parts = m[1].split("|").map((p) => p.trim());
     if (parts.length < 3) continue;
-    const [shop, product, status, etaRaw, carrierRaw, orderRaw, trackingRaw, urlRaw] = parts;
+    const [shop, product, status, etaRaw, carrierRawIn, orderRawIn, trackingRawIn, urlRaw] = parts;
     if (!shop || !product || !status) continue;
+    // placeholders count as "not known": no "Unbeka" carrier badge, no copy button for the word "Unbekannt"
+    const carrierRaw = isPackagePlaceholder(carrierRawIn) ? "" : carrierRawIn;
+    const orderRaw = isPackagePlaceholder(orderRawIn) ? "" : orderRawIn;
+    const trackingRaw = isPackagePlaceholder(trackingRawIn) ? "" : trackingRawIn;
     const carrier = carrierRaw || "Paketdienst";
-    const trackingNumber = trackingRaw && trackingRaw !== "-" ? trackingRaw : undefined;
+    const trackingNumber = trackingRaw || undefined;
     const explicitUrl = urlRaw && /^https?:\/\//i.test(urlRaw) ? urlRaw : undefined;
     const trackingUrl = explicitUrl || buildCarrierTrackingUrl(carrier, trackingNumber);
     out.push({
       shop,
       product,
       status,
-      ...(etaRaw && etaRaw !== "-" ? { eta: etaRaw } : {}),
+      ...(etaRaw && !isPackagePlaceholder(etaRaw) ? { eta: etaRaw } : {}),
       carrier,
-      ...(orderRaw && orderRaw !== "-" ? { orderNumber: orderRaw } : {}),
+      ...(orderRaw ? { orderNumber: orderRaw } : {}),
       ...(trackingNumber ? { trackingNumber } : {}),
       ...(trackingUrl ? { trackingUrl } : {}),
       progress: inferPackageProgress(status),

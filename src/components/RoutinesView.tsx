@@ -22,11 +22,14 @@ import {
   triggerCronJob,
 } from "../lib/hermesApi";
 import { emptyRunShare, formatTokens, totalRoutineTokens, usageLine, type RoutineUsageByBot } from "../lib/routineUsage";
+import { BotAvatar } from "./BotAvatar";
 import { ConfirmSheet } from "./ConfirmSheet";
 import { Sheet } from "./Sheet";
 
 interface RoutinesViewProps {
   profiles: HermesProfile[];
+  /** the bots' pictures, as everywhere else in the app (initials when a bot has none) */
+  avatars?: Record<string, string>;
 }
 
 type PendingRoutineAction =
@@ -55,7 +58,7 @@ function isJobPaused(job: HermesCronJob): boolean {
   return !job.enabled || job.state === "paused";
 }
 
-export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
+export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = {} }) => {
   const [jobs, setJobs] = useState<HermesCronJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -265,9 +268,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles }) => {
             return (
               <div key={`${pName}:${job.id}`} className={`routine-row${isPaused ? " paused" : ""}`}>
                 <button type="button" className="routine-row-main" onClick={() => void openDetail(job)}>
-                  <span className="avatar xs" style={{ background: vis.gradient }}>
-                    {vis.initials}
-                  </span>
+                  <BotAvatar visual={vis} imageUrl={avatars[pName]} size="xs" showStatus={false} />
                   <span className="routine-row-text">
                     <span className="routine-row-name">{job.name?.trim() || `Routine ${job.id.slice(0, 8)}`}</span>
                     <span className="routine-row-sub">

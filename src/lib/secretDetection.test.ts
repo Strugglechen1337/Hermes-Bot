@@ -10,6 +10,7 @@ import {
   extractProductDeals,
   isPlaintextFormFieldKey,
   parseCronjobResponseMessage,
+  isPackagePlaceholder,
   stripSecretRequestTag,
 } from "./secretDetection";
 
@@ -266,5 +267,17 @@ describe("routine result handed to the bot", () => {
     expect(parsed?.jobName).toBe("Mika: Wichtige Mails melden");
     expect(parsed?.body.startsWith("Eine Sendung ist in Zustellung.")).toBe(true);
     expect(parsed?.body).toContain("[PACKAGE_CARD:");
+  });
+});
+
+describe("package card placeholders", () => {
+  it("drops 'Unbekannt' and similar instead of showing them as carrier or tracking number", () => {
+    const [card] = extractPackageCards("[PACKAGE_CARD: Amazon | Eiskratzer | Versendet | Di. 1. Dez. | Unbekannt | 302-4077776-3662746 | unbekannt |]");
+    expect(card.carrier).toBe("Paketdienst");
+    expect(card.trackingNumber).toBeUndefined();
+    expect(card.orderNumber).toBe("302-4077776-3662746");
+    expect(card.eta).toBe("Di. 1. Dez.");
+    for (const v of ["Noch unbekannt", "-", "n/a", "offen", "?", "unbekannt…"]) expect(isPackagePlaceholder(v)).toBe(true);
+    for (const v of ["DHL", "1Z999", "Mo. 30. Nov."]) expect(isPackagePlaceholder(v)).toBe(false);
   });
 });

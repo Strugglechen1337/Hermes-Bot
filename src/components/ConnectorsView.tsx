@@ -785,248 +785,6 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
 
           {subTab === "connectors" && (
             <>
-              {!search.trim() && (
-                <div className="card" style={{ marginBottom: 14 }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
-                    <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>
-                      Top-Dienste schnell verbinden (OAuth)
-                    </div>
-                    <button
-                      type="button"
-                      className="btn sm"
-                      onClick={() => {
-                        setShowHassForm((v) => !v);
-                        setHassFeedback(null);
-                      }}
-                    >
-                      <Home size={13} /> Home Assistant
-                    </button>
-                  </div>
-                  <div className="chip-row">
-                    {TOP_OAUTH_SERVICES.map((svc) => (
-                      <button
-                        key={svc.label}
-                        type="button"
-                        className={`chip ${quickSetupInfo?.label === svc.label ? "selected" : ""}`}
-                        disabled={Boolean(connectingSlug || busyMcp)}
-                        onClick={() => void handleQuickOAuthService(svc)}
-                      >
-                        <Link2 size={12} />
-                        {connectingSlug === svc.label ? `${svc.label}…` : svc.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {quickSetupInfo && (
-                    <div
-                      style={{
-                        marginTop: 12,
-                        paddingTop: 12,
-                        borderTop: "1px solid var(--border-subtle)",
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, fontSize: "0.86rem", marginBottom: 4 }}>
-                        {quickSetupInfo.label} verbinden
-                      </div>
-                      <p style={{ margin: "0 0 10px", fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-                        {quickSetupInfo.hint}
-                      </p>
-
-                      {quickSetupInfo.emailPreset && (
-                        <form onSubmit={handleSaveQuickEmail} style={{ marginBottom: 10 }}>
-                          <div className="field">
-                            <label htmlFor="quick-email-addr">E-Mail-Adresse</label>
-                            <input
-                              id="quick-email-addr"
-                              type="email"
-                              className="input"
-                              autoComplete="email"
-                              value={quickEmailAddr}
-                              onChange={(e) => setQuickEmailAddr(e.target.value)}
-                              placeholder={
-                                quickSetupInfo.emailPreset === "gmail"
-                                  ? "deinname@gmail.com"
-                                  : "deinname@outlook.de"
-                              }
-                            />
-                          </div>
-                          <div className="field">
-                            <label htmlFor="quick-email-pass">
-                              App-Passwort{" "}
-                              {quickSetupInfo.emailPreset === "gmail" && (
-                                <a
-                                  href="https://myaccount.google.com/apppasswords"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  style={{ marginLeft: 6, fontSize: "0.75rem" }}
-                                >
-                                  (bei Google erstellen ↗)
-                                </a>
-                              )}
-                            </label>
-                            <input
-                              id="quick-email-pass"
-                              type="password"
-                              className="input"
-                              autoComplete="off"
-                              value={quickEmailPass}
-                              onChange={(e) => setQuickEmailPass(e.target.value)}
-                              placeholder="xxxx xxxx xxxx xxxx"
-                            />
-                          </div>
-                          <button
-                            type="submit"
-                            className="btn primary sm full"
-                            disabled={savingQuickToken || !quickEmailAddr.trim() || !quickEmailPass.trim()}
-                          >
-                            <ShieldCheck size={14} />{" "}
-                            {savingQuickToken ? "Speichere & teste…" : `${quickSetupInfo.label} verbinden & testen`}
-                          </button>
-                        </form>
-                      )}
-
-                      {quickSetupInfo.envKey && (
-                        <form
-                          onSubmit={async (e) => {
-                            e.preventDefault();
-                            if (!quickTokenVal.trim() || !quickSetupInfo.envKey) return;
-                            setSavingQuickToken(true);
-                            try {
-                              await savePocketSecret(
-                                quickSetupInfo.envKey,
-                                quickTokenVal.trim(),
-                                selectedProfile
-                              );
-                              setQuickTokenVal("");
-                              setHassFeedback({
-                                ok: true,
-                                text: `${quickSetupInfo.envKey} sicher für ${selectedProfile} gespeichert.`,
-                              });
-                              setQuickSetupInfo(null);
-                            } catch (err) {
-                              setHostedError(
-                                err instanceof Error ? err.message : "Token konnte nicht gespeichert werden."
-                              );
-                            } finally {
-                              setSavingQuickToken(false);
-                            }
-                          }}
-                          style={{ marginBottom: 10 }}
-                        >
-                          <div className="field">
-                            <label htmlFor="quick-svc-token">
-                              <code>{quickSetupInfo.envKey}</code>
-                            </label>
-                            <input
-                              id="quick-svc-token"
-                              type="password"
-                              className="input"
-                              autoComplete="off"
-                              value={quickTokenVal}
-                              onChange={(e) => setQuickTokenVal(e.target.value)}
-                              placeholder={quickSetupInfo.placeholder || "Token eingeben…"}
-                            />
-                          </div>
-                          <button
-                            type="submit"
-                            className="btn primary sm full"
-                            disabled={savingQuickToken || !quickTokenVal.trim()}
-                          >
-                            <ShieldCheck size={14} />{" "}
-                            {savingQuickToken ? "Speichere…" : `${quickSetupInfo.envKey} sicher speichern`}
-                          </button>
-                        </form>
-                      )}
-
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        {quickSetupInfo.emailPreset && (
-                          <button
-                            type="button"
-                            className="btn sm"
-                            onClick={() => {
-                              setQuickSetupInfo(null);
-                              setSubTab("email");
-                            }}
-                          >
-                            <Mail size={13} /> Alle E-Mail-Details
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn sm"
-                          onClick={() => {
-                            setQuickSetupInfo(null);
-                            setSubTab("mcp");
-                          }}
-                        >
-                          <Server size={13} /> MCP-Server ansehen
-                        </button>
-                        <button
-                          type="button"
-                          className="btn sm"
-                          onClick={() => {
-                            setQuickSetupInfo(null);
-                            onOpenBotChat(selectedProfile);
-                          }}
-                        >
-                          Im Bot-Chat einrichten
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {showHassForm && (
-                    <form
-                      onSubmit={handleSaveHass}
-                      style={{
-                        marginTop: 12,
-                        paddingTop: 12,
-                        borderTop: "1px solid var(--border-subtle)",
-                      }}
-                    >
-                      <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginBottom: 8 }}>
-                        Speichert direkt als <code>HASS_URL</code> &amp; <code>HASS_TOKEN</code> (Write-Only in der geschützten Server-<code>.env</code>).
-                      </div>
-                      <div className="field">
-                        <label htmlFor="hass-url-input">Home Assistant URL (<code>HASS_URL</code>)</label>
-                        <input
-                          id="hass-url-input"
-                          type="url"
-                          className="input"
-                          value={hassUrl}
-                          onChange={(e) => setHassUrl(e.target.value)}
-                          placeholder="http://homeassistant.local:8123"
-                        />
-                      </div>
-                      <div className="field">
-                        <label htmlFor="hass-token-input">Long-Lived Access Token (<code>HASS_TOKEN</code>)</label>
-                        <input
-                          id="hass-token-input"
-                          type="password"
-                          className="input"
-                          autoComplete="off"
-                          value={hassToken}
-                          onChange={(e) => setHassToken(e.target.value)}
-                          placeholder="eyJhbGciOiJIUzI1NiIs…"
-                        />
-                      </div>
-                      {hassFeedback && (
-                        <div className={`notice ${hassFeedback.ok ? "ok" : "err"}`} style={{ marginBottom: 8 }}>
-                          <span>{hassFeedback.text}</span>
-                        </div>
-                      )}
-                      <button
-                        type="submit"
-                        className="btn primary sm full"
-                        disabled={savingHass || !hassToken.trim()}
-                      >
-                        <ShieldCheck size={14} /> {savingHass ? "Speichere…" : "HASS_TOKEN sicher speichern"}
-                      </button>
-                    </form>
-                  )}
-                </div>
-              )}
-
               {hostedError && (
                 <div className="notice err" style={{ marginBottom: 12 }}>
                   <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -1111,6 +869,248 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
                         {connected.map(row)}
                       </div>
                     )}
+
+                  {!search.trim() && (
+                    <div className="card" style={{ margin: "4px 0 14px" }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                        <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>
+                          Neuen Dienst verbinden
+                        </div>
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={() => {
+                            setShowHassForm((v) => !v);
+                            setHassFeedback(null);
+                          }}
+                        >
+                          <Home size={13} /> Home Assistant
+                        </button>
+                      </div>
+                      <div className="chip-row">
+                        {TOP_OAUTH_SERVICES.map((svc) => (
+                          <button
+                            key={svc.label}
+                            type="button"
+                            className={`chip ${quickSetupInfo?.label === svc.label ? "selected" : ""}`}
+                            disabled={Boolean(connectingSlug || busyMcp)}
+                            onClick={() => void handleQuickOAuthService(svc)}
+                          >
+                            <Link2 size={12} />
+                            {connectingSlug === svc.label ? `${svc.label}…` : svc.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {quickSetupInfo && (
+                        <div
+                          style={{
+                            marginTop: 12,
+                            paddingTop: 12,
+                            borderTop: "1px solid var(--border-subtle)",
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, fontSize: "0.86rem", marginBottom: 4 }}>
+                            {quickSetupInfo.label} verbinden
+                          </div>
+                          <p style={{ margin: "0 0 10px", fontSize: "0.8rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                            {quickSetupInfo.hint}
+                          </p>
+
+                          {quickSetupInfo.emailPreset && (
+                            <form onSubmit={handleSaveQuickEmail} style={{ marginBottom: 10 }}>
+                              <div className="field">
+                                <label htmlFor="quick-email-addr">E-Mail-Adresse</label>
+                                <input
+                                  id="quick-email-addr"
+                                  type="email"
+                                  className="input"
+                                  autoComplete="email"
+                                  value={quickEmailAddr}
+                                  onChange={(e) => setQuickEmailAddr(e.target.value)}
+                                  placeholder={
+                                    quickSetupInfo.emailPreset === "gmail"
+                                      ? "deinname@gmail.com"
+                                      : "deinname@outlook.de"
+                                  }
+                                />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="quick-email-pass">
+                                  App-Passwort{" "}
+                                  {quickSetupInfo.emailPreset === "gmail" && (
+                                    <a
+                                      href="https://myaccount.google.com/apppasswords"
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{ marginLeft: 6, fontSize: "0.75rem" }}
+                                    >
+                                      (bei Google erstellen ↗)
+                                    </a>
+                                  )}
+                                </label>
+                                <input
+                                  id="quick-email-pass"
+                                  type="password"
+                                  className="input"
+                                  autoComplete="off"
+                                  value={quickEmailPass}
+                                  onChange={(e) => setQuickEmailPass(e.target.value)}
+                                  placeholder="xxxx xxxx xxxx xxxx"
+                                />
+                              </div>
+                              <button
+                                type="submit"
+                                className="btn primary sm full"
+                                disabled={savingQuickToken || !quickEmailAddr.trim() || !quickEmailPass.trim()}
+                              >
+                                <ShieldCheck size={14} />{" "}
+                                {savingQuickToken ? "Speichere & teste…" : `${quickSetupInfo.label} verbinden & testen`}
+                              </button>
+                            </form>
+                          )}
+
+                          {quickSetupInfo.envKey && (
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                if (!quickTokenVal.trim() || !quickSetupInfo.envKey) return;
+                                setSavingQuickToken(true);
+                                try {
+                                  await savePocketSecret(
+                                    quickSetupInfo.envKey,
+                                    quickTokenVal.trim(),
+                                    selectedProfile
+                                  );
+                                  setQuickTokenVal("");
+                                  setHassFeedback({
+                                    ok: true,
+                                    text: `${quickSetupInfo.envKey} sicher für ${selectedProfile} gespeichert.`,
+                                  });
+                                  setQuickSetupInfo(null);
+                                } catch (err) {
+                                  setHostedError(
+                                    err instanceof Error ? err.message : "Token konnte nicht gespeichert werden."
+                                  );
+                                } finally {
+                                  setSavingQuickToken(false);
+                                }
+                              }}
+                              style={{ marginBottom: 10 }}
+                            >
+                              <div className="field">
+                                <label htmlFor="quick-svc-token">
+                                  <code>{quickSetupInfo.envKey}</code>
+                                </label>
+                                <input
+                                  id="quick-svc-token"
+                                  type="password"
+                                  className="input"
+                                  autoComplete="off"
+                                  value={quickTokenVal}
+                                  onChange={(e) => setQuickTokenVal(e.target.value)}
+                                  placeholder={quickSetupInfo.placeholder || "Token eingeben…"}
+                                />
+                              </div>
+                              <button
+                                type="submit"
+                                className="btn primary sm full"
+                                disabled={savingQuickToken || !quickTokenVal.trim()}
+                              >
+                                <ShieldCheck size={14} />{" "}
+                                {savingQuickToken ? "Speichere…" : `${quickSetupInfo.envKey} sicher speichern`}
+                              </button>
+                            </form>
+                          )}
+
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            {quickSetupInfo.emailPreset && (
+                              <button
+                                type="button"
+                                className="btn sm"
+                                onClick={() => {
+                                  setQuickSetupInfo(null);
+                                  setSubTab("email");
+                                }}
+                              >
+                                <Mail size={13} /> Alle E-Mail-Details
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn sm"
+                              onClick={() => {
+                                setQuickSetupInfo(null);
+                                setSubTab("mcp");
+                              }}
+                            >
+                              <Server size={13} /> MCP-Server ansehen
+                            </button>
+                            <button
+                              type="button"
+                              className="btn sm"
+                              onClick={() => {
+                                setQuickSetupInfo(null);
+                                onOpenBotChat(selectedProfile);
+                              }}
+                            >
+                              Im Bot-Chat einrichten
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {showHassForm && (
+                        <form
+                          onSubmit={handleSaveHass}
+                          style={{
+                            marginTop: 12,
+                            paddingTop: 12,
+                            borderTop: "1px solid var(--border-subtle)",
+                          }}
+                        >
+                          <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginBottom: 8 }}>
+                            Speichert direkt als <code>HASS_URL</code> &amp; <code>HASS_TOKEN</code> (Write-Only in der geschützten Server-<code>.env</code>).
+                          </div>
+                          <div className="field">
+                            <label htmlFor="hass-url-input">Home Assistant URL (<code>HASS_URL</code>)</label>
+                            <input
+                              id="hass-url-input"
+                              type="url"
+                              className="input"
+                              value={hassUrl}
+                              onChange={(e) => setHassUrl(e.target.value)}
+                              placeholder="http://homeassistant.local:8123"
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="hass-token-input">Long-Lived Access Token (<code>HASS_TOKEN</code>)</label>
+                            <input
+                              id="hass-token-input"
+                              type="password"
+                              className="input"
+                              autoComplete="off"
+                              value={hassToken}
+                              onChange={(e) => setHassToken(e.target.value)}
+                              placeholder="eyJhbGciOiJIUzI1NiIs…"
+                            />
+                          </div>
+                          {hassFeedback && (
+                            <div className={`notice ${hassFeedback.ok ? "ok" : "err"}`} style={{ marginBottom: 8 }}>
+                              <span>{hassFeedback.text}</span>
+                            </div>
+                          )}
+                          <button
+                            type="submit"
+                            className="btn primary sm full"
+                            disabled={savingHass || !hassToken.trim()}
+                          >
+                            <ShieldCheck size={14} /> {savingHass ? "Speichere…" : "HASS_TOKEN sicher speichern"}
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  )}
 
                     <div className="section-header">
                       <h3 className="section-title">Weitere Dienste ({others.length})</h3>

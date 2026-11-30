@@ -49,7 +49,8 @@ export function previewsFromRows(rows: RoomEventRow[]): Record<string, GroupPrev
   for (const row of rows) {
     const room = row.room_id || "";
     if (!room || out[room]) continue;
-    if (row.kind && row.kind !== "message" && row.kind !== "chat.message") continue;
+    // "message" in older Hermes builds, now "message.user" / "message.member"; room.activity, turn.* etc. are not
+    if (row.kind && row.kind !== "message" && row.kind !== "chat.message" && !row.kind.startsWith("message.")) continue;
     const payload = parse(row.payload_json);
     const raw = [payload.text, payload.body, payload.content].find((v) => typeof v === "string") as string | undefined;
     const text = (raw || "").trim();
