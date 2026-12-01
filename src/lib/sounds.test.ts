@@ -87,4 +87,14 @@ describe("sounds", () => {
     for (let i = 44; i + 1 < wav.length; i += 2) max = Math.max(max, Math.abs(view.getInt16(i, true)));
     expect(max).toBeGreaterThan(2000);
   });
+
+  it("does not eagerly create AudioContext on installSoundUnlock or taps (CarPlay safe)", async () => {
+    const ctorSpy = vi.fn();
+    (window as unknown as { AudioContext: unknown }).AudioContext = ctorSpy;
+    const { installSoundUnlock } = await import("./sounds");
+    installSoundUnlock();
+    window.dispatchEvent(new Event("click"));
+    window.dispatchEvent(new Event("touchend"));
+    expect(ctorSpy).not.toHaveBeenCalled();
+  });
 });

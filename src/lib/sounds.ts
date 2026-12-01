@@ -39,9 +39,26 @@ export function saveSoundPrefs(prefs: SoundPrefs): void {
 
 let ctx: AudioContext | null = null;
 let lastReceiveAt = 0;
+let suspendTimer: number | null = null;
+
+/**
+ * Tell iOS Safari 17+ to mix short UI sounds with background media (CarPlay, Spotify, Podcasts)
+ * instead of stealing the exclusive playback audio session and pausing music.
+ */
+export function setAmbientAudioSession(): void {
+  try {
+    const nav = typeof navigator !== "undefined" ? (navigator as unknown as { audioSession?: { type?: string } }) : null;
+    if (nav?.audioSession && nav.audioSession.type !== "ambient") {
+      nav.audioSession.type = "ambient";
+    }
+  } catch {
+    // unsupported browser
+  }
+}
 
 function getContext(): AudioContext | null {
   if (ctx) return ctx;
+  setAmbientAudioSession();
   const Ctor =
     typeof window !== "undefined"
       ? window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
@@ -55,15 +72,13 @@ function getContext(): AudioContext | null {
   return ctx;
 }
 
-/** iOS only allows audio after a tap: create/wake the engine on touches (stays installed). */
+/**
+ * Configure ambient audio session on startup WITHOUT eagerly creating/resuming an AudioContext
+ * on every tap (eager Web Audio activation pauses CarPlay / Bluetooth music on iOS).
+ */
 export function installSoundUnlock(): void {
   if (typeof window === "undefined") return;
-  const wake = () => {
-    const c = getContext();
-    if (c && c.state !== "running") void c.resume().catch(() => undefined);
-  };
-  window.addEventListener("touchend", wake, { passive: true });
-  window.addEventListener("click", wake);
+  setAmbientAudioSession();
 }
 
 interface Note {
@@ -156,10 +171,21 @@ function playWithAudioElement(notes: Note[], peakBase: number): void {
 }
 
 async function playNotes(notes: Note[], volume: SoundPrefs["volume"]): Promise<void> {
+  setAmbientAudioSession();
   const peak = GAIN[volume];
   const c = await runningContext();
-  if (c) scheduleNotes(c, notes, peak);
-  else playWithAudioElement(notes, peak);
+  if (c) {
+    scheduleNotes(c, notes, peak);
+    if (suspendTimer !== null) window.clearTimeout(suspendTimer);
+    suspendTimer = window.setTimeout(() => {
+      suspendTimer = null;
+      if (ctx && typeof ctx.suspend === "function" && ctx.state === "running") {
+        void ctx.suspend().catch(() => undefined);
+      }
+    }, 700);
+  } else {
+    playWithAudioElement(notes, peak);
+  }
 }
 
 function allowed(): SoundPrefs | null {
