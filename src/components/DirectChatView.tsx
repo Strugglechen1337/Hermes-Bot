@@ -52,7 +52,12 @@ import type {
   HermesSessionSummary,
   HermesUsageLimitError,
 } from "../../shared/types";
-import { evaluateApprovalPolicy, loadApprovalRules, loadAutoApproveSafe } from "../lib/approvalPolicy";
+import {
+  evaluateApprovalPolicy,
+  loadApprovalRules,
+  loadAutoApproveSafe,
+  saveApprovalRules,
+} from "../lib/approvalPolicy";
 import { splitSnapshotPrompt } from "../lib/snapshotPrompt";
 import {
   BOT_CHAT_TITLE,
@@ -3196,6 +3201,27 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             approval={pendingApproval}
             botLabel={visual.label}
             onDecide={handleApprovalDecision}
+            onRememberRule={async (match) => {
+              const existing = loadApprovalRules();
+              const already = existing.some(
+                (r) =>
+                  r.action === "allow" &&
+                  r.match.toLowerCase() === match.toLowerCase() &&
+                  (r.profile || "") === profile.name
+              );
+              if (already) return;
+              const next = [
+                ...existing,
+                {
+                  id: `rule-${Date.now()}`,
+                  match,
+                  action: "allow" as const,
+                  profile: profile.name,
+                },
+              ];
+              saveApprovalRules(next);
+              await updateServerUiPreferences({ approvalRules: next }).catch(() => null);
+            }}
           />
         )}
 

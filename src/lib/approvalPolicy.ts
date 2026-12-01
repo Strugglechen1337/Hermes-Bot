@@ -20,14 +20,74 @@ export function saveAutoApproveSafe(enabled: boolean): void {
   }
 }
 
-const MAIL_ACTION_RE =
-  /\b(e-?mail|mails?|imap|smtp|gmail|outlook|sendmail|mailx|postfach|inbox|send_email|reply_email|forward_email|delete_email|compose_email|draft_email|newsletter)\b/i;
+// Protects outgoing/mutating email actions (sending, replying, forwarding, deleting,
+// moving, SMTP) while allowing harmless read-only inbox/IMAP checks automatically.
+const MAIL_WRITE_ACTION_RE =
+  /\b(send_email|reply_email|forward_email|delete_email|move_email|trash_email|mark_email|compose_email|draft_email|sendmail|mailx|smtp)\b|\b(?:e-?mails?|mails?|nachricht(?:en)?|postfach|gmail|outlook)\b[^.\n]{0,40}\b(?:senden|versenden|abschicken|beantworten|antworten|weiterleiten|löschen|loeschen|entfernen|verschieben|sortieren|archivieren|send|reply|forward|delete|trash|move)\b|\b(?:senden|versenden|abschicken|beantworten|weiterleiten|löschen|loeschen|send|reply|forward|delete|trash)\b[^.\n]{0,40}\b(?:e-?mails?|mails?|gmail|outlook|postfach)\b/i;
 
 const DESTRUCTIVE_ACTION_RE =
   /(?:^|[\s;|&`(])(rm\s+-[a-z]*[rf]|rm\s+\/|rmdir\b|unlink\b|shred\b|wipe\b|dd\s+if=|mkfs\b|fdisk\b|parted\b|truncate\b|wipefs\b)|\bfind\b[^;\n]*\s-delete\b|\bxargs\b[^;\n]*\brm\b|\bgit\s+(?:reset\s+--hard|clean\s+-[a-z]*f|push\s+(?:--force|-f))\b|\b(?:drop\s+(?:table|database|schema)|delete\s+from|truncate\s+table)\b|\b(?:recursive\s+delete|delete\s+in\s+root|purge\s+all|destroy|uninstall|format\s+\/|löschen|loeschen)\b|\b(?:hermes\s+update|systemctl\s+(?:stop|restart|disable)\s+hermes)\b/i;
 
 const SENSITIVE_SYSTEM_PATH_RE =
   /(\.ssh\/|authorized_keys|\/etc\/passwd|\/etc\/shadow|\/etc\/sudoers|\bid_rsa\b|\bid_ed25519\b)/i;
+
+function combineApprovalText(approval: HermesPendingApproval): string {
+  return [
+    approval.tool_name,
+    approval.command,
+    approval.description,
+    approval.label,
+    approval.path,
+    approval.host,
+    approval.risk,
+    approval.reason,
+  ]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .join(" ");
+}
+
+/**
+ * Returns true if the approval touches a hard-protected red-zone action
+ * (outgoing/mutating email, destructive deletion/system stop, or SSH/auth files)
+ * that can NEVER be bypassed by auto-approve or user allow rules.
+ */
+export function isHardProtectedApproval(approval: HermesPendingApproval): boolean {
+  const combined = combineApprovalText(approval);
+  return (
+    MAIL_WRITE_ACTION_RE.test(combined) ||
+    DESTRUCTIVE_ACTION_RE.test(combined) ||
+    SENSITIVE_SYSTEM_PATH_RE.test(combined)
+  );
+}
+
+/**
+ * Extracts a short, reusable match token (e.g. command binary or tool name)
+ * for one-tap "always allow for this bot" rules on non-red-zone approvals.
+ */
+export function suggestApprovalRuleMatch(approval: HermesPendingApproval): string | null {
+  if (isHardProtectedApproval(approval)) return null;
+  const cmd = (approval.command || "").trim();
+  if (cmd) {
+    const firstPart = cmd.split(/[|;&\n]/)[0]?.trim() || "";
+    const tokens = firstPart.split(/\s+/).filter(Boolean);
+    const bin = tokens[0]?.replace(/^.*\//, "") || "";
+    if (bin && /^[a-zA-Z0-9._-]{2,32}$/.test(bin)) {
+      if (
+        ["git", "docker", "npm", "npx", "python", "python3", "systemctl"].includes(bin.toLowerCase()) &&
+        tokens[1] &&
+        /^[a-zA-Z0-9._-]{2,24}$/.test(tokens[1])
+      ) {
+        return `${bin} ${tokens[1]}`;
+      }
+      return bin;
+    }
+  }
+  const host = (approval.host || "").trim();
+  if (host && host.length <= 48) return host;
+  const tool = (approval.tool_name || "").trim();
+  if (tool && tool.length <= 36) return tool;
+  return null;
+}
 
 const RULES_STORAGE_KEY = "hermes-pocket.approvalRules";
 
@@ -86,18 +146,7 @@ export function evaluateApprovalPolicy(
   rules: ApprovalRule[] = [],
   profile?: string
 ): ApprovalPolicyDecision {
-  const combined = [
-    approval.tool_name,
-    approval.command,
-    approval.description,
-    approval.label,
-    approval.path,
-    approval.host,
-    approval.risk,
-    approval.reason,
-  ]
-    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
-    .join(" ");
+  const combined = combineApprovalText(approval);
 
   const applicable = rules.filter((r) => !r.profile || r.profile === profile);
   const hit = (action: ApprovalRule["action"]) =>
@@ -108,20 +157,19 @@ export function evaluateApprovalPolicy(
     return { action: "ask", category: "rule", reason: `Deine Regel: immer fragen bei „${askRule.match}“` };
   }
 
-  const protectedHit =
-    MAIL_ACTION_RE.test(combined) || DESTRUCTIVE_ACTION_RE.test(combined) || SENSITIVE_SYSTEM_PATH_RE.test(combined);
-  // Allow rules never lift the built-in protection for mail, deletions and sensitive files.
+  const protectedHit = isHardProtectedApproval(approval);
+  // Allow rules never lift the built-in protection for outgoing mail, deletions and sensitive files.
   if (!protectedHit && hit("allow")) return { action: "auto_once" };
 
   if (!autoApproveSafeEnabled) {
     return { action: "ask", category: "manual", reason: "Manuelle Freigabe aktiv" };
   }
 
-  if (MAIL_ACTION_RE.test(combined)) {
+  if (MAIL_WRITE_ACTION_RE.test(combined)) {
     return {
       action: "ask",
       category: "mail",
-      reason: "E-Mail-Aktion erfordert immer deine Bestätigung",
+      reason: "E-Mails senden, beantworten oder löschen erfordert immer deine Bestätigung",
     };
   }
 

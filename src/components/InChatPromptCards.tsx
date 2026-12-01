@@ -30,6 +30,7 @@ import type {
   HermesUsageLimitError,
 } from "../../shared/types";
 import { saveProfileSecret } from "../lib/hermesApi";
+import { suggestApprovalRuleMatch } from "../lib/approvalPolicy";
 import {
   isPlaintextFormFieldKey,
   type DetectedChoiceCard,
@@ -402,14 +403,17 @@ interface ApprovalPromptCardProps {
   approval: HermesPendingApproval;
   botLabel: string;
   onDecide: (choice: "once" | "session" | "always" | "deny") => Promise<void> | void;
+  onRememberRule?: (match: string) => Promise<void> | void;
 }
 
 export const ApprovalPromptCard: React.FC<ApprovalPromptCardProps> = ({
   approval,
   botLabel,
   onDecide,
+  onRememberRule,
 }) => {
   const [busyChoice, setBusyChoice] = useState<string | null>(null);
+  const suggestedMatch = useMemo(() => suggestApprovalRuleMatch(approval), [approval]);
 
   const kind = approval.kind || "command";
   const title =
@@ -484,6 +488,31 @@ export const ApprovalPromptCard: React.FC<ApprovalPromptCardProps> = ({
           <Check size={15} />
           <span>{busyChoice === "once" ? "Wird freigegeben…" : "Ja, einmal erlauben"}</span>
         </button>
+
+        {suggestedMatch && onRememberRule && (
+          <button
+            type="button"
+            className="prompt-choice-btn"
+            disabled={Boolean(busyChoice)}
+            onClick={async () => {
+              if (busyChoice) return;
+              setBusyChoice("rule");
+              try {
+                await onRememberRule(suggestedMatch);
+                await onDecide("once");
+              } finally {
+                setBusyChoice(null);
+              }
+            }}
+          >
+            <ShieldCheck size={15} />
+            <span>
+              {busyChoice === "rule"
+                ? "Speichere Regel…"
+                : `Künftig für ${botLabel} erlauben (${suggestedMatch})`}
+            </span>
+          </button>
+        )}
 
         {allowSession && (
           <button

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { evaluateApprovalPolicy } from "./approvalPolicy";
+import {
+  evaluateApprovalPolicy,
+  isHardProtectedApproval,
+  suggestApprovalRuleMatch,
+} from "./approvalPolicy";
 
 describe("approvalPolicy", () => {
   it("auto-approves normal non-destructive commands when enabled", () => {
@@ -25,7 +29,7 @@ describe("approvalPolicy", () => {
     ).toEqual({ action: "auto_once" });
   });
 
-  it("ALWAYS asks manually for email actions", () => {
+  it("ALWAYS asks manually for outgoing or mutating email actions, while allowing read-only inbox checks", () => {
     const res = evaluateApprovalPolicy(
       {
         tool_name: "send_email",
@@ -35,6 +39,35 @@ describe("approvalPolicy", () => {
     );
     expect(res.action).toBe("ask");
     expect(res.category).toBe("mail");
+
+    const delMail = evaluateApprovalPolicy(
+      {
+        tool_name: "terminal",
+        description: "Newsletter im Gmail-Postfach löschen",
+      },
+      true
+    );
+    expect(delMail.action).toBe("ask");
+    expect(delMail.category).toBe("mail");
+
+    // Read-only inbox check is safe and auto-approved
+    const readMail = evaluateApprovalPolicy(
+      {
+        tool_name: "terminal",
+        command: "python3 check_imap_inbox.py --unread",
+        description: "Postfach lesend auf DHL-Paketmails prüfen",
+      },
+      true
+    );
+    expect(readMail).toEqual({ action: "auto_once" });
+  });
+
+  it("suggests clean reusable rule matches only for non-protected approvals", () => {
+    expect(suggestApprovalRuleMatch({ command: "yt-dlp -f mp4 https://example.com" })).toBe("yt-dlp");
+    expect(suggestApprovalRuleMatch({ command: "git status -s" })).toBe("git status");
+    expect(suggestApprovalRuleMatch({ command: "rm -rf /tmp/foo" })).toBeNull();
+    expect(isHardProtectedApproval({ tool_name: "send_email" })).toBe(true);
+    expect(isHardProtectedApproval({ command: "yt-dlp https://example.com" })).toBe(false);
   });
 
   it("ALWAYS asks manually for destructive deletion commands", () => {

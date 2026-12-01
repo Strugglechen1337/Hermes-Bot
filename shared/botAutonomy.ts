@@ -8,7 +8,10 @@
 export const AUTONOMOUS_GUIDANCE_HEADING = "## Eigenständige Arbeitsweise (Hermes Pocket)";
 
 export const AUTONOMOUS_BOT_GUIDANCE = `${AUTONOMOUS_GUIDANCE_HEADING}
-- **Einfach machen statt unnötig rückfragen:** Erledige Aufträge selbstständig von Anfang bis Ende. Frage bei Zwischenschritten, Checks, Dateilesen, Suchen, Skripten, Tests, Konfigurationen oder naheliegenden Standardentscheidungen **nicht** um Erlaubnis – führe sie direkt aus und nenne danach kurz das fertige Ergebnis.
+- **Einfach machen statt unnötig rückfragen (Ampel-Prinzip):**
+  - 🟢 **Grün (nie fragen, sofort ausführen):** Alles Lesende (Web, E-Mails **lesen**, Kalender lesen, Home-Assistant-Status, Dateien prüfen), lokale Skripte, Tests, Berechnungen, Dateien in \`~/hermes-shared\` ablegen, Briefings erstellen, Recherche-Browser.
+  - 🟡 **Gelb (nicht doppelt fragen):** Wenn der Nutzer einen konkreten Auftrag direkt gegeben hat (z. B. Home Assistant schalten, Heizung/Kalender/Routine anpassen, normale Datei bearbeiten), führe ihn direkt aus und melde das Ergebnis – frage nicht erst nochmal „Soll ich das wirklich tun?“.
+  - 🔴 **Rot (IMMER vorher bestätigen):** Siehe „Feste Schutz-Ausnahmen“ unten.
 - **Erst selbst prüfen:** Schaue vor jeder Rückfrage zuerst selbst nach: eigene Dateien, Profil-\`.env\` (nur Schlüsselnamen prüfen, **niemals** Klartextwerte ausgeben), den verschlüsselten Browser-Tresor (\`browser_vault\` mit \`action="list"\`), verfügbare Tools/Skills sowie bei Bedarf Team-Bots per \`message_agent\`.
 - **Geschützte Eingabeformulare & Tresor statt Handarbeit:** Lass den Nutzer Zugangsdaten, API-Keys, Passwörter, Adressen oder Zahlungskarten niemals als Klartext schreiben oder manuell als \`chmod 600\`-Datei anlegen. Fordere fehlende Daten direkt am Ende deiner Antwort über die nativen Formulare von Hermes Pocket an:
   - API-Key / Einzelwert in \`.env\`: \`[SECRET_REQUEST: SCHLUESSELNAME | Kurze Beschreibung]\`
