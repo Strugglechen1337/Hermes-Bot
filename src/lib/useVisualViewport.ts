@@ -37,7 +37,9 @@ export function useVisualViewport(): VisualViewportState {
     );
 
     // Forces iOS Safari / WKWebView to re-anchor the native blue text caret
-    // after `--vvh` / `--vvt` shifts the composer above the software keyboard.
+    // after `--vvh` / `--vvt` or chat mount shifts the composer above the keyboard.
+    // Must span two animation frames so WebKit actually paints the intermediate frame
+    // and UIKit's UITextSelectionView recalculates the caret Y coordinate.
     const realignFocusedCaret = () => {
       const el = document.activeElement;
       if (
@@ -53,12 +55,17 @@ export function useVisualViewport(): VisualViewportState {
         const start = el.selectionStart;
         const end = el.selectionEnd;
         const prevTransform = el.style.transform;
-        el.style.transform = "translateZ(0.01px)";
-        void el.offsetHeight;
-        el.style.transform = prevTransform;
-        if (typeof start === "number" && typeof end === "number") {
-          el.setSelectionRange(start, end);
-        }
+        el.style.transform = "translate3d(0, 0.5px, 0)";
+        requestAnimationFrame(() => {
+          try {
+            el.style.transform = prevTransform;
+            if (document.activeElement === el && typeof start === "number" && typeof end === "number") {
+              el.setSelectionRange(start, end);
+            }
+          } catch {
+            // ignore
+          }
+        });
       } catch {
         // Ignore inputs that don't support setSelectionRange
       }
@@ -68,7 +75,7 @@ export function useVisualViewport(): VisualViewportState {
       for (const id of caretTimers) window.clearTimeout(id);
       caretTimers = [];
       requestAnimationFrame(realignFocusedCaret);
-      for (const delay of [80, 220, 380]) {
+      for (const delay of [100, 260, 450, 680]) {
         caretTimers.push(window.setTimeout(realignFocusedCaret, delay));
       }
     };
@@ -173,6 +180,9 @@ export function useVisualViewport(): VisualViewportState {
 
     const handleFocusChange = () => {
       scheduleSync();
+      if (isTextInputFocused()) {
+        scheduleCaretRealign();
+      }
       window.setTimeout(scheduleSync, 100);
       window.setTimeout(scheduleSync, 260);
       window.setTimeout(scheduleSync, 450);
