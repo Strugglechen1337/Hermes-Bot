@@ -2605,7 +2605,11 @@ export const App: React.FC = () => {
       )}
       {showPackages && (
         <Suspense fallback={null}>
-          <PackagesSheet open={showPackages} onClose={() => setShowPackages(false)} />
+          <PackagesSheet
+            open={showPackages}
+            onClose={() => setShowPackages(false)}
+            allowedBots={publicProfiles.map((p) => p.name)}
+          />
         </Suspense>
       )}
       {showTasks && (

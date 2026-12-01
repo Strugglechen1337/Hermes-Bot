@@ -4774,3 +4774,31 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .connector-row-desc.wrap {
   white-space: normal;
 }
+
+/* Reusable spin utility + package sheet refresh status */
+.spin {
+  animation: hp-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+@media (hover: none) {
+  .icon-btn.ghost:hover:not(:disabled) {
+    background: transparent;
+    border-color: transparent;
+  }
+}
+
+.packages-refresh-status {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
