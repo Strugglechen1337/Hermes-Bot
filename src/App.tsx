@@ -980,6 +980,9 @@ export const App: React.FC = () => {
         hermesWs.connect();
         await loadProfiles(profilesEarly);
         void fetchPushPreferences().then(setPushPreferences);
+        void fetchAutoHandoverStatus()
+          .then(setAutoHandoverStatus)
+          .catch(() => undefined);
         void fetchServerUiPreferences()
           .then((srvPrefs) => {
             // Approval rules: the server copy is shared by all devices; upload local ones once.
@@ -1751,6 +1754,7 @@ export const App: React.FC = () => {
                 pushPreferences={pushPreferences}
                 hiddenProfiles={hiddenProfiles}
                 privateProfileNames={privateProfileNames}
+                autoHandoverEnabled={autoHandoverStatus?.enabled ?? true}
                 loading={profilesLoading}
                 error={profilesError}
                 wsState={wsState}
@@ -1782,6 +1786,7 @@ export const App: React.FC = () => {
               pushPreferences={pushPreferences}
               hiddenProfiles={hiddenProfiles}
               privateProfileNames={privateProfileNames}
+              autoHandoverEnabled={autoHandoverStatus?.enabled ?? true}
               loading={profilesLoading}
               error={profilesError}
               wsState={wsState}
@@ -1819,6 +1824,7 @@ export const App: React.FC = () => {
                 pushPreferences={pushPreferences}
                 hiddenProfiles={hiddenProfiles}
                 privateProfileNames={privateProfileNames}
+                autoHandoverEnabled={autoHandoverStatus?.enabled ?? true}
                 loading={profilesLoading}
                 error={profilesError}
                 wsState={wsState}
@@ -1867,6 +1873,7 @@ export const App: React.FC = () => {
                   pushPreferences={pushPreferences}
                   hiddenProfiles={hiddenProfiles}
                   privateProfileNames={privateProfileNames}
+                  autoHandoverEnabled={autoHandoverStatus?.enabled ?? true}
                   loading={profilesLoading}
                   error={profilesError}
                   wsState={wsState}

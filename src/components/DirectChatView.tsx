@@ -117,7 +117,7 @@ import { PRIVATE_CHAT_TITLE } from "../lib/privateVault";
 import { notifyIfBackgrounded } from "../lib/pushClient";
 import { isTtsSupported, primeAudio, speakReply, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
 import { getVoiceReplySettings, isVoiceMessage, shouldSpeakReply, voiceMessageText } from "../lib/voiceMessages";
-import { HANDOVER_REQUEST, handoverMessage } from "../lib/handover";
+import { HANDOVER_REQUEST, handoverMessage, shouldShowLongChatHint } from "../lib/handover";
 import {
   detectBotSecretForm,
   detectBotVaultRequest,
@@ -186,6 +186,7 @@ export interface DirectChatViewProps {
   profile: HermesProfile;
   allProfiles: HermesProfile[];
   isPrivateBot?: boolean;
+  autoHandoverEnabled?: boolean;
   hideBackButton?: boolean;
   draftPrefill?: { botName: string; text: string; id: number; autoSend?: boolean } | null;
   onConsumeDraftPrefill?: () => void;
@@ -221,11 +222,6 @@ interface QueuedAttachment {
 }
 
 const INITIAL_VISIBLE_MESSAGES = 100;
-// from here on a chat counts as long: the "start a new chat" hint shows
-const LONG_CHAT_CONTEXT_PERCENT = 70;
-const LONG_CHAT_MESSAGES = 450;
-// entries in the store (tool steps included): the app itself only ever holds the newest 500 messages
-const LONG_CHAT_STORED_ENTRIES = 800;
 const VISIBLE_MESSAGES_STEP = 100;
 
 /** Bot whose live browser is open; survives a remount of the chat (e.g. on rotation). */
@@ -235,6 +231,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   profile,
   allProfiles,
   isPrivateBot = false,
+  autoHandoverEnabled = true,
   hideBackButton = false,
   draftPrefill = null,
   onConsumeDraftPrefill,
@@ -3437,9 +3434,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           !handoverBusy &&
           dismissedLongChatSid !== activeSessionId &&
           !isStreaming &&
-          ((usage.contextPercent ?? 0) >= LONG_CHAT_CONTEXT_PERCENT ||
-            messages.length >= LONG_CHAT_MESSAGES ||
-            (storedEntries?.sid === activeSessionId && storedEntries.count >= LONG_CHAT_STORED_ENTRIES)) && (
+          shouldShowLongChatHint({
+            isPrivateBot,
+            autoHandoverEnabled,
+            contextPercent: usage.contextPercent,
+            loadedMessages: messages.length,
+            storedEntries: storedEntries?.sid === activeSessionId ? storedEntries.count : null,
+          }) && (
             <div className="long-chat-hint" role="note">
               <span
                 className="long-chat-hint-text"

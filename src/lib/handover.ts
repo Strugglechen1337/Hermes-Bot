@@ -20,3 +20,33 @@ export function cleanHandoverSummary(text: string): string {
 export function handoverMessage(summary: string): string {
   return `📋 Übergabe aus dem letzten Chat:\n\n${cleanHandoverSummary(summary)}\n\nDas ist der Stand für diesen Chat. Bestätige nur kurz in einem Satz.`;
 }
+
+export const LONG_CHAT_CONTEXT_PERCENT = 70;
+export const LONG_CHAT_CRITICAL_CONTEXT_PERCENT = 85;
+export const LONG_CHAT_MESSAGES = 450;
+// entries in the store (tool steps included): the app itself only ever holds the newest 500 messages
+export const LONG_CHAT_STORED_ENTRIES = 800;
+
+export interface LongChatHintInput {
+  isPrivateBot: boolean;
+  autoHandoverEnabled: boolean;
+  contextPercent: number | null | undefined;
+  loadedMessages: number;
+  storedEntries: number | null;
+}
+
+/**
+ * Shows the manual "Langer Chat – wird langsamer" banner only when nightly auto-handover
+ * does not cover the chat (private bots or auto-handover disabled), OR in an acute daytime
+ * context emergency (>= 85% context full). Manual handover always remains available in the chat menu.
+ */
+export function shouldShowLongChatHint(input: LongChatHintInput): boolean {
+  const pct = input.contextPercent ?? 0;
+  if (pct >= LONG_CHAT_CRITICAL_CONTEXT_PERCENT) return true;
+  if (input.autoHandoverEnabled && !input.isPrivateBot) return false;
+  return (
+    pct >= LONG_CHAT_CONTEXT_PERCENT ||
+    input.loadedMessages >= LONG_CHAT_MESSAGES ||
+    (input.storedEntries !== null && input.storedEntries >= LONG_CHAT_STORED_ENTRIES)
+  );
+}

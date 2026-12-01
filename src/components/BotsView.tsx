@@ -84,6 +84,7 @@ interface BotsViewProps {
   pushPreferences?: PushPreferences;
   hiddenProfiles?: string[];
   privateProfileNames?: string[];
+  autoHandoverEnabled?: boolean;
   loading: boolean;
   error: string | null;
   wsState: WsConnectionState;
@@ -142,6 +143,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
   pushPreferences = DEFAULT_PUSH_PREFS,
   hiddenProfiles = EMPTY_STRING_LIST,
   privateProfileNames = EMPTY_STRING_LIST,
+  autoHandoverEnabled = true,
   loading,
   error,
   wsState,
@@ -660,6 +662,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
           profile={selectedProfile}
           allProfiles={publicProfiles}
           isPrivateBot={isPrivateSelected}
+          autoHandoverEnabled={autoHandoverEnabled}
           hideBackButton={layoutMode === "chat-only"}
           draftPrefill={matchingDraft}
           onConsumeDraftPrefill={onConsumeDraftPrefill}
