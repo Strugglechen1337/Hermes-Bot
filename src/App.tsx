@@ -117,7 +117,15 @@ import { UiGroup, UiRow, UiRowExtra } from "./components/UiList";
 import { CHAT_BG_ID } from "./components/ChatBackground";
 import { useGroupAvatars } from "./lib/groupAvatars";
 import { runBackupNow, type BackupStatusDto } from "./lib/hermesApi";
-import { decideApproval, fetchApprovalHistory, fetchApprovals, type ApprovalDto } from "./lib/hermesApi";
+import {
+  decideApproval,
+  fetchApprovalHistory,
+  fetchApprovals,
+  fetchAutoHandoverStatus,
+  setAutoHandoverEnabled,
+  type ApprovalDto,
+  type AutoHandoverStatusDto,
+} from "./lib/hermesApi";
 import { approvalReplyText, pendingApprovals } from "./lib/approvals";
 import { ApprovalCard } from "./components/ApprovalCard";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
@@ -287,6 +295,7 @@ export const App: React.FC = () => {
   const [ruleAction, setRuleAction] = useState<ApprovalRule["action"]>("allow");
   const [ruleProfile, setRuleProfile] = useState("");
   const [approvalHistory, setApprovalHistory] = useState<ApprovalDto[]>([]);
+  const [autoHandoverStatus, setAutoHandoverStatus] = useState<AutoHandoverStatusDto | null>(null);
   const updateApprovalRules = (next: ApprovalRule[]) => {
     setApprovalRules(next);
     saveApprovalRules(next);
@@ -642,6 +651,9 @@ export const App: React.FC = () => {
       });
       void fetchApprovalHistory()
         .then(setApprovalHistory)
+        .catch(() => undefined);
+      void fetchAutoHandoverStatus()
+        .then(setAutoHandoverStatus)
         .catch(() => undefined);
     }
   }, [showAccountSheet]);
@@ -2300,6 +2312,66 @@ export const App: React.FC = () => {
                     {item.title}
                   </span>
                   <span style={{ fontSize: "0.72rem", flexShrink: 0 }}>{item.bot}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </SettingsSection>
+        <SettingsSection
+          icon={<RefreshCw size={17} />}
+          title="Auto-Übergabe (Nachts)"
+          status={
+            autoHandoverStatus?.enabled === false
+              ? "Aus"
+              : `Aktiv · ${String(autoHandoverStatus?.hour ?? 4).padStart(2, "0")}:00`
+          }
+          statusTone={autoHandoverStatus?.enabled === false ? "" : "ok"}
+        >
+          <label className="push-toggle-row" style={{ marginBottom: 8 }}>
+            <div>
+              <strong>Lange Chats nachts erneuern</strong>
+              <p className="muted" style={{ margin: "2px 0 0", fontSize: "0.78rem" }}>
+                Fasst ruhende Chats ab {autoHandoverStatus?.minMessages ?? 500} Nachrichten um{" "}
+                {String(autoHandoverStatus?.hour ?? 4).padStart(2, "0")}:00 Uhr zusammen und startet
+                einen frischen Chat. Überspringt private Bots, offene Rückfragen und Freigaben.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={autoHandoverStatus?.enabled ?? true}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setAutoHandoverStatus((prev) => (prev ? { ...prev, enabled: next } : null));
+                void setAutoHandoverEnabled(next)
+                  .then(setAutoHandoverStatus)
+                  .catch(() => undefined);
+              }}
+            />
+          </label>
+          {autoHandoverStatus && autoHandoverStatus.history.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: "0.82rem", marginBottom: 6 }}>
+                Letzte Übergaben
+              </div>
+              {autoHandoverStatus.history.slice(0, 5).map((ev) => (
+                <div
+                  key={`${ev.at}-${ev.bot}`}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    marginBottom: 5,
+                    fontSize: "0.78rem",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  <span aria-hidden="true">{ev.ok ? "✅" : "⚠️"}</span>
+                  <span style={{ flex: 1, color: "var(--text-primary)" }}>
+                    {ev.bot} ({ev.messageCount} Nachr.)
+                  </span>
+                  <span style={{ fontSize: "0.72rem" }}>
+                    {new Date(ev.at).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}
+                  </span>
                 </div>
               ))}
             </div>

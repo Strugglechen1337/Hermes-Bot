@@ -1329,6 +1329,35 @@ export async function decideApproval(id: string, decision: "approve" | "decline"
   return data.approval;
 }
 
+export interface AutoHandoverEventDto {
+  at: number;
+  bot: string;
+  oldSessionId: string;
+  messageCount: number;
+  ok: boolean;
+  error?: string;
+}
+
+export interface AutoHandoverStatusDto {
+  enabled: boolean;
+  hour: number;
+  minMessages: number;
+  idleMinutes: number;
+  lastRunAt: number | null;
+  history: AutoHandoverEventDto[];
+}
+
+export async function fetchAutoHandoverStatus(): Promise<AutoHandoverStatusDto> {
+  return requestJson<AutoHandoverStatusDto>("/api/pocket/auto-handover");
+}
+
+export async function setAutoHandoverEnabled(enabled: boolean): Promise<AutoHandoverStatusDto> {
+  return requestJson<AutoHandoverStatusDto>("/api/pocket/auto-handover", {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
 export interface TodayRunDto {
   bot: string;
   botLabel: string;

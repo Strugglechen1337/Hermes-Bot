@@ -16,6 +16,7 @@ import { startBackupScheduler } from "./appBackup.js";
 import { startPagesCleanup } from "./pagesCleanup.js";
 import { startCompatWatcher } from "./hermesCompat.js";
 import { startRoutineWatcher } from "./insights.js";
+import { startAutoHandover } from "./autoHandover.js";
 import { compressedFile, isCompressible, pickEncoding } from "./staticCompress.js";
 import { handleDeskHttp, handleDeskUpgrade, isDeskUpgrade } from "./deskProxy.js";
 
@@ -152,6 +153,7 @@ if (isEntrypoint) {
   const pagesCleanup = startPagesCleanup();
   const compatWatcher = startCompatWatcher(config.hermesBaseUrl);
   const routineWatcher = startRoutineWatcher();
+  const autoHandover = startAutoHandover();
   const startupChecks = setTimeout(() => {
     void reportPreviousCrash();
     void logSelfCheckProblems();
@@ -166,6 +168,7 @@ if (isEntrypoint) {
     pagesCleanup.stop();
     compatWatcher.stop();
     routineWatcher.stop();
+    autoHandover.stop();
   });
   server.listen(config.port, config.host, () => {
     // Log only bind host/port — never log secrets, tokens, or upstream credentials
