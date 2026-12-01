@@ -86,31 +86,61 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
   const [appliedRes, setAppliedRes] = useState<string | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const loadedRef = useRef(false);
+  const lastResKeyRef = useRef<string | null>(null);
+  const pendingResTimerRef = useRef<number | null>(null);
 
-  const applyResolution = useCallback(() => {
-    const win = frameRef.current?.contentWindow;
-    const box = boxRef.current;
-    if (!win || !box) return;
-    const rect = box.getBoundingClientRect();
-    if (rect.width < 50 || rect.height < 50) return;
-    const width = Math.min(4000, even(rect.width * density));
-    const height = Math.min(4000, even(rect.height * density));
-    const origin = window.location.origin;
-    // Leave a previous manual size first, then set the new one (a plain second set can be ignored).
-    win.postMessage({ type: "resetResolutionToWindow" }, origin);
-    window.setTimeout(() => {
-      win.postMessage({ type: "setScaleLocally", value: true }, origin);
-      win.postMessage({ type: "setManualResolution", width, height }, origin);
-    }, 250);
-    setAppliedRes(`${width}×${height}`);
-  }, [density]);
+  const applyResolution = useCallback(
+    (force = false) => {
+      if (!loadedRef.current) return;
+      const win = frameRef.current?.contentWindow;
+      const box = boxRef.current;
+      if (!win || !box) return;
+      const rect = box.getBoundingClientRect();
+      if (rect.width < 50 || rect.height < 50) return;
+      const width = Math.min(4000, even(rect.width * density));
+      const height = Math.min(4000, even(rect.height * density));
+      const key = `${width}×${height}`;
+      if (!force && lastResKeyRef.current === key) return;
 
-  // Apply right away on density changes, again after load (the stream needs a moment) and on rotation.
+      const hadPrev = lastResKeyRef.current !== null && lastResKeyRef.current !== key;
+      lastResKeyRef.current = key;
+      const origin = window.location.origin;
+
+      if (pendingResTimerRef.current !== null) {
+        window.clearTimeout(pendingResTimerRef.current);
+        pendingResTimerRef.current = null;
+      }
+
+      if (hadPrev) {
+        // Leave a previous manual size first only when actually changing resolution.
+        win.postMessage({ type: "resetResolutionToWindow" }, origin);
+        pendingResTimerRef.current = window.setTimeout(() => {
+          pendingResTimerRef.current = null;
+          win.postMessage({ type: "setScaleLocally", value: true }, origin);
+          win.postMessage({ type: "setManualResolution", width, height }, origin);
+        }, 200);
+      } else {
+        win.postMessage({ type: "setScaleLocally", value: true }, origin);
+        win.postMessage({ type: "setManualResolution", width, height }, origin);
+      }
+      setAppliedRes(key);
+    },
+    [density]
+  );
+
+  // Re-apply cleanly when the user changes zoom density or rotates the screen.
   useEffect(() => {
-    applyResolution();
-    const timers = [1500, 4000].map((ms) => window.setTimeout(applyResolution, ms));
-    return () => timers.forEach((t) => window.clearTimeout(t));
+    applyResolution(false);
   }, [applyResolution]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingResTimerRef.current !== null) {
+        window.clearTimeout(pendingResTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -118,7 +148,7 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
     let timer: number | undefined;
     const ro = new ResizeObserver(() => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(applyResolution, 400);
+      timer = window.setTimeout(() => applyResolution(false), 350);
     });
     ro.observe(box);
     return () => {
@@ -354,7 +384,17 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
           title={`Browser von ${botLabel}`}
           src={path}
           allow="clipboard-read; clipboard-write; fullscreen"
-          onLoad={() => window.setTimeout(applyResolution, 800)}
+          onLoad={() => {
+            loadedRef.current = true;
+            lastResKeyRef.current = null;
+            if (pendingResTimerRef.current !== null) {
+              window.clearTimeout(pendingResTimerRef.current);
+            }
+            pendingResTimerRef.current = window.setTimeout(() => {
+              pendingResTimerRef.current = null;
+              applyResolution(true);
+            }, 900);
+          }}
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, background: "#000" }}
         />
         {!controlling && (
