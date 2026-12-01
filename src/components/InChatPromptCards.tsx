@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLinkPreview } from "./LinkCardCarousel";
 import { createPortal } from "react-dom";
 import {
   AlertTriangle,
+  ArrowLeft,
   Check,
   CreditCard,
   ExternalLink,
@@ -20,8 +21,16 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Square,
+  Volume2,
   X,
 } from "lucide-react";
+import {
+  isTtsSupported,
+  stopSpeaking,
+  subscribeTtsState,
+  toggleSpeakText,
+} from "../lib/tts";
 import type {
   HermesClarifyQuestion,
   HermesFallbackProvider,
@@ -1652,10 +1661,17 @@ interface PocketPageCardProps {
   onOpen: (page: DetectedPocketPage) => void;
 }
 
-function extractReadableTextFromBriefingHtml(rawHtml: string, fallbackTitle: string): string {
+function extractReadableTextFromBriefingHtml(
+  rawHtml: string,
+  fallbackTitle: string,
+  forSpeech = false
+): string {
   try {
     const doc = new DOMParser().parseFromString(rawHtml, "text/html");
     doc.querySelectorAll("script, style, nav, iframe").forEach((el) => el.remove());
+    if (forSpeech) {
+      doc.querySelectorAll("details:not([open]), .radar-attr, .footnote, .ext").forEach((el) => el.remove());
+    }
     const main = doc.querySelector("main") || doc.body;
     const lines: string[] = [];
     main.querySelectorAll("h1, h2, h3, p, li").forEach((el) => {
@@ -1663,9 +1679,9 @@ function extractReadableTextFromBriefingHtml(rawHtml: string, fallbackTitle: str
       if (!txt) return;
       const tag = el.tagName.toLowerCase();
       if (tag === "h1") lines.push(txt, "");
-      else if (tag === "h2") lines.push("", `— ${txt} —`);
-      else if (tag === "h3") lines.push(`• ${txt}`);
-      else if (tag === "li") lines.push(`• ${txt}`);
+      else if (tag === "h2") lines.push("", forSpeech ? `${txt}.` : `— ${txt} —`);
+      else if (tag === "h3") lines.push(forSpeech ? `${txt}.` : `• ${txt}`);
+      else if (tag === "li") lines.push(forSpeech ? `${txt}.` : `• ${txt}`);
       else lines.push(txt);
     });
     const combined = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -1760,26 +1776,119 @@ interface PocketPageViewerProps {
   onClose: () => void;
 }
 
+const SAFE_POCKET_PAGE_ID_RE = /^[a-zA-Z0-9._-]{1,120}$/;
+
 export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClose }) => {
   const [copiedLink, setCopiedLink] = useState(false);
-  if (!page || typeof document === "undefined") return null;
-  const pageUrl = `/api/pocket/pages/${encodeURIComponent(page.id)}`;
+  const [subPages, setSubPages] = useState<DetectedPocketPage[]>([]);
+  const [activeTtsKey, setActiveTtsKey] = useState<string | null>(null);
+  const [loadingTts, setLoadingTts] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  const currentPage = subPages.length > 0 ? subPages[subPages.length - 1] : page;
+  const ttsKey = currentPage ? `pocket-page:${currentPage.id}` : "";
+  const isSpeaking = Boolean(ttsKey && activeTtsKey === ttsKey);
+
+  useEffect(() => subscribeTtsState(setActiveTtsKey), []);
+
+  useEffect(() => {
+    setSubPages([]);
+  }, [page?.id]);
+
+  useEffect(() => {
+    if (!currentPage) return;
+    const onMessage = (ev: MessageEvent) => {
+      if (!iframeRef.current || ev.source !== iframeRef.current.contentWindow) return;
+      const data = ev.data as { type?: unknown; id?: unknown; title?: unknown } | null;
+      if (!data || data.type !== "hp-open-page" || typeof data.id !== "string") return;
+      const targetId = data.id.trim();
+      if (!SAFE_POCKET_PAGE_ID_RE.test(targetId) || targetId === currentPage.id) return;
+      stopSpeaking();
+      const targetTitle =
+        typeof data.title === "string" && data.title.trim()
+          ? data.title.replace(/\s*↗\s*$/, "").trim()
+          : "Verlinkte Seite";
+      setSubPages((prev) => [...prev, { id: targetId, title: targetTitle, summary: "" }]);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [currentPage]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
+
+  if (!currentPage || typeof document === "undefined") return null;
+  const pageUrl = `/api/pocket/pages/${encodeURIComponent(currentPage.id)}`;
+
+  const handleToggleSpeak = async () => {
+    if (isSpeaking) {
+      stopSpeaking();
+      return;
+    }
+    setLoadingTts(true);
+    try {
+      let spokenText = currentPage.summary
+        ? `${currentPage.title}. ${currentPage.summary}`
+        : currentPage.title;
+      const res = await fetch(pageUrl, { credentials: "same-origin" });
+      if (res.ok) {
+        const html = await res.text();
+        const extracted = extractReadableTextFromBriefingHtml(html, spokenText, true);
+        if (extracted) spokenText = extracted;
+      }
+      toggleSpeakText(ttsKey, spokenText, { bot: "nova-chief" });
+    } catch {
+      toggleSpeakText(ttsKey, currentPage.summary || currentPage.title, { bot: "nova-chief" });
+    } finally {
+      setLoadingTts(false);
+    }
+  };
 
   return createPortal(
-    <div className="page-viewer-backdrop" role="dialog" aria-modal="true" aria-label={page.title}>
+    <div className="page-viewer-backdrop" role="dialog" aria-modal="true" aria-label={currentPage.title}>
       <header className="page-viewer-header">
         <div className="page-viewer-title-wrap">
-          <Sparkles size={15} style={{ color: "var(--accent-send)", flexShrink: 0 }} />
-          <span className="page-viewer-title">{page.title}</span>
+          {subPages.length > 0 ? (
+            <button
+              type="button"
+              className="icon-btn ghost"
+              aria-label="Zurück zur vorherigen Seite"
+              title="Zurück"
+              onClick={() => {
+                stopSpeaking();
+                setSubPages((prev) => prev.slice(0, -1));
+              }}
+            >
+              <ArrowLeft size={18} />
+            </button>
+          ) : (
+            <Sparkles size={15} style={{ color: "var(--accent-send)", flexShrink: 0 }} />
+          )}
+          <span className="page-viewer-title">{currentPage.title}</span>
         </div>
         <div className="page-viewer-actions">
+          {isTtsSupported() && (
+            <button
+              type="button"
+              className={`icon-btn ghost${isSpeaking ? " active" : ""}`}
+              aria-label={isSpeaking ? "Vorlesen stoppen" : "Briefing vorlesen"}
+              title={isSpeaking ? "Vorlesen stoppen" : "Briefing vorlesen"}
+              disabled={loadingTts}
+              onClick={() => void handleToggleSpeak()}
+            >
+              {isSpeaking ? <Square size={15} /> : <Volume2 size={17} />}
+            </button>
+          )}
           <button
             type="button"
             className="icon-btn ghost"
             aria-label="Seite teilen"
             title="Teilen"
             onClick={() => {
-              void sharePocketPage(page).then((res) => {
+              void sharePocketPage(currentPage).then((res) => {
                 if (res === "copied") {
                   setCopiedLink(true);
                   window.setTimeout(() => setCopiedLink(false), 1600);
@@ -1793,15 +1902,19 @@ export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClos
             type="button"
             className="icon-btn ghost"
             aria-label="Schließen"
-            onClick={onClose}
+            onClick={() => {
+              stopSpeaking();
+              onClose();
+            }}
           >
             <X size={20} />
           </button>
         </div>
       </header>
       <iframe
+        ref={iframeRef}
         src={pageUrl}
-        title={page.title}
+        title={currentPage.title}
         className="page-viewer-frame"
         sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
