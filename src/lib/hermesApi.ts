@@ -1316,6 +1316,11 @@ export async function fetchApprovals(): Promise<ApprovalDto[]> {
   return Array.isArray(data.approvals) ? data.approvals : [];
 }
 
+export async function fetchApprovalHistory(): Promise<ApprovalDto[]> {
+  const data = await requestJson<{ history?: ApprovalDto[] }>("/api/pocket/approvals");
+  return Array.isArray(data.history) ? data.history : [];
+}
+
 export async function decideApproval(id: string, decision: "approve" | "decline"): Promise<ApprovalDto> {
   const data = await requestJson<{ approval: ApprovalDto }>(`/api/pocket/approvals/${encodeURIComponent(id)}`, {
     method: "POST",

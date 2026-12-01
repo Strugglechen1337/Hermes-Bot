@@ -17,14 +17,37 @@ import { isSameOriginRequest } from "./security.js";
  */
 
 const MAX_AUDIO_BODY_BYTES = 16 * 1024 * 1024;
+const STT_IDLE_SHUTDOWN_MS = 20 * 60_000;
 
 let workerProc: ChildProcessWithoutNullStreams | null = null;
 let workerReady = false;
 let workerBuffer = "";
+let workerIdleTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingQueue: Array<{
   resolve: (res: { ok: boolean; transcript?: string; provider?: string; error?: string }) => void;
   reject: (err: Error) => void;
 }> = [];
+
+function touchWorkerIdleTimer(): void {
+  if (workerIdleTimer) {
+    clearTimeout(workerIdleTimer);
+    workerIdleTimer = null;
+  }
+  workerIdleTimer = setTimeout(() => {
+    workerIdleTimer = null;
+    if (workerProc && !workerProc.killed && pendingQueue.length === 0) {
+      try {
+        workerProc.kill("SIGTERM");
+      } catch {
+        // ignore
+      }
+      workerProc = null;
+      workerReady = false;
+      workerBuffer = "";
+    }
+  }, STT_IDLE_SHUTDOWN_MS);
+  workerIdleTimer.unref?.();
+}
 
 function resolveLocalSttPaths(): { pythonBin: string; workerScript: string } | null {
   const candidates = [process.cwd(), path.resolve(process.cwd(), "..")];
@@ -110,13 +133,16 @@ function runLocalTranscribe(
     pendingQueue.push({
       resolve: (v) => {
         clearTimeout(timer);
+        touchWorkerIdleTimer();
         resolve(v);
       },
       reject: (e) => {
         clearTimeout(timer);
+        touchWorkerIdleTimer();
         reject(e);
       },
     });
+    touchWorkerIdleTimer();
     proc.stdin.write(`${JSON.stringify({ path: audioPath, language })}\n`);
   });
 }

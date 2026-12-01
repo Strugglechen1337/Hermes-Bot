@@ -56,7 +56,18 @@ function serveStaticSpa(
   const candidate = path.join(staticDir, safeRelative === "/" ? "index.html" : safeRelative);
 
   let targetFile = candidate;
+  const isImmutableAsset = rawPath.startsWith("/assets/");
   if (!targetFile.startsWith(staticDir) || !fs.existsSync(targetFile) || fs.statSync(targetFile).isDirectory()) {
+    // Never serve index.html for missing hashed /assets/* chunks — return 404 so
+    // the PWA's vite:preloadError handler cleanly reloads the fresh bundle after deploys.
+    if (isImmutableAsset) {
+      res.writeHead(404, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end("Not Found");
+      return;
+    }
     targetFile = path.join(staticDir, "index.html");
   }
 
@@ -67,7 +78,6 @@ function serveStaticSpa(
   }
 
   const ext = path.extname(targetFile).toLowerCase();
-  const isImmutableAsset = rawPath.startsWith("/assets/");
   const headers: Record<string, string> = {
     "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
     "X-Content-Type-Options": "nosniff",

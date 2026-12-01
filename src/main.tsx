@@ -3,6 +3,21 @@ import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import "./styles/app.css";
 
+// Automatically recover if a backgrounded PWA requests a stale hashed chunk after a live deploy
+window.addEventListener("vite:preloadError", (event) => {
+  try {
+    const key = "hp.chunkReloadAt";
+    const last = Number(sessionStorage.getItem(key) || "0");
+    if (Date.now() - last > 15_000) {
+      sessionStorage.setItem(key, String(Date.now()));
+      event.preventDefault();
+      window.location.reload();
+    }
+  } catch {
+    // ignore storage errors
+  }
+});
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

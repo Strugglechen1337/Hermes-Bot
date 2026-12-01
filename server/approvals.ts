@@ -77,6 +77,14 @@ export function visibleApprovals(list: Approval[], now = Date.now()): Approval[]
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
+/** Most recently decided approvals (approved/declined) for the audit history list. */
+export function recentDecidedApprovals(list: Approval[], limit = 10): Approval[] {
+  return list
+    .filter((a) => a.status !== "pending")
+    .sort((a, b) => (b.decidedAt ?? b.createdAt) - (a.decidedAt ?? a.createdAt))
+    .slice(0, limit);
+}
+
 export function decideApproval(id: string, decision: "approve" | "decline", now = Date.now(), dataDir?: string): Approval {
   const list = loadApprovals(dataDir);
   const item = list.find((a) => a.id === id);
@@ -148,7 +156,12 @@ export async function handlePocketApprovalsRoute(req: IncomingMessage, res: Serv
       sendJson(res, 405, { error: "method_not_allowed" });
       return true;
     }
-    sendJson(res, 200, { ok: true, approvals: visibleApprovals(loadApprovals()) });
+    const all = loadApprovals();
+    sendJson(res, 200, {
+      ok: true,
+      approvals: visibleApprovals(all),
+      history: recentDecidedApprovals(all, 10),
+    });
     return true;
   }
 

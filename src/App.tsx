@@ -117,7 +117,7 @@ import { UiGroup, UiRow, UiRowExtra } from "./components/UiList";
 import { CHAT_BG_ID } from "./components/ChatBackground";
 import { useGroupAvatars } from "./lib/groupAvatars";
 import { runBackupNow, type BackupStatusDto } from "./lib/hermesApi";
-import { decideApproval, fetchApprovals, type ApprovalDto } from "./lib/hermesApi";
+import { decideApproval, fetchApprovalHistory, fetchApprovals, type ApprovalDto } from "./lib/hermesApi";
 import { approvalReplyText, pendingApprovals } from "./lib/approvals";
 import { ApprovalCard } from "./components/ApprovalCard";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
@@ -286,6 +286,7 @@ export const App: React.FC = () => {
   const [ruleText, setRuleText] = useState("");
   const [ruleAction, setRuleAction] = useState<ApprovalRule["action"]>("allow");
   const [ruleProfile, setRuleProfile] = useState("");
+  const [approvalHistory, setApprovalHistory] = useState<ApprovalDto[]>([]);
   const updateApprovalRules = (next: ApprovalRule[]) => {
     setApprovalRules(next);
     saveApprovalRules(next);
@@ -639,6 +640,9 @@ export const App: React.FC = () => {
         setPushStatus(st);
         setPushPreferences(st.preferences);
       });
+      void fetchApprovalHistory()
+        .then(setApprovalHistory)
+        .catch(() => undefined);
     }
   }, [showAccountSheet]);
 
@@ -2265,6 +2269,41 @@ export const App: React.FC = () => {
               Neu
             </button>
           </div>
+          {approvalHistory.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ fontWeight: 700, fontSize: "0.82rem", marginBottom: 6 }}>
+                Letzte Freigaben
+              </div>
+              {approvalHistory.map((item) => (
+                <div
+                  key={item.id}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    marginBottom: 6,
+                    fontSize: "0.78rem",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  <span aria-hidden="true">{item.status === "approved" ? "✅" : "❌"}</span>
+                  <span
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    {item.title}
+                  </span>
+                  <span style={{ fontSize: "0.72rem", flexShrink: 0 }}>{item.bot}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </SettingsSection>
         </UiGroup>
 
