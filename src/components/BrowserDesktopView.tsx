@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronLeft, ChevronUp, ClipboardPaste, Circle, Hand, Minus, Monitor, Plus, Square, X } from "lucide-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { insertBrowserText, recordBrowser, scrollBrowser } from "../lib/hermesApi";
 
 interface BrowserDesktopViewProps {
@@ -200,11 +201,29 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
     void scrollBrowser(id, direction).catch(() => undefined);
   }
 
-  return (
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      if (pasteOpen) {
+        setPasteOpen(false);
+        return;
+      }
+      if (teachOpen) {
+        setTeachOpen(false);
+        return;
+      }
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose, pasteOpen, teachOpen]);
+
+  const dialog = (
     <div
       role="dialog"
+      aria-modal="true"
       aria-label={`Browser von ${botLabel}`}
-      style={{ position: "fixed", inset: 0, zIndex: 2000, background: "#000", display: "flex", flexDirection: "column" }}
+      style={{ position: "fixed", inset: 0, zIndex: 9000, background: "#000", display: "flex", flexDirection: "column" }}
     >
       <header
         style={{
@@ -259,6 +278,15 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
         )}
         <button type="button" className="btn" onClick={() => setPasteOpen((v) => !v)}>
           <ClipboardPaste size={16} /> Einfügen
+        </button>
+        <button
+          type="button"
+          className="icon-btn ghost"
+          aria-label="Live-Browser schließen"
+          title="Schließen (Esc)"
+          onClick={onClose}
+        >
+          <X size={20} />
         </button>
       </header>
 
@@ -380,4 +408,6 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(dialog, document.body) : dialog;
 };
