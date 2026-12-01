@@ -32,6 +32,10 @@ npm ci
 echo "🔨  Building web PWA & server..."
 npm run build
 
+if [ -f "$APP_DIR/scripts/sync-skills.sh" ]; then
+  bash "$APP_DIR/scripts/sync-skills.sh" || true
+fi
+
 # Restart whichever systemd user service is installed
 if command -v systemctl >/dev/null 2>&1; then
   for svc in hermes-bots.service hermes-pocket.service; do

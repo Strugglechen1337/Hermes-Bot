@@ -36,6 +36,12 @@ if [ -f "$APP_DIR/server/version.ts" ]; then ok "Version $(sed -n 's/.*APP_VERSI
 hc="$(curl -s -o /dev/null -m 3 -w '%{http_code}' "$BASE/api/auth/me" 2>/dev/null || true)"
 case "$hc" in 200|401|403) ok "Hermes answers at $BASE" ;; *) err "Hermes does not answer at $BASE (set HERMES_BASE_URL in $APP_DIR/.env)" ;; esac
 [ -d "$HOME/.hermes" ] && ok "Hermes folder found ($(ls "$HOME/.hermes/profiles" 2>/dev/null | wc -l | tr -d ' ') bots)" || warn "No ~/.hermes folder (set HERMES_HOME in the app's environment if it lives elsewhere)"
+if [ -x "$APP_DIR/bin/publish-page" ] && [ -x "$APP_DIR/bin/send-push" ] && [ -x "$APP_DIR/bin/ask-approval" ]; then
+  ok "Bot helper tools ready (publish-page, send-push, ask-approval)"
+else
+  warn "Bot helper tools not executable yet: bash $APP_DIR/scripts/sync-skills.sh"
+fi
+[ -f "$HOME/.hermes/skills/pocket-page/SKILL.md" ] && ok "pocket-page briefing skill installed" || warn "pocket-page skill missing: bash $APP_DIR/scripts/sync-skills.sh"
 
 # browsers
 if [ -d "$BROWSER_DIR" ]; then

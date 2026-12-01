@@ -40,12 +40,19 @@ Add `--install-deps` only if Node.js or Docker is missing and the user agreed. A
 want Tailscale touched, `--no-browsers` to skip Docker. The script:
 
 - finds Hermes, installs and starts the app (`hermes-bots.service`, enabled for reboots),
+- marks bot helper tools executable (`bin/publish-page`, `bin/send-push`, `bin/ask-approval`) and syncs the bundled `pocket-page` newspaper briefing skill into `~/.hermes/skills/pocket-page` (and existing bot profiles) via `scripts/sync-skills.sh`,
 - installs the shopping (9223) and research (9224) Docker browsers with a random desktop password in
   `~/hermes-browser/.env`, weekly update + daily login backup timers,
 - browsers are assigned automatically (switch off with `HERMES_POCKET_AUTO_BROWSER=off`): every non-private bot without a browser gets the research browser, every private bot gets its own browser container (`scripts/browser-add-own.sh`, at most `HERMES_POCKET_MAX_OWN_BROWSERS`, default 6),
 - connects `HB_SHOPPING_BOT` to the shopping browser,
 - runs `tailscale serve --bg --https=8444` if Tailscale is logged in and the port is free (otherwise it prints the command),
 - ends with `scripts/doctor.sh`.
+
+Optional (ask the user if they want local read-aloud voices without an OpenAI key):
+
+```bash
+bash ~/hermes-bots/scripts/install-voices.sh
+```
 
 ## Step 2 - Verify
 
@@ -61,8 +68,9 @@ Give the user the printed private link (`https://<machine>.<tailnet>.ts.net:8444
 
 1. Open it on the iPhone with Tailscale on, Safari → Share → Add to Home Screen, sign in with the Hermes login.
 2. Account → **KI-Anbieter & API-Keys**: add their AI key (you must not handle the key).
-3. **+** to create bots. New bots get the research browser automatically; in the shopping bot's menu choose **Browser → Einkauf**.
+3. **+** to create bots. New bots get the research browser, shared 3-zone approval guidance, and the `pocket-page` newspaper briefing skill automatically; in the shopping bot's menu choose **Browser → Einkauf**.
 4. A bot's chat → **⋯ → Browser live**: log in to the shop there once.
+5. Optional: for ChatGPT voices (for chats and briefing read-aloud), open any bot's **Vorlesen** menu and enter an OpenAI TTS key (or use the local Piper voices installed via `scripts/install-voices.sh`).
 
 Report what you installed, the doctor output, which bot was connected where, and anything you could not verify
 (for example the phone side).

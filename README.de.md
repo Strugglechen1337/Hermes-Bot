@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.0.2-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.29.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
@@ -37,7 +37,9 @@
 ### Highlights
 - **Chef-Bot &amp; angepinnte Bots:** Markiere deinen Haupt-Assistenten (mit ★ Chef-Badge) und Lieblings-Bots ganz oben – automatisch über alle Geräte synchronisiert.
 - **Direkte Inline-Medien &amp; Galerie:** Von Bots erzeugte Bilder (`MEDIA:/...`), Audio, Video und Dateien erscheinen direkt im Chat – mit **Bild kopieren**, nativem iOS **Teilen / In Fotos sichern** und einer **Medien-Galerie pro Bot**.
-- **Interaktive Briefings &amp; Checklisten:** Gesandboxte HTML-Briefings (Wetter, News, Live-Regenradar) sowie abhakbare **Einkaufs- &amp; Aufgaben-Checklisten** (`[CHECKLIST: ...]`), die serverseitig gespeichert werden.
+- **Tageszeitungs-Briefings &amp; Vorlesen:** Gesandboxte HTML-Briefings (`bin/publish-page` + mitgelieferter `pocket-page`-Skill) mit 5-Sekunden-KPI-Kacheln, Leitartikel, Live-Regenradar inkl. Stundenprognose, einklappbaren Routinen/Quellen, In-App-Seitennavigation und **Vorlesen-Button** (lokale Piper- oder ChatGPT-Stimmen).
+- **Smarte 3-Zonen-Freigaben &amp; Verlauf:** Push-Freigabekarten (`bin/ask-approval`) mit Auto-Freigabe für reine Leseaktionen, 1-Tipp-Regeln pro Bot, strikter roter Zone (Mail-Versand, Käufe, Löschungen) und Freigabe-Verlauf unter **Profil → Sicherheitsfreigaben**.
+- **Interaktive Checklisten:** Abhakbare **Einkaufs- &amp; Aufgaben-Checklisten** (`[CHECKLIST: ...]`), die serverseitig gespeichert werden.
 - **Spracheingabe &amp; iOS Kurzbefehle / Siri:** Direkt im Chat per Mikrofon diktieren oder deine Bots per **„Hey Siri“**, Action-Button oder CarPlay ansprechen.
 - **Privater Bereich (Bot-Tresor):** Isoliere private Bots hinter einer serverseitig gehashten PIN – unsichtbar in der Hauptliste, ausgeschlossen aus Briefings und **serverseitig hart gegen Web-Push &amp; Siri gesperrt**.
 - **Feinsteuerbare Push-Benachrichtigungen:** Master-Schalter + Einzelschalter pro Bot, Ungelesen-Zähler, In-App-Toast und App-Icon-Badge.

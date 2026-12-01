@@ -142,6 +142,7 @@ say "📦  Installing dependencies ..."
 npm ci --no-audit --no-fund >/dev/null
 say "🔨  Building the app ..."
 npm run build >/dev/null
+bash "$INSTALL_DIR/scripts/sync-skills.sh" || true
 
 if [ ! -f "$INSTALL_DIR/.env" ]; then
   {
@@ -235,8 +236,10 @@ say ""
 say "    Now in the app:"
 say "      1. Sign in with your Hermes login"
 say "      2. Account -> KI-Anbieter & API-Keys: add your AI key"
-say "      3. Create your bots (+). They get the research browser automatically;"
+say "      3. Create your bots (+). They get the research browser & pocket-page skill automatically;"
 say "         pick the shopping bot in its menu -> Browser -> Einkauf"
+say "      4. Optional voices: bash ${INSTALL_DIR}/scripts/install-voices.sh (local Piper)"
+say "         or add an OpenAI TTS key in any bot's Voice menu for ChatGPT voices"
 say ""
 say "    Update later:  cd ${INSTALL_DIR} && bash scripts/update.sh"
 say "    Check anytime: bash ${INSTALL_DIR}/scripts/doctor.sh"

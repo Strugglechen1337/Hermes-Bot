@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.26.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.29.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
@@ -37,7 +37,9 @@
 ### Highlights
 - **Chief Bot &amp; Pinned Showcase:** Pin your primary coordinator bot (with ★ Chief badge) and favorite bots right at the top, synced across devices.
 - **Inline Bot Media &amp; Gallery:** Bot-generated images (`MEDIA:/...`), audio, video, and files render directly inside chat bubbles — with 1-tap **Copy Image**, native iOS **Share / Save to Photos**, and a per-bot **Media Gallery**.
-- **Interactive Briefings &amp; Checklists:** Sandboxed HTML briefings (weather, news, live rain radar) plus tappable **shopping &amp; to-do checklists** (`[CHECKLIST: ...]`) synced on your server.
+- **Newspaper-Style Briefings &amp; Read-Aloud:** Sandboxed HTML morning briefings (`bin/publish-page` + bundled `pocket-page` skill) with KPI overview tiles, lead story, live rain radar + hourly forecast strip, collapsible routines/sources, in-app page navigation, and a header **Read-Aloud (TTS)** button (local Piper or ChatGPT voices).
+- **Smart 3-Zone Approvals &amp; History:** Push approval cards (`bin/ask-approval`) with read-only auto-approval, 1-tap per-bot allowlist rules, strict red-zone protection (outgoing mail, purchases, deletions), and an approval history log under **Account → Sicherheitsfreigaben**.
+- **Interactive Checklists:** Tappable **shopping &amp; to-do checklists** (`[CHECKLIST: ...]`) synced on your server.
 - **Result cards:** shopping and search results with links show up as swipeable preview cards (picture, title, price) right in the chat.
 - **Memory view:** see and delete what each bot remembers about you (and its own notes), with a server-side backup before every deletion.
 - **Own browser per bot:** a bot (e.g. a private shopping bot) can get its own Chromium container with its own logins, while the others share the research browser.

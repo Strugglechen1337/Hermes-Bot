@@ -58,7 +58,9 @@ tailscale serve --bg --https=8444 http://127.0.0.1:9135   # 4. private HTTPS
 bash ~/hermes-bots/scripts/doctor.sh             # 5. check
 ```
 
-**Read-aloud voices (optional):** `bash ~/hermes-bots/scripts/install-voices.sh` installs Piper and three female German voices into `~/piper-tts` (about 190 MB, needs ffmpeg). Every bot gets its own voice automatically, changeable in the bot menu under "Vorlesen". The text stays on the server. Without Piper the device voice reads.
+**Bot helpers & newspaper briefings (included automatically):** `install.sh` and `update.sh` automatically configure `bin/publish-page`, `bin/send-push`, `bin/ask-approval`, and the bundled `pocket-page` skill in `~/.hermes/skills/pocket-page` (and existing bot profiles). Bots can immediately publish newspaper-style briefings (KPI tiles, lead story, live rain radar, collapsible routines, read-aloud button) and push approval cards.
+
+**Read-aloud voices (optional):** `bash ~/hermes-bots/scripts/install-voices.sh` installs Piper and three female German voices into `~/piper-tts` (about 190 MB, needs ffmpeg). Alternatively, enter an OpenAI TTS key in any bot's "Vorlesen" menu to give every bot a ChatGPT voice (with Piper as local fallback). Without either, the device voice reads.
 
 `connect-bot.sh` sets `browser.cdp_url` in the bot's `config.yaml` (backup first, `--dry-run` shows the change).
 New chats use it; running chats keep the old setting. The live view is served *through the app*, no extra Tailscale ports needed.

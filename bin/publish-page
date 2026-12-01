@@ -254,8 +254,8 @@ def render_radar(radar) -> str:
     if not isinstance(radar, dict):
         return ""
     try:
-        lat = float(radar.get("lat", 52.0281))
-        lon = float(radar.get("lon", 8.9022))
+        lat = float(radar.get("lat", 52.5200))
+        lon = float(radar.get("lon", 13.4050))
         zoom = int(radar.get("zoom", 10))
     except (TypeError, ValueError):
         return ""
