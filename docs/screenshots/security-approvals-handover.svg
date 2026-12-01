@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-label="Hermes Bots Smart 3-Zone Approvals, Voice, Live Browser and Nightly Auto-Handover">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#07090f"/>
+      <stop offset="100%" stop-color="#0e121c"/>
+    </linearGradient>
+    <filter id="sh2" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="620" rx="24" fill="url(#bg2)"/>
+
+  <!-- Left panel: Smart 3-Zone Approvals & History -->
+  <g transform="translate(46, 36)" filter="url(#sh2)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <rect width="534" height="548" rx="26" fill="#10131b" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+
+    <rect x="24" y="24" width="212" height="24" rx="12" fill="rgba(52,211,153,0.14)" stroke="rgba(52,211,153,0.35)"/>
+    <text x="130" y="40" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700" letter-spacing="0.9">SMART 3-ZONE SECURITY</text>
+    <text x="24" y="78" fill="#f5f6f8" font-size="22" font-weight="800">Fewer Prompts, Strict Guardrails</text>
+
+    <!-- 3-zone traffic light -->
+    <g transform="translate(24, 96)">
+      <rect width="154" height="72" rx="14" fill="#101d19" stroke="rgba(52,211,153,0.32)"/>
+      <text x="14" y="24" fill="#34d399" font-size="11.5" font-weight="700">🟢 Green Zone</text>
+      <text x="14" y="43" fill="#d4dae6" font-size="11">Read-only, search,</text>
+      <text x="14" y="59" fill="#8b96a8" font-size="11">IMAP inbox checks</text>
+
+      <rect x="166" width="154" height="72" rx="14" fill="#1d1910" stroke="rgba(245,158,11,0.35)"/>
+      <text x="180" y="24" fill="#fbbf24" font-size="11.5" font-weight="700">🟡 Yellow Zone</text>
+      <text x="180" y="43" fill="#d4dae6" font-size="11">Direct instructions</text>
+      <text x="180" y="59" fill="#8b96a8" font-size="11">+ 1-tap allow rules</text>
+
+      <rect x="332" width="154" height="72" rx="14" fill="#221216" stroke="rgba(248,113,113,0.38)"/>
+      <text x="346" y="24" fill="#f87171" font-size="11.5" font-weight="700">🔴 Red Zone</text>
+      <text x="346" y="43" fill="#d4dae6" font-size="11">Send mail, orders,</text>
+      <text x="346" y="59" fill="#8b96a8" font-size="11">deletions — ALWAYS ask</text>
+    </g>
+
+    <!-- Approval Card Mockup -->
+    <g transform="translate(24, 188)">
+      <rect width="486" height="164" rx="18" fill="#161a24" stroke="rgba(245,158,11,0.38)"/>
+      <text x="18" y="28" fill="#fbbf24" font-size="11.5" font-weight="700">🛡️ FREIGABE NÖTIG · ATLAS</text>
+      <text x="18" y="54" fill="#f5f6f8" font-size="15.5" font-weight="700">Run local backup check script</text>
+      <text x="18" y="75" fill="#9ca4b5" font-size="12.5">Reads backup status and reports disk usage (read-only).</text>
+
+      <rect x="18" y="92" width="144" height="34" rx="11" fill="#10b981"/>
+      <text x="90" y="114" text-anchor="middle" fill="#06120e" font-size="13" font-weight="700">✓ Freigeben</text>
+
+      <rect x="172" y="92" width="122" height="34" rx="11" fill="#232836" stroke="rgba(255,255,255,0.1)"/>
+      <text x="233" y="114" text-anchor="middle" fill="#d4dae6" font-size="13" font-weight="600">✕ Ablehnen</text>
+
+      <rect x="18" y="132" width="450" height="22" rx="8" fill="rgba(245,158,11,0.1)"/>
+      <text x="243" y="147" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">⚡ Künftig für Atlas erlauben („backup check“)</text>
+    </g>
+
+    <!-- Approval History -->
+    <g transform="translate(24, 370)">
+      <rect width="486" height="152" rx="16" fill="#141821" stroke="rgba(255,255,255,0.08)"/>
+      <text x="18" y="28" fill="#f5f6f8" font-size="13.5" font-weight="700">Letzte Freigaben (Audit-Verlauf)</text>
+      <line x1="18" y1="40" x2="468" y2="40" stroke="rgba(255,255,255,0.07)"/>
+      <text x="18" y="64" fill="#d4dae6" font-size="12.5">✅  Install Python package in workspace</text>
+      <text x="468" y="64" text-anchor="end" fill="#7c8596" font-size="11.5">coder-bot</text>
+      <text x="18" y="94" fill="#d4dae6" font-size="12.5">✅  Update weekly calendar summary</text>
+      <text x="468" y="94" text-anchor="end" fill="#7c8596" font-size="11.5">calendar-bot</text>
+      <text x="18" y="124" fill="#d4dae6" font-size="12.5">❌  Send external email reply</text>
+      <text x="468" y="124" text-anchor="end" fill="#7c8596" font-size="11.5">mail-bot</text>
+    </g>
+  </g>
+
+  <!-- Right panel: Nightly Auto-Handover, Voices & Live Browser -->
+  <g transform="translate(620, 36)" filter="url(#sh2)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <rect width="534" height="548" rx="26" fill="#10131b" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+
+    <rect x="24" y="24" width="236" height="24" rx="12" fill="rgba(165,180,252,0.14)" stroke="rgba(165,180,252,0.35)"/>
+    <text x="142" y="40" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="700" letter-spacing="0.9">AUTOPILOT · VOICE · BROWSER</text>
+    <text x="24" y="78" fill="#f5f6f8" font-size="22" font-weight="800">Always Fast, Always in Control</text>
+
+    <!-- Nightly Auto-Handover Card -->
+    <g transform="translate(24, 98)">
+      <rect width="486" height="142" rx="18" fill="#151926" stroke="rgba(165,180,252,0.32)"/>
+      <text x="18" y="28" fill="#a5b4fc" font-size="11.5" font-weight="700">🔄 AUTO-ÜBERGABE (NACHTS · 04:00 UHR)</text>
+      <rect x="424" y="12" width="44" height="22" rx="11" fill="#10b981"/>
+      <circle cx="456" cy="23" r="8" fill="#ffffff"/>
+      <text x="18" y="54" fill="#f5f6f8" font-size="14.5" font-weight="700">Automatic Nightly Chat Rotation</text>
+      <text x="18" y="76" fill="#9ca4b5" font-size="12">Summarizes idle chats ≥ 500 messages into a fresh, fast session</text>
+      <text x="18" y="94" fill="#9ca4b5" font-size="12">while keeping the old history intact. Skips private bots, active</text>
+      <text x="18" y="112" fill="#9ca4b5" font-size="12">chats (&lt; 30 min), pending approvals &amp; open questions.</text>
+    </g>
+
+    <!-- Voice & TTS Card -->
+    <g transform="translate(24, 256)">
+      <rect width="486" height="128" rx="18" fill="#141821" stroke="rgba(255,255,255,0.09)"/>
+      <text x="18" y="28" fill="#fbbf24" font-size="11.5" font-weight="700">🎙️ WHISPER VOICE + CHATGPT &amp; PIPER VOICES</text>
+      <text x="18" y="54" fill="#f5f6f8" font-size="14.5" font-weight="700">Speak &amp; Listen Hands-Free</text>
+      <text x="18" y="76" fill="#9ca4b5" font-size="12">Local faster-whisper STT (auto-sleeps after 20 min idle to save</text>
+      <text x="18" y="94" fill="#9ca4b5" font-size="12">~500 MB RAM) + per-bot ChatGPT voices with local Piper fallback.</text>
+      <rect x="18" y="102" width="136" height="18" rx="9" fill="rgba(52,211,153,0.14)"/>
+      <text x="86" y="115" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">🔊 Marin · ChatGPT TTS</text>
+      <rect x="164" y="102" width="136" height="18" rx="9" fill="rgba(245,158,11,0.14)"/>
+      <text x="232" y="115" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="700">🎤 Idle RAM Auto-Free</text>
+    </g>
+
+    <!-- Live Docker Browsers Card -->
+    <g transform="translate(24, 400)">
+      <rect width="486" height="122" rx="18" fill="#141821" stroke="rgba(255,255,255,0.09)"/>
+      <text x="18" y="28" fill="#38bdf8" font-size="11.5" font-weight="700">🌐 SHARED &amp; ISOLATED LIVE DOCKER BROWSERS</text>
+      <text x="18" y="54" fill="#f5f6f8" font-size="14.5" font-weight="700">Watch, Jump In &amp; Teach Tasks Live</text>
+      <text x="18" y="76" fill="#9ca4b5" font-size="12">Persistent shopping browser, read-only research browser, and</text>
+      <text x="18" y="94" fill="#9ca4b5" font-size="12">isolated per-bot containers — with “I'm done” &amp; task recording.</text>
+    </g>
+  </g>
+</svg>

@@ -6,16 +6,18 @@
 
   <p>
     <a href="README.md"><strong>🇬🇧 Read English Version</strong></a> ·
-    <a href="#schnellinstallation">⚡ 1-Zeilen-Installer</a> ·
-    <a href="#tailscale-empfohlen">🔒 Tailscale-Sicherheit</a> ·
-    <a href="#unterstützte-ki-anbieter">🤖 KI-Anbieter</a> ·
-    <a href="#auto-updater">🔄 Auto-Updater</a>
+    <a href="#-screenshots--einblicke">📸 Einblicke</a> ·
+    <a href="#-alle-funktionen">✨ Funktionen</a> ·
+    <a href="#-schnellinstallation-von-hand-oder-per-ki">⚡ 1-Zeilen- &amp; KI-Install</a> ·
+    <a href="#-tailscale-empfohlen-sicherste-einrichtung">🔒 Tailscale</a> ·
+    <a href="#-unterstützte-ki-anbieter">🤖 KI-Anbieter</a>
   </p>
 
   <p>
     <img alt="Version" src="https://img.shields.io/badge/Version-4.30.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
+    <img alt="Tests" src="https://img.shields.io/badge/Tests-326%20gr%C3%BCn-10b981?style=flat-square" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
@@ -28,57 +30,95 @@
 
 ## Warum Hermes Bots?
 
-**Hermes Bots** macht aus deinem selbstgehosteten **Hermes Agent** einen schnellen, nativen Mobile-Messenger für iPhone, iPad, iPhone Duo / Foldables und Desktop – während **100 % deiner Chats, Bots, Routinen, Bilder und API-Keys privat auf deinem eigenen Server bleiben**.
+**Hermes Bots** macht aus deinem selbstgehosteten **Hermes Agent** einen schnellen, nativen Mobile-Messenger für **iPhone, iPad, iPhone Duo / Foldables und Desktop** – während **100 % deiner Chats, Bots, Routinen, Medien, Browser-Logins und API-Keys privat auf deinem eigenen Server bleiben**.
 
 <p align="center">
-  <img src="docs/screenshots/features-grid.svg" alt="Hermes Bots Kernfunktionen" width="100%" />
+  <img src="docs/screenshots/features-grid.svg" alt="Hermes Bots Funktionsübersicht" width="100%" />
 </p>
 
-### Highlights
-- **Chef-Bot &amp; angepinnte Bots:** Markiere deinen Haupt-Assistenten (mit ★ Chef-Badge) und Lieblings-Bots ganz oben – automatisch über alle Geräte synchronisiert.
-- **Direkte Inline-Medien &amp; Galerie:** Von Bots erzeugte Bilder (`MEDIA:/...`), Audio, Video und Dateien erscheinen direkt im Chat – mit **Bild kopieren**, nativem iOS **Teilen / In Fotos sichern** und einer **Medien-Galerie pro Bot**.
-- **Tageszeitungs-Briefings &amp; Vorlesen:** Gesandboxte HTML-Briefings (`bin/publish-page` + mitgelieferter `pocket-page`-Skill) mit 5-Sekunden-KPI-Kacheln, Leitartikel, Live-Regenradar inkl. Stundenprognose, einklappbaren Routinen/Quellen, In-App-Seitennavigation und **Vorlesen-Button** (lokale Piper- oder ChatGPT-Stimmen).
-- **Smarte 3-Zonen-Freigaben &amp; Verlauf:** Push-Freigabekarten (`bin/ask-approval`) mit Auto-Freigabe für reine Leseaktionen, 1-Tipp-Regeln pro Bot, strikter roter Zone (Mail-Versand, Käufe, Löschungen) und Freigabe-Verlauf unter **Profil → Sicherheitsfreigaben**.
-- **Interaktive Checklisten:** Abhakbare **Einkaufs- &amp; Aufgaben-Checklisten** (`[CHECKLIST: ...]`), die serverseitig gespeichert werden.
-- **Spracheingabe &amp; iOS Kurzbefehle / Siri:** Direkt im Chat per Mikrofon diktieren oder deine Bots per **„Hey Siri“**, Action-Button oder CarPlay ansprechen.
-- **Privater Bereich (Bot-Tresor):** Isoliere private Bots hinter einer serverseitig gehashten PIN – unsichtbar in der Hauptliste, ausgeschlossen aus Briefings und **serverseitig hart gegen Web-Push &amp; Siri gesperrt**.
-- **Feinsteuerbare Push-Benachrichtigungen:** Master-Schalter + Einzelschalter pro Bot, Ungelesen-Zähler, In-App-Toast und App-Icon-Badge.
-- **iPhone- &amp; iPhone-Duo-Komfort:** Wischen vom linken Rand zum Zurückgehen, Pull-to-Refresh, automatische Entwürfe pro Bot, Suche direkt im Chat, Antworten/Zitieren, konfigurierbare 1-Tipp-Schnellaktionen und 2-Spalten-Split-Screen auf breiten/faltbaren Displays.
-- **Live-Status auf einen Blick:** Ein atmender Ring um den Avatar, solange ein Bot arbeitet: **orange** für dich, **grün** für einen anderen Bot, **violett** für eine Routine. Dazu eine Live-Leiste mit aktuellem Schritt und der Seite, auf der er gerade ist.
-- **Bots arbeiten zusammen:** Übergabe-Karten („Nina → Mia“), ein **gemeinsamer Ordner** für dich und alle Bots, Zusammenfassung-Karten nach größeren Aufgaben und eine Aufgabenübersicht (jetzt aktiv, nächste Routinen, zuletzt gelaufen).
-- **Live-Browser zum Mithelfen:** Im echten Browser der Bots zuschauen und helfen, per **„Ich bin fertig“** zurückgeben oder eine **Aufgabe vormachen** (Passwörter werden nie aufgezeichnet).
-- **Ruhiges, modernes Design:** Animierte Menüs, gruppierte Listen, leise Töne bei Antworten, Schnellaktionen sowie Systemcheck und Absturz-Meldung für den Server.
+---
+
+## 📸 Screenshots &amp; Einblicke
+
+### Tageszeitungs-Briefings &amp; Vorlesen (`v4.29+`)
+<p align="center">
+  <img src="docs/screenshots/morning-newspaper.svg" alt="Morgenüberblick im Tageszeitungs-Layout mit KPI-Kacheln, Leitartikel, Live-Regenradar und Vorlesen-Button" width="100%" />
+</p>
+
+### Smarte 3-Zonen-Freigaben, Stimmen, Live-Browser &amp; Auto-Übergabe (`v4.27–v4.30`)
+<p align="center">
+  <img src="docs/screenshots/security-approvals-handover.svg" alt="Smarte 3-Zonen-Sicherheitsfreigaben, nächtliche Auto-Übergabe, Stimmen und Live-Docker-Browser" width="100%" />
+</p>
 
 ---
 
-## ⚡ Schnellinstallation
+## ✨ Alle Funktionen
 
-Installiere Hermes Bots auf deinem Linux-/macOS-Server (auf dem Hermes Agent läuft) mit einem einzigen Befehl:
+### 💬 Mobiler Messenger &amp; Multi-Bot-Komfort
+- **Chef-Bot &amp; angepinnte Bots:** Markiere deinen Haupt-Koordinator (★ Chef-Badge) und Lieblings-Bots ganz oben – automatisch über alle Geräte synchronisiert.
+- **Split-Screen &amp; iPhone-Komfort:** Wischen vom linken Rand zum Zurückgehen, Pull-to-Refresh, automatische Entwürfe pro Bot, globale &amp; In-Chat-Suche, Antworten/Zitieren, Emoji-Reaktionen, Lesezeichen, 1-Tipp-Schnellaktionen und adaptiver 2-Spalten-Split-Screen für breite/faltbare Displays.
+- **Live-Status auf einen Blick:** Atmende Avatar-Ringe zeigen sofort, was ein Bot gerade tut – **orange** für dich, **grün** für einen anderen Bot, **violett** für eine Routine – inklusive Live-Leiste mit aktuellem Arbeitsschritt.
+- **Gruppen-Chats &amp; Teamwork:** Multi-Bot-Gruppenräume, Übergabe-Karten zwischen Bots, ein **gemeinsamer Ordner** für dich und alle Bots, abhakbare **Checklisten** (`[CHECKLIST: ...]`), wischbare **Such- &amp; Angebotskarten** und eine **Paket-Übersicht** (`Pakete`).
+- **Inline-Medien, Videos &amp; Pinch-Zoom-PDFs:** Von Bots erzeugte Bilder (`MEDIA:/...`), Videos, Audio und Dateien laufen direkt im Chat – mit 1-Tipp-Kopieren, nativem iOS-Teilen, eigener **Medien-Galerie pro Bot** und scharfem Pinch-to-Zoom-PDF-Viewer.
+- **Erinnerungen &amp; Schreibstil:** Sieh ein und lösche gezielt einzelne Bot-Erinnerungen (mit automatischem Server-Backup vor jeder Löschung) und passe Tonfall, Länge und Emojis je Bot an.
+
+### 📰 Morgenbriefing als Tageszeitung (`bin/publish-page` + `pocket-page`-Skill)
+- **Redaktionelles Zeitungs-Layout:** Mitgeliefertes `bin/publish-page` + `pocket-page`-Skill verwandeln JSON in eine ruhige Dark-Mode-Tageszeitung mit **2×2 KPI-Kacheln**, **Leitartikel**, Lesezeit-Anzeige und kuratierten Rubriken.
+- **Live-Regenradar &amp; Stundenprognose:** Eingebettetes Windy-Live-Radar plus kompakte 4-Spalten-Regenleiste mit sauberer Quellenangabe direkt unter der Karte.
+- **Einklappbare Routinen &amp; In-App-Seitenlinks:** Routinen und technische Statuschecks falten sich in saubere `<details>`-Akkordeons ein. Querverweise zwischen Briefings öffnen direkt in der App mit Zurück-Button – trotz strenger CSP-Sandbox.
+- **Vorlesen-Button direkt im Briefing:** Lass dir dein Morgenbriefing beim Kaffee vorlesen (eingeklappte Routinen und Fußnoten werden automatisch übersprungen).
+
+### 🎙️ Spracheingabe, ChatGPT- &amp; Piper-Stimmen, iOS Siri
+- **Lokale `faster-whisper`-Spracheingabe:** Schnelles Diktieren direkt auf deinem Server mit automatischem **20-Minuten-Idle-Shutdown** (gibt im Leerlauf ~500 MB RAM frei; startet beim nächsten Mikrofon-Tipp wieder).
+- **Sprachnachrichten &amp; eigene Stimmen pro Bot:** Sprich direkt mit deinen Bots und lass sie mit **ChatGPT-Stimmen** (`gpt-4o-mini-tts` via optionalem OpenAI-TTS-Key) oder **100 % lokalen Piper-Stimmen** (`scripts/install-voices.sh`) als automatischem Fallback antworten.
+- **iOS Kurzbefehle / Siri:** Sprich deine Bots per **„Hey Siri“**, Action-Button oder CarPlay über einen geschützten Bearer-Token an (private Bots serverseitig gesperrt).
+
+### 🛡️ Smarte 3-Zonen-Freigaben &amp; Privater Bereich
+- **3-Zonen-Sicherheitsampel:**
+  - 🟢 **Grün (Auto):** Reine Lese-Aktionen (Websuche, Dateien lesen, IMAP-Posteingang prüfen) laufen ohne nervige Rückfragen.
+  - 🟡 **Gelb (Direkt / 1-Tipp-Regel):** Direkte Nutzeraufträge laufen ohne Doppel-Rückfrage; für unkritische Aktionen gibt es direkt den **1-Tipp-Button „Künftig für \<Bot\> erlauben“**.
+  - 🔴 **Rot (Immer fragen):** E-Mail-Versand/Änderungen, Käufe/Bestellungen, Löschungen und System-/SSH-Pfade sind hart geschützt und fragen **immer** nach deiner Freigabe.
+- **Push-Freigaben &amp; Verlauf:** Hintergrund-Bots fragen per `bin/ask-approval` über Push nach (`Freigeben` / `Ablehnen`), mit übersichtlichem Verlauf unter **Profil → Sicherheitsfreigaben**.
+- **Privater Bereich (Bot-Tresor):** Isoliere sensible Bots hinter einer serverseitig gehashten PIN – unsichtbar in der Hauptliste, ausgeschlossen aus Briefings und **serverseitig hart gegen Web-Push, Siri &amp; gemeinsame Browser gesperrt**.
+
+### 🌐 Live-Docker-Browser (geteilt &amp; isoliert)
+- **Zwei vorkonfigurierte Container:** Ein persistenter **Einkaufs-Browser** (`:9223`, behält Shop-Logins) und ein reiner **Recherche-Browser** (`:9224`, automatisch für alle nicht-privaten Bots), inklusive wöchentlichem Update- und täglichem Backup-Timer.
+- **Eigener Browser pro Bot:** Jeder Bot (auch private Bots) kann per Klick seinen eigenen, isolierten Chromium-Container bekommen.
+- **Zuschauen, helfen &amp; vormachen:** Öffne den echten Browser direkt in der App, erledige 2FA-Logins selbst (Sessions überleben App-Wechsel auf iOS bis zu 170s), tippe auf **„Ich bin fertig“** oder führe eine Aufgabe einmal vor, damit der Bot sie als Skill lernt (Passwörter werden nie aufgezeichnet).
+
+### 🔄 Nächtliche Auto-Übergabe, Backups &amp; Stabilität
+- **Nächtliche Auto-Übergabe (`04:00 Uhr`):** Fasst ruhende, nicht-private Chats ab 500 Nachrichten automatisch per offizieller `hermes chat`-CLI zusammen und startet einen frischen, schnellen Chat (alter Verlauf bleibt erhalten) – überspringt aktive Chats (< 30 Min.), offene Freigaben, Rückfragen und private Bots. Schaltbar unter **Profil → Auto-Übergabe (Nachts)**.
+- **Tägliche App- &amp; Bot-Konfig-Backups:** Automatische tägliche `.tgz`-Sicherungen (7 Tage rotierend, `0600`) für App-Daten, Shared-Ordner und Bot-Konfigs (ohne Zugangsdaten).
+- **Saubere Live-Updates:** Fehlende `/assets/*`-Hashes liefern sauberes HTTP 404 und lösen auf iOS-PWAs automatisch einen einmaligen Reload aus.
+
+---
+
+## ⚡ Schnellinstallation (von Hand oder per KI)
+
+### Option 1: Von Hand (1 Befehl)
+Auf deinem Linux-/macOS-Server, auf dem **Hermes Agent** bereits läuft:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | bash
 ```
 
-Was der Installer automatisch erledigt:
-1. Prüft Node.js 20+ und Git.
-2. Klont Hermes Bots nach `~/hermes-bots` (oder aktualisiert bestehende Installationen, ohne `.env` oder `.data/` anzufassen).
-3. Baut Web-PWA und Node-BFF-Server (`npm ci && npm run build`).
-4. Bindet strikt an `127.0.0.1:9135` und richtet einen `systemd --user`-Dienst inkl. `loginctl enable-linger` ein, sodass **Hermes Bots nach jedem Server-Neustart automatisch wieder hochfährt**.
-
----
-
-## 🧰 Komplette Installation: App + Live-Browser der Bots
-
-Frischer Hermes-Server, Schritt für Schritt: [`docs/INSTALL.de.md`](docs/INSTALL.de.md) · [English](docs/INSTALL.md).
-**Von deiner KI erledigen lassen:** gib ihr [`docs/INSTALL-FOR-AI.md`](docs/INSTALL-FOR-AI.md), eine Anleitung mit Prüfungen, Sicherheitsregeln und Rückfragen an dich.
+Auf einem frischen Rechner ohne Node.js oder Docker holt das Skript beides direkt mit (Docker braucht `sudo`):
 
 ```bash
-# App + die zwei Docker-Browser (Einkauf mit Logins, Recherche nur lesen) + privater Tailscale-Link + Prüfung, in einem Rutsch
-curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | bash
-# auf einem leeren Rechner holt es auch Node.js und Docker:  ... | bash -s -- --install-deps
+curl -fsSL https://raw.githubusercontent.com/Strugglechen1337/Hermes-Bot/main/scripts/install.sh | bash -s -- --install-deps
 ```
 
-Danach legst du nur noch in der App deine Bots an und trägst deinen KI-Schlüssel ein. Neue Bots bekommen den Recherche-Browser automatisch.
+**Was der Installer automatisch einrichtet:**
+1. Klont/aktualisiert Hermes Bots nach `~/hermes-bots` (lässt `.env` und `.data/` unberührt) und baut Web-PWA + Node-BFF (`npm ci && npm run build`).
+2. Richtet den `systemd --user`-Dienst (`hermes-bots.service` + `loginctl enable-linger`) ein – strikt gebunden an `127.0.0.1:9135`, startet nach jedem Reboot automatisch.
+3. Macht Bot-Werkzeuge ausführbar (`bin/publish-page`, `bin/send-push`, `bin/ask-approval`) und synchronisiert den mitgelieferten **`pocket-page`-Zeitungs-Skill** in `~/.hermes/skills/pocket-page` sowie alle bestehenden Bot-Profile (`scripts/sync-skills.sh`).
+4. Installiert beide **Docker-Bot-Browser** (Einkauf + Recherche) inkl. wöchentlichem Update- und täglichem Backup-Timer (überspringbar mit `--no-browsers`).
+5. Richtet privates HTTPS über **Tailscale Serve** (`:8444 → 127.0.0.1:9135`) ein und prüft zum Schluss alles mit `scripts/doctor.sh`.
+
+### Option 2: Von deiner KI installieren lassen 🤖
+Gib deinem KI-Agenten (Codex, Claude, Antigravity …) einfach dieses Repo und **[`docs/INSTALL-FOR-AI.md`](docs/INSTALL-FOR-AI.md)** – ein Schritt-für-Schritt-Playbook mit Vorab-Checks, Sicherheitsregeln, Rückfragen an dich und Abschlussprüfung.
+
+Ausführliche Schritt-für-Schritt-Anleitungen: **[`docs/INSTALL.de.md`](docs/INSTALL.de.md)** · **[`docs/INSTALL.md`](docs/INSTALL.md)**
 
 ---
 
@@ -90,19 +130,18 @@ Für maximale Sicherheit empfehlen wir ausdrücklich **[Tailscale](https://tails
 tailscale serve --bg --https=8444 http://127.0.0.1:9135
 ```
 
-**Warum Tailscale ideal ist:**
-- **Keine offenen Ports im Router:** Dein Server bleibt im öffentlichen Internet komplett unsichtbar.
-- **Automatisches gültiges HTTPS:** Zwingend nötig für iOS-Home-Bildschirm-PWAs, Web-Push und Mikrofon-Zugriff.
-- **Zugriff nur über dein privates Tailnet:** Nur deine eigenen angemeldeten Geräte (iPhone, iPad, PC/Mac) erreichen die Oberfläche.
-- **Überlebt Neustarts:** `tailscale serve --bg` bleibt nach jedem Server-Reboot automatisch aktiv.
+- **Keine offenen Ports im Router:** Dein Server bleibt im öffentlichen Internet unsichtbar.
+- **Automatisches gültiges HTTPS:** Pflicht für iOS-Home-Bildschirm-PWAs, Web-Push und Mikrofon-Zugriff.
+- **Zugriff nur im privaten Tailnet:** Nur deine eigenen angemeldeten Geräte erreichen die App.
+- **Überlebt Neustarts:** `tailscale serve --bg` bleibt nach Reboots automatisch aktiv.
 
-Öffne danach deine Adresse `https://<dein-server>.ts.net:8444` in **Safari auf dem iPhone** → **Teilen** → **„Zum Home-Bildschirm“**.
+Danach `https://<dein-server>.ts.net:8444` in **Safari auf dem iPhone** öffnen → **Teilen** → **„Zum Home-Bildschirm“**.
 
 ---
 
 ## 🤖 Unterstützte KI-Anbieter
 
-Verbinde die meistgenutzten KI-Anbieter direkt in der App unter **Konto → KI-Anbieter &amp; API-Keys** (Write-Only in die geschützte `.env` auf deinem Server – Keys verlassen deinen Server nie zurück zum Browser):
+Direkt in der App unter **Konto → KI-Anbieter &amp; API-Keys** (Write-Only in die geschützte `.env` auf deinem Server – Keys verlassen deinen Server nie):
 
 | Anbieter | Env-Variable | Beliebte Modelle |
 | --- | --- | --- |
@@ -114,20 +153,20 @@ Verbinde die meistgenutzten KI-Anbieter direkt in der App unter **Konto → KI-A
 | **DeepSeek** | `DEEPSEEK_API_KEY` | DeepSeek R1, DeepSeek V3 |
 | **Mistral AI** | `MISTRAL_API_KEY` | Mistral Large, Codestral |
 | **Groq** | `GROQ_API_KEY` | Ultra-schnelle Llama 4 &amp; Qwen |
-| **Ollama (Lokal)** | `OLLAMA_BASE_URL` | 100 % lokale Modelle auf deinem Server |
+| **Ollama (Lokal)** | `OLLAMA_BASE_URL` | 100 % lokale Modelle auf deiner Hardware |
 
 Jeder Bot kann sein eigenes Modell plus automatischen Fallback (z. B. Anthropic-Fallback bei Limits) nutzen.
 
 ---
 
-## 🔄 Auto-Updater
+## 🔄 Auto-Updater &amp; Systemcheck
 
 - **Update-Prüfung in der App:** Unter **Konto → Prüfen** siehst du sofort, ob eine neuere GitHub-Version verfügbar ist.
-- **Sicheres 1-Befehl-Update** (lässt `.env`, `.data/` und alle Hermes-Profile unberührt):
-
-```bash
-cd ~/hermes-bots && bash scripts/update.sh
-```
+- **Sicheres 1-Befehl-Update** (lässt `.env`, `.data/` und alle Hermes-Profile unberührt; aktualisiert auch Bot-Tools &amp; Skills):
+  ```bash
+  cd ~/hermes-bots && bash scripts/update.sh
+  ```
+- **Systemcheck jederzeit:** `bash ~/hermes-bots/scripts/doctor.sh` (oder in der App unter **Konto → Systemcheck**).
 
 ---
 

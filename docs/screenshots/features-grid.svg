@@ -1,8 +1,95 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" width="1200" height="480" role="img" aria-label="Key features">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="Hermes Bots Complete Feature Grid v4.30">
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14171e"/><stop offset="1" stop-color="#0e1117"/></linearGradient>
-    <linearGradient id="bg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07090e"/><stop offset="1" stop-color="#040508"/></linearGradient>
+    <linearGradient id="fgBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#07090e"/>
+      <stop offset="100%" stop-color="#0e121b"/>
+    </linearGradient>
   </defs>
-  <rect width="1200" height="480" rx="30" fill="url(#bg2)"/>
-  <rect x="40" y="40" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="68" y="68" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(78,78)"><circle cx="16" cy="16" r="11" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="5" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="68" y="158" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Live status</text><text x="68" y="188" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">A breathing ring shows who a bot works</text><text x="68" y="210" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">for: you, another bot or a routine.</text><rect x="420" y="40" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="448" y="68" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(458,78)"><circle cx="9" cy="16" r="6" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="16" r="6" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 16h6" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="448" y="158" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Bots work together</text><text x="448" y="188" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Hand-off cards, summaries and one shared</text><text x="448" y="210" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">folder for you and every bot.</text><rect x="800" y="40" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="828" y="68" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(838,78)"><rect x="3" y="6" width="26" height="18" rx="4" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 28h10" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="828" y="158" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Live browser</text><text x="828" y="188" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Watch the bots' real browser, help out,</text><text x="828" y="210" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">or teach a task by doing it once.</text><rect x="40" y="260" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="68" y="288" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(78,298)"><rect x="6" y="14" width="20" height="14" rx="4" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 14v-3a6 6 0 0 1 12 0v3" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="68" y="378" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Private by design</text><text x="68" y="408" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Your server, your keys. Private bots</text><text x="68" y="430" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">never push, never sync to Siri.</text><rect x="420" y="260" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="448" y="288" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(458,298)"><path d="M16 3l3.2 9.8L29 16l-9.8 3.2L16 29l-3.2-9.8L3 16l9.8-3.2z" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="448" y="378" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Calm design</text><text x="448" y="408" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Animated sheets, grouped lists, soft</text><text x="448" y="430" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">reply sounds, one-tap quick actions.</text><rect x="800" y="260" width="360" height="200" rx="26" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.09"/><rect x="828" y="288" width="52" height="52" rx="16" fill="#ffffff" fill-opacity="0.06"/><g transform="translate(838,298)"><path d="M3 17h7l3-9 5 18 3-9h8" fill="none" stroke="#e6e9f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><text x="828" y="378" fill="#f5f6f8" font-size="22" font-weight="650" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Always up</text><text x="828" y="408" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">Self-check, crash notification, daily</text><text x="828" y="430" fill="#98a0b0" font-size="15" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">login backup, safe weekly updates.</text>
+  <rect width="1200" height="540" rx="22" fill="url(#fgBg)"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <!-- Row 1 -->
+    <g transform="translate(28, 28)">
+      <rect width="368" height="148" rx="18" fill="#121620" stroke="rgba(255,255,255,0.09)"/>
+      <text x="20" y="38" font-size="24">📰</text>
+      <text x="56" y="36" fill="#f5f6f8" font-size="16" font-weight="700">Morning Newspaper Briefings</text>
+      <text x="20" y="68" fill="#9ca4b5" font-size="13">KPI tiles, lead story, live Windy rain radar,</text>
+      <text x="20" y="88" fill="#9ca4b5" font-size="13">hourly forecast strip, collapsible routines,</text>
+      <text x="20" y="108" fill="#9ca4b5" font-size="13">in-app links &amp; 1-tap Read-Aloud (TTS).</text>
+    </g>
+
+    <g transform="translate(416, 28)">
+      <rect width="368" height="148" rx="18" fill="#121620" stroke="rgba(255,255,255,0.09)"/>
+      <text x="20" y="38" font-size="24">🛡️</text>
+      <text x="56" y="36" fill="#f5f6f8" font-size="16" font-weight="700">3-Zone Smart Approvals</text>
+      <text x="20" y="68" fill="#9ca4b5" font-size="13">Read-only auto-approval, 1-tap per-bot</text>
+      <text x="20" y="88" fill="#9ca4b5" font-size="13">allowlist rules, strict red-zone locks (mail,</text>
+      <text x="20" y="108" fill="#9ca4b5" font-size="13">orders, deletes) &amp; full decision audit log.</text>
+    </g>
+
+    <g transform="translate(804, 28)">
+      <rect width="368" height="148" rx="18" fill="#121620" stroke="rgba(255,255,255,0.09)"/>
+      <text x="20" y="38" font-size="24">🔄</text>
+      <text x="56" y="36" fill="#f5f6f8" font-size="16" font-weight="700">Nightly Auto-Handover</text>
+      <text x="20" y="68" fill="#9ca4b5" font-size="13">Automatically summarizes idle chats ≥ 500</text>
+      <text x="20" y="88" fill="#9ca4b5" font-size="13">messages at 04:00 into a fresh fast chat.</text>
+      <text x="20" y="108" fill="#9ca4b5" font-size="13">Skips active chats, approvals &amp; private bots.</text>
+    </g>
+
+    <!-- Row 2 -->
+    <g transform="translate(28, 196)">
+      <rect width="368" height="148" rx="18" fill="#121620" stroke="rgba(255,255,255,0.09)"/>
+      <text x="20" y="38" font-size="24">🌐</text>
+      <text x="56" y="36" fill="#f5f6f8" font-size="16" font-weight="700">Live Docker Bot Browsers</text>
+      <text x="20" y="68" fill="#9ca4b5" font-size="13">Persistent shopping browser, read-only</text>
+      <text x="20" y="88" fill="#9ca4b5" font-size="13">research browser &amp; per-bot isolated containers.</text>
+      <text x="20" y="108" fill="#9ca4b5" font-size="13">Watch live, handle 2FA &amp; record tasks.</text>
+    </g>
+
+    <g transform="translate(416, 196)">
+      <rect width="368" height="148" rx="18" fill="#121620" stroke="rgba(255,255,255,0.09)"/>
+      <text x="20" y="38" font-size="24">🎙️</text>
+      <text x="56" y="36" fill="#f5f6f8" font-size="16" font-weight="700">Voice, TTS &amp; iOS Siri</text>
+      <text x="20" y="68" fill="#9ca4b5" font-size="13">Local faster-whisper dictation (idle RAM</text>
+      <text x="20" y="88" fill="#9ca4b5" font-size="13">auto-free), ChatGPT &amp; local Piper voices,</text>
+      <text x="20" y="108" fill="#9ca4b5" font-size="13">plus Bearer-secured Siri Shortcuts.</text>
+    </g>
+
+    <g transform="translate(804, 196)">
+      <rect width="368" height="148" rx="18" fill="#121620" stroke="rgba(255,255,255,0.09)"/>
+      <text x="20" y="38" font-size="24">🔐</text>
+      <text x="56" y="36" fill="#f5f6f8" font-size="16" font-weight="700">Private Vault &amp; Tailscale</text>
+      <text x="20" y="68" fill="#9ca4b5" font-size="13">PIN-locked private bots excluded from Push,</text>
+      <text x="20" y="88" fill="#9ca4b5" font-size="13">Siri &amp; briefings. Zero open router ports</text>
+      <text x="20" y="108" fill="#9ca4b5" font-size="13">with private Tailscale HTTPS.</text>
+    </g>
+
+    <!-- Row 3 -->
+    <g transform="translate(28, 364)">
+      <rect width="368" height="148" rx="18" fill="#121620" stroke="rgba(255,255,255,0.09)"/>
+      <text x="20" y="38" font-size="24">🖼️</text>
+      <text x="56" y="36" fill="#f5f6f8" font-size="16" font-weight="700">Inline Media, Videos &amp; PDFs</text>
+      <text x="20" y="68" fill="#9ca4b5" font-size="13">Images, videos, audio &amp; pinch-zoom PDFs</text>
+      <text x="20" y="88" fill="#9ca4b5" font-size="13">stream straight into chat bubbles with</text>
+      <text x="20" y="108" fill="#9ca4b5" font-size="13">native iOS Share &amp; per-bot Media Gallery.</text>
+    </g>
+
+    <g transform="translate(416, 364)">
+      <rect width="368" height="148" rx="18" fill="#121620" stroke="rgba(255,255,255,0.09)"/>
+      <text x="20" y="38" font-size="24">🤝</text>
+      <text x="56" y="36" fill="#f5f6f8" font-size="16" font-weight="700">Multi-Bot Groups &amp; Memory</text>
+      <text x="20" y="68" fill="#9ca4b5" font-size="13">Group chats, bot hand-off cards, shared</text>
+      <text x="20" y="88" fill="#9ca4b5" font-size="13">workspace folder, interactive checklists,</text>
+      <text x="20" y="108" fill="#9ca4b5" font-size="13">package tracker &amp; editable bot memory.</text>
+    </g>
+
+    <g transform="translate(804, 364)">
+      <rect width="368" height="148" rx="18" fill="#121620" stroke="rgba(255,255,255,0.09)"/>
+      <text x="20" y="38" font-size="24">⚡</text>
+      <text x="56" y="36" fill="#f5f6f8" font-size="16" font-weight="700">1-Line or AI-Guided Install</text>
+      <text x="20" y="68" fill="#9ca4b5" font-size="13">One script installs App, Docker Browsers,</text>
+      <text x="20" y="88" fill="#9ca4b5" font-size="13">Skills, Tailscale &amp; systemd — or hand</text>
+      <text x="20" y="108" fill="#9ca4b5" font-size="13">INSTALL-FOR-AI.md to your AI agent.</text>
+    </g>
+  </g>
 </svg>
