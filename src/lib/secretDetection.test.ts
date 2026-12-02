@@ -281,3 +281,29 @@ describe("package card placeholders", () => {
     for (const v of ["DHL", "1Z999", "Mo. 30. Nov."]) expect(isPackagePlaceholder(v)).toBe(false);
   });
 });
+
+describe("checklist tag with nested brackets", () => {
+  it("parses [x] and [ ] items without cutting off at the first closing bracket and strips cleanly", async () => {
+    const { extractChecklists, stripSecretRequestTag } = await import("./secretDetection");
+    const msg =
+      "Aktualisiert!\n[CHECKLIST: Pakete | [x] Batteriepack | [ ] Schuhtrockner | [✓] Handschaufel | Streusalz]";
+    expect(extractChecklists(msg)).toEqual([
+      {
+        id: "cl-pakete",
+        title: "Pakete",
+        items: [
+          { text: "Batteriepack", checked: true },
+          { text: "Schuhtrockner", checked: false },
+          { text: "Handschaufel", checked: true },
+          { text: "Streusalz", checked: false },
+        ],
+      },
+    ]);
+    expect(stripSecretRequestTag(msg)).toBe("Aktualisiert!");
+
+    const multi =
+      "[CHECKLIST: Eins | [x] A | [ ] B] dazwischen [CHECKLIST: Zwei | [ ] C]";
+    expect(extractChecklists(multi)).toHaveLength(2);
+    expect(stripSecretRequestTag(multi)).toBe("dazwischen");
+  });
+});

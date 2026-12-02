@@ -376,7 +376,7 @@ export interface DetectedPackageCard {
   progress: number; // 20 | 50 | 80 | 100
 }
 
-const CHECKLIST_TAG_GLOBAL_RE = /\[CHECKLIST:\s*([^\]]+)\]/gi;
+const CHECKLIST_TAG_GLOBAL_RE = /\[CHECKLIST:\s*((?:\[[^\]]*\]|[^\]])+)\]/gi;
 const PACKAGE_CARD_GLOBAL_RE = /\[PACKAGE_CARD:\s*([^\]]+)\]/gi;
 const SUMMARY_CARD_GLOBAL_RE = /\[SUMMARY:\s*([^\]]+)\]/gi;
 const REACT_TAG_GLOBAL_RE = /\[REACT:\s*([^\]]+)\]/gi;
