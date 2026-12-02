@@ -35,16 +35,23 @@ function loadDensity(landscape: boolean): number {
   return landscape ? 1.5 : 1.25;
 }
 
-function useLandscape(): boolean {
-  const query = "(orientation: landscape)";
-  const [landscape, setLandscape] = useState(() => window.matchMedia(query).matches);
+function useMediaMatch(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
     const mq = window.matchMedia(query);
-    const on = () => setLandscape(mq.matches);
+    const on = () => setMatches(mq.matches);
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
-  }, []);
-  return landscape;
+  }, [query]);
+  return matches;
+}
+
+function useLandscape(): boolean {
+  return useMediaMatch("(orientation: landscape)");
+}
+
+function useCompactPortrait(): boolean {
+  return useMediaMatch("(max-width: 640px) and (orientation: portrait)");
 }
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
@@ -69,6 +76,7 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
   initiallyRecording = false,
 }) => {
   const landscape = useLandscape();
+  const compactPortrait = useCompactPortrait();
   const [controlling, setControlling] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
@@ -248,6 +256,18 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose, pasteOpen, teachOpen]);
 
+  const closeButton = (
+    <button
+      type="button"
+      className="icon-btn ghost browser-desk-btn"
+      aria-label="Live-Browser schließen"
+      title="Schließen (Esc)"
+      onClick={onClose}
+    >
+      <X size={20} />
+    </button>
+  );
+
   const dialog = (
     <div
       role="dialog"
@@ -256,68 +276,60 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
       style={{ position: "fixed", inset: 0, zIndex: 9000, background: "#000", display: "flex", flexDirection: "column" }}
     >
       <header
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: landscape
-            ? "4px calc(env(safe-area-inset-right, 0px) + 12px) 4px calc(env(safe-area-inset-left, 0px) + 12px)"
-            : "calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px",
-          background: "var(--bg, #0b0b0f)",
-          borderBottom: "1px solid var(--border, #222)",
-        }}
+        className={`browser-desk-header${landscape ? " is-landscape" : ""}${compactPortrait ? " is-compact-portrait" : ""}`}
       >
-        <button type="button" className="glass-circle-btn" aria-label="Zurück" onClick={onClose}>
-          <ChevronLeft size={20} />
-        </button>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: 1 }}>
-          {!landscape && avatar}
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {botLabel}
+        <div className="browser-desk-title-row">
+          <button
+            type="button"
+            className="glass-circle-btn browser-desk-btn"
+            aria-label="Zurück"
+            onClick={onClose}
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <div className="browser-desk-identity">
+            {!landscape && <div className="browser-desk-avatar">{avatar}</div>}
+            <div className="browser-desk-labels">
+              <div className="browser-desk-bot">{botLabel}</div>
+              {deskLabel && !landscape && (
+                <div className="browser-desk-sub">
+                  <Monitor size={11} style={{ flexShrink: 0 }} />
+                  <span>{deskLabel}</span>
+                </div>
+              )}
             </div>
-            {deskLabel && !landscape && (
-              <div style={{ fontSize: "0.72rem", color: "var(--text-muted, #888)" }}>
-                <Monitor size={11} style={{ verticalAlign: "-1px" }} /> {deskLabel}
-              </div>
-            )}
           </div>
+          {compactPortrait && closeButton}
         </div>
-        <button
-          type="button"
-          className="icon-btn ghost"
-          aria-label="Größer darstellen"
-          disabled={density <= MIN_DENSITY}
-          onClick={() => changeDensity(-DENSITY_STEP)}
-        >
-          <Plus size={18} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn ghost"
-          aria-label="Kleiner darstellen"
-          disabled={density >= MAX_DENSITY}
-          onClick={() => changeDensity(DENSITY_STEP)}
-        >
-          <Minus size={18} />
-        </button>
-        {appliedRes && (
-          <span style={{ fontSize: "0.66rem", color: "var(--text-muted, #888)", whiteSpace: "nowrap" }}>
-            {appliedRes}
-          </span>
-        )}
-        <button type="button" className="btn" onClick={() => setPasteOpen((v) => !v)}>
-          <ClipboardPaste size={16} /> Einfügen
-        </button>
-        <button
-          type="button"
-          className="icon-btn ghost"
-          aria-label="Live-Browser schließen"
-          title="Schließen (Esc)"
-          onClick={onClose}
-        >
-          <X size={20} />
-        </button>
+        <div className="browser-desk-controls">
+          <button
+            type="button"
+            className="icon-btn ghost browser-desk-btn"
+            aria-label="Größer darstellen"
+            disabled={density <= MIN_DENSITY}
+            onClick={() => changeDensity(-DENSITY_STEP)}
+          >
+            <Plus size={18} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn ghost browser-desk-btn"
+            aria-label="Kleiner darstellen"
+            disabled={density >= MAX_DENSITY}
+            onClick={() => changeDensity(DENSITY_STEP)}
+          >
+            <Minus size={18} />
+          </button>
+          {appliedRes && <span className="browser-desk-res">{appliedRes}</span>}
+          <button
+            type="button"
+            className="btn browser-desk-paste"
+            onClick={() => setPasteOpen((v) => !v)}
+          >
+            <ClipboardPaste size={16} /> Einfügen
+          </button>
+          {!compactPortrait && closeButton}
+        </div>
       </header>
 
       {teachOpen && (

@@ -4802,3 +4802,110 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   font-size: 0.8rem;
   color: var(--text-secondary);
 }
+
+/* Live browser top bar: single row in landscape/desktop, clean two-row bar on narrow portrait */
+.browser-desk-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px;
+  background: var(--bg, #0b0b0f);
+  border-bottom: 1px solid var(--border, #222);
+}
+
+.browser-desk-header.is-landscape {
+  padding: 4px calc(env(safe-area-inset-right, 0px) + 12px) 4px calc(env(safe-area-inset-left, 0px) + 12px);
+}
+
+.browser-desk-header.is-compact-portrait {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;
+}
+
+.browser-desk-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.browser-desk-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.browser-desk-avatar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.browser-desk-labels {
+  min-width: 0;
+  flex: 1;
+}
+
+.browser-desk-bot {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.browser-desk-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted, #888);
+  min-width: 0;
+}
+
+.browser-desk-sub > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.browser-desk-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.browser-desk-header.is-compact-portrait .browser-desk-controls {
+  width: 100%;
+  padding-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.browser-desk-btn {
+  flex-shrink: 0;
+}
+
+.browser-desk-res {
+  font-size: 0.7rem;
+  color: var(--text-muted, #888);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-desk-paste {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.browser-desk-header.is-compact-portrait .browser-desk-paste {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.84rem;
+}
