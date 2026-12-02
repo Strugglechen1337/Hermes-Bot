@@ -118,6 +118,7 @@ import { notifyIfBackgrounded } from "../lib/pushClient";
 import { isTtsSupported, primeAudio, speakReply, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
 import { getVoiceReplySettings, isVoiceMessage, shouldSpeakReply, voiceMessageText } from "../lib/voiceMessages";
 import { HANDOVER_REQUEST, handoverMessage, shouldShowLongChatHint } from "../lib/handover";
+import { shouldSubmitComposerOnKeyDown } from "../lib/composerKeys";
 import {
   detectBotSecretForm,
   detectBotVaultRequest,
@@ -3634,7 +3635,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               autoResizeInput(e.target);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              if (shouldSubmitComposerOnKeyDown(e)) {
                 e.preventDefault();
                 if (!uploadingAttachments) void handleSend();
               }

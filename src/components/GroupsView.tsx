@@ -59,6 +59,7 @@ import { ConfirmSheet } from "./ConfirmSheet";
 import { ImageGenSheet } from "./ImageGenSheet";
 import { PackageTrackingCard } from "./PackageTrackingCard";
 import { PocketPageCard, PocketPageViewer } from "./InChatPromptCards";
+import { shouldSubmitComposerOnKeyDown } from "../lib/composerKeys";
 import { SafeMarkdown } from "./SafeMarkdown";
 import { isTtsSupported, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
 import { Sheet } from "./Sheet";
@@ -1293,7 +1294,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
             onFocus={scrollToBottomWithSettle}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              if (shouldSubmitComposerOnKeyDown(e)) {
                 e.preventDefault();
                 if (!sending) void handleSend();
               }
