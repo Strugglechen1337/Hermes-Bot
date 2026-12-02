@@ -118,7 +118,7 @@ import { notifyIfBackgrounded } from "../lib/pushClient";
 import { isTtsSupported, primeAudio, speakReply, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
 import { getVoiceReplySettings, isVoiceMessage, shouldSpeakReply, voiceMessageText } from "../lib/voiceMessages";
 import { HANDOVER_REQUEST, handoverMessage, shouldShowLongChatHint } from "../lib/handover";
-import { shouldSubmitComposerOnKeyDown } from "../lib/composerKeys";
+import { extractPastedImages, shouldSubmitComposerOnKeyDown } from "../lib/composerKeys";
 import {
   detectBotSecretForm,
   detectBotVaultRequest,
@@ -1947,7 +1947,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     attachedOnWsRef.current = false;
   }
 
-  function handleAddFiles(fileList: FileList | null, forceImage = false) {
+  function handleAddFiles(fileList: FileList | File[] | null, forceImage = false) {
     if (!fileList || fileList.length === 0) return;
     const added: QueuedAttachment[] = [];
     for (const file of Array.from(fileList).slice(0, 6)) {
@@ -1961,6 +1961,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
     setAttachments((prev) => [...prev, ...added].slice(0, 8));
   }
+
+  useEffect(() => {
+    const onWindowPaste = (ev: ClipboardEvent) => {
+      if (showBrowserDesktop) return;
+      const target = ev.target as HTMLElement | null;
+      if (target && (target === textareaRef.current || target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
+        return;
+      }
+      const images = extractPastedImages(ev.clipboardData);
+      if (images.length > 0) {
+        ev.preventDefault();
+        handleAddFiles(images, true);
+        textareaRef.current?.focus();
+      }
+    };
+    window.addEventListener("paste", onWindowPaste);
+    return () => window.removeEventListener("paste", onWindowPaste);
+  }, [showBrowserDesktop]);
 
   function removeAttachment(id: string) {
     setAttachments((prev) => {
@@ -3638,6 +3656,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               if (shouldSubmitComposerOnKeyDown(e)) {
                 e.preventDefault();
                 if (!uploadingAttachments) void handleSend();
+              }
+            }}
+            onPaste={(e) => {
+              const images = extractPastedImages(e.clipboardData);
+              if (images.length > 0) {
+                const plainText = e.clipboardData?.getData("text/plain") || "";
+                if (!plainText.trim()) e.preventDefault();
+                handleAddFiles(images, true);
               }
             }}
             placeholder={
