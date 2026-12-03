@@ -150,9 +150,6 @@ import {
 } from "../lib/usageLimits";
 import { containsLinkCardList } from "./LinkCardCarousel";
 import { BotAvatar } from "./BotAvatar";
-import { BotMediaGallerySheet } from "./BotMediaGallerySheet";
-import { BrowserDesktopView } from "./BrowserDesktopView";
-import { BotRoutinesSheet } from "./BotRoutinesSheet";
 import { ConfirmSheet } from "./ConfirmSheet";
 import { InChatConnectionCard } from "./InChatConnectionCard";
 import { InteractiveChecklistCard } from "./InteractiveChecklistCard";
@@ -179,6 +176,15 @@ const LimitSheet = lazy(() =>
 );
 const ModelPickerSheet = lazy(() =>
   import("./ModelPickerSheet").then((m) => ({ default: m.ModelPickerSheet }))
+);
+const BotMediaGallerySheet = lazy(() =>
+  import("./BotMediaGallerySheet").then((m) => ({ default: m.BotMediaGallerySheet }))
+);
+const BotRoutinesSheet = lazy(() =>
+  import("./BotRoutinesSheet").then((m) => ({ default: m.BotRoutinesSheet }))
+);
+const BrowserDesktopView = lazy(() =>
+  import("./BrowserDesktopView").then((m) => ({ default: m.BrowserDesktopView }))
 );
 
 // ── Direct 1:1 Bot Chat Screen ────────────────────────────────────────────────
@@ -320,6 +326,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, [profile.name, input]);
   const [attachments, setAttachments] = useState<QueuedAttachment[]>([]);
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const dragDepthRef = useRef(0);
   const [isStreaming, setIsStreaming] = useState(false);
   const [liveStatus, setLiveStatus] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<string | null>(null);
@@ -2599,6 +2607,30 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   return (
     <div
       className="chat-screen"
+      onDragEnter={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        e.preventDefault();
+        dragDepthRef.current += 1;
+        setIsDragOver(true);
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        e.preventDefault();
+      }}
+      onDragLeave={() => {
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) setIsDragOver(false);
+      }}
+      onDrop={(e) => {
+        dragDepthRef.current = 0;
+        setIsDragOver(false);
+        const files = e.dataTransfer?.files;
+        if (files && files.length > 0) {
+          e.preventDefault();
+          handleAddFiles(files, false);
+          textareaRef.current?.focus();
+        }
+      }}
       onTouchStart={(e) => {
         if (hideBackButton || e.touches.length !== 1) return;
         const t = e.touches[0];
@@ -3670,7 +3702,50 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           </div>
         )}
 
-        {attachments.length > 0 && (
+        {isDragOver && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 12,
+            zIndex: 80,
+            borderRadius: 20,
+            border: "2px dashed var(--accent-send)",
+            background: "rgba(9, 11, 16, 0.84)",
+            backdropFilter: "blur(6px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            pointerEvents: "none",
+            fontWeight: 700,
+            fontSize: "1rem",
+            color: "var(--text-primary)",
+          }}
+        >
+          📎 Bild oder Datei hier ablegen
+        </div>
+      )}
+
+      {wsState !== "connected" && (
+        <div
+          role="status"
+          style={{
+            alignSelf: "center",
+            margin: "2px auto 6px",
+            padding: "4px 12px",
+            borderRadius: 999,
+            fontSize: "0.75rem",
+            fontWeight: 600,
+            color: "var(--text-secondary)",
+            background: "rgba(255, 255, 255, 0.06)",
+            border: "1px solid rgba(255, 255, 255, 0.08)",
+          }}
+        >
+          {wsState === "connecting" ? "Verbinde wieder…" : "Warte auf Verbindung…"}
+        </div>
+      )}
+
+      {attachments.length > 0 && (
           <div className="attachment-tray">
             {attachments.map((att) => (
               <div key={att.id} className="attachment-chip">
@@ -3844,19 +3919,27 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         onClose={() => setOpenPocketPage(null)}
       />
 
-      <BotMediaGallerySheet
-        open={showMediaGallery}
-        profileName={profile.name}
-        botLabel={visual.label}
-        onClose={() => setShowMediaGallery(false)}
-      />
+      {showMediaGallery && (
+        <Suspense fallback={null}>
+          <BotMediaGallerySheet
+            open={showMediaGallery}
+            profileName={profile.name}
+            botLabel={visual.label}
+            onClose={() => setShowMediaGallery(false)}
+          />
+        </Suspense>
+      )}
 
-      <BotRoutinesSheet
-        open={showBotRoutines}
-        profileName={profile.name}
-        botLabel={visual.label}
-        onClose={() => setShowBotRoutines(false)}
-      />
+      {showBotRoutines && (
+        <Suspense fallback={null}>
+          <BotRoutinesSheet
+            open={showBotRoutines}
+            profileName={profile.name}
+            botLabel={visual.label}
+            onClose={() => setShowBotRoutines(false)}
+          />
+        </Suspense>
+      )}
 
       <Sheet open={Boolean(contextMsg)} onClose={() => setContextMsg(null)}>
         {contextMsg && (
@@ -4083,7 +4166,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       />
 
       {showBrowserDesktop && browserDesktop?.available && browserDesktop.path && (
-        <BrowserDesktopView
+        <Suspense fallback={null}>
+          <BrowserDesktopView
           id={browserDesktop.id || ""}
           path={browserDesktop.path}
           botLabel={visual.label}
@@ -4120,6 +4204,7 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
             );
           }}
         />
+        </Suspense>
       )}
 
       <Sheet open={showActionsSheet} onClose={() => setShowActionsSheet(false)}>

@@ -749,7 +749,7 @@ export async function copyImageToClipboard(src: string): Promise<boolean> {
   }
 }
 
-export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text, leadingCards, leadingHrefs, onBuyLink, buyDisabled }) => {
+const SafeMarkdownInner: React.FC<SafeMarkdownProps> = ({ text, leadingCards, leadingHrefs, onBuyLink, buyDisabled }) => {
   const [lightboxImg, setLightboxImg] = useState<ExtractedWebImage | null>(null);
   const [lightboxBusy, setLightboxBusy] = useState(false);
   const [lightboxCopied, setLightboxCopied] = useState(false);
@@ -1074,3 +1074,12 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({ text, leadingCards, 
     </div>
   );
 };
+
+export const SafeMarkdown = React.memo(SafeMarkdownInner, (prev, next) => {
+  return (
+    prev.text === next.text &&
+    prev.buyDisabled === next.buyDisabled &&
+    prev.leadingCards === next.leadingCards &&
+    prev.leadingHrefs === next.leadingHrefs
+  );
+});

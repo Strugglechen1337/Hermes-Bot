@@ -19,6 +19,15 @@ export interface BotRoutingProfileInput {
   bot_title?: string;
   description?: string;
   soul?: string;
+  model?: string | null;
+  provider?: string | null;
+}
+
+export interface BotModelUpgrade {
+  profileName: string;
+  displayName: string;
+  currentModel: string;
+  recommendation: SmartModelRecommendation;
 }
 
 const PRO_RE =
@@ -113,17 +122,33 @@ function isCodexOrFlagshipGpt(m: string): boolean {
   return lower.includes("gpt") && !isMiniModel(lower) && !isNanoModel(lower);
 }
 
-function pickFirstMatching(pool: string[], patterns: RegExp[]): string | undefined {
-  for (const re of patterns) {
-    const found = pool.find((m) => re.test(m));
-    if (found) return found;
-  }
-  return undefined;
+/** Extracts a comparable numeric version from a model ID (e.g. gpt-6.4-sol -> 6.04, gpt-7-terra -> 7.0). */
+export function extractModelVersion(modelId: string): number {
+  const m = String(modelId || "").match(/(?:^|[^0-9])(\d+)(?:\.(\d+))?(?:[^0-9]|$)/);
+  if (!m) return 0;
+  const major = Number(m[1]) || 0;
+  const minor = m[2] ? Number(m[2]) : 0;
+  return major * 100 + minor;
+}
+
+function pickHighestVersion(pool: string[], predicate: (m: string) => boolean, tieBreak?: (m: string) => number): string | undefined {
+  const matches = pool.filter(predicate);
+  if (matches.length === 0) return undefined;
+  return [...matches].sort((a, b) => {
+    const verDiff = extractModelVersion(b) - extractModelVersion(a);
+    if (verDiff !== 0) return verDiff;
+    if (tieBreak) {
+      const tbDiff = tieBreak(b) - tieBreak(a);
+      if (tbDiff !== 0) return tbDiff;
+    }
+    return 0;
+  })[0];
 }
 
 /**
  * Picks the best matching live GPT model from Hermes's configured `openai-codex`
- * (or `openai`) provider for the given bot profile.
+ * (or `openai`) provider for the given bot profile, automatically preferring newer
+ * model versions when providers publish new releases.
  */
 export function recommendGptModelForBot(
   profile: BotRoutingProfileInput,
@@ -150,36 +175,24 @@ export function recommendGptModelForBot(
   let chosen: string;
 
   if (isCodexOAuth) {
-    // Verified ChatGPT Codex OAuth model families:
-    // - Pro: sol / astra (or terra fallback)
-    // - Balanced: terra (or sol fallback)
-    // - Fast/Efficient: luna (or terra fallback)
+    // Dynamically pick the newest version in each verified Codex OAuth tier:
+    // - Pro: newest -astra / -sol (or newest flagship GPT)
+    // - Balanced: newest -terra (or pro fallback)
+    // - Fast/Efficient: newest -luna (or balanced fallback)
     const proModel =
-      pickFirstMatching(pool, [
-        /^gpt-6\.1-sol$/i,
-        /^gpt-6\.2-sol$/i,
-        /^gpt-6\.2-astra$/i,
-        /^gpt-6-sol$/i,
-        /^gpt-6\.1-terra$/i,
-        /-sol$/i,
-        /-astra$/i,
-      ]) || pool.find(isCodexOrFlagshipGpt) || pool[0];
+      pickHighestVersion(
+        pool,
+        (m) => /(?:^|-)sol$|(?:^|-)astra$/i.test(m),
+        (m) => (/(?:^|-)astra$/i.test(m) ? 2 : 1)
+      ) ||
+      pickHighestVersion(pool, isCodexOrFlagshipGpt) ||
+      pool[0];
 
     const balancedModel =
-      pickFirstMatching(pool, [
-        /^gpt-6\.1-terra$/i,
-        /^gpt-5\.6-terra$/i,
-        /-terra$/i,
-        /^gpt-6-sol$/i,
-      ]) || proModel;
+      pickHighestVersion(pool, (m) => /(?:^|-)terra$/i.test(m)) || proModel;
 
     const fastModel =
-      pickFirstMatching(pool, [
-        /^gpt-6-luna$/i,
-        /^gpt-5\.6-luna$/i,
-        /-luna$/i,
-        /^gpt-6\.1-terra$/i,
-      ]) || balancedModel;
+      pickHighestVersion(pool, (m) => /(?:^|-)luna$/i.test(m)) || balancedModel;
 
     if (classification.tier === "fast") {
       chosen = fastModel;
@@ -189,9 +202,9 @@ export function recommendGptModelForBot(
       chosen = proModel;
     }
   } else {
-    const flagship = pool.find(isCodexOrFlagshipGpt) || pool[0];
-    const mini = pool.find(isMiniModel);
-    const nano = pool.find(isNanoModel);
+    const flagship = pickHighestVersion(pool, isCodexOrFlagshipGpt) || pool[0];
+    const mini = pickHighestVersion(pool, isMiniModel);
+    const nano = pickHighestVersion(pool, isNanoModel);
     if (classification.tier === "fast") {
       chosen = nano || mini || flagship;
     } else if (classification.tier === "balanced") {
@@ -220,4 +233,32 @@ export function buildAutoAssignPlan(
     }
   }
   return plan;
+}
+
+/**
+ * Finds bots that would benefit from a genuinely newer model version in the live
+ * provider catalog (never churns bots already on the latest or manually higher version).
+ */
+export function detectBotModelUpgrades(
+  profiles: BotRoutingProfileInput[],
+  providers: HermesModelOptionProvider[]
+): BotModelUpgrade[] {
+  const upgrades: BotModelUpgrade[] = [];
+  for (const prof of profiles) {
+    const rec = recommendGptModelForBot(prof, providers);
+    if (!rec) continue;
+    const current = (prof.model || "").trim();
+    if (!current || current.toLowerCase() === rec.model.toLowerCase()) continue;
+    const currentVer = extractModelVersion(current);
+    const recVer = extractModelVersion(rec.model);
+    if (recVer > currentVer || isUnsupportedOnCodexOAuth(current)) {
+      upgrades.push({
+        profileName: prof.name,
+        displayName: prof.display_name || prof.name,
+        currentModel: current,
+        recommendation: rec,
+      });
+    }
+  }
+  return upgrades;
 }

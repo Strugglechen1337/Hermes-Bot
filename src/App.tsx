@@ -122,10 +122,13 @@ import {
   fetchApprovalHistory,
   fetchApprovals,
   fetchAutoHandoverStatus,
+  fetchModelOptions,
   setAutoHandoverEnabled,
+  updateProfileModel,
   type ApprovalDto,
   type AutoHandoverStatusDto,
 } from "./lib/hermesApi";
+import { detectBotModelUpgrades, type BotModelUpgrade } from "./lib/smartModelRouting";
 import { approvalReplyText, pendingApprovals } from "./lib/approvals";
 import { ApprovalCard } from "./components/ApprovalCard";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
@@ -296,6 +299,17 @@ export const App: React.FC = () => {
   const [ruleProfile, setRuleProfile] = useState("");
   const [approvalHistory, setApprovalHistory] = useState<ApprovalDto[]>([]);
   const [autoHandoverStatus, setAutoHandoverStatus] = useState<AutoHandoverStatusDto | null>(null);
+  const [autoUpgradeModels, setAutoUpgradeModels] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("hp.autoUpgradeModels") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [modelUpgrades, setModelUpgrades] = useState<BotModelUpgrade[]>([]);
+  const [applyingModelUpgrades, setApplyingModelUpgrades] = useState(false);
+  const [modelUpgradeNote, setModelUpgradeNote] = useState<string | null>(null);
+  const modelCheckRanRef = useRef(false);
   const updateApprovalRules = (next: ApprovalRule[]) => {
     setApprovalRules(next);
     saveApprovalRules(next);
@@ -657,6 +671,40 @@ export const App: React.FC = () => {
         .catch(() => undefined);
     }
   }, [showAccountSheet]);
+
+  const applyDetectedModelUpgrades = useCallback(async (upgrades: BotModelUpgrade[]) => {
+    if (upgrades.length === 0) return;
+    setApplyingModelUpgrades(true);
+    setModelUpgradeNote(null);
+    let updated = 0;
+    for (const u of upgrades) {
+      try {
+        await updateProfileModel(u.profileName, u.recommendation.provider, u.recommendation.model);
+        updated += 1;
+      } catch {
+        // continue with remaining bots
+      }
+    }
+    setApplyingModelUpgrades(false);
+    if (updated > 0) {
+      setModelUpgrades([]);
+      setModelUpgradeNote(`${updated} Bot${updated === 1 ? "" : "s"} auf neue Modelle aktualisiert.`);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (booting || profiles.length === 0 || modelCheckRanRef.current) return;
+    modelCheckRanRef.current = true;
+    void fetchModelOptions()
+      .then((opts) => {
+        const upgrades = detectBotModelUpgrades(profiles, opts.providers || []);
+        setModelUpgrades(upgrades);
+        if (autoUpgradeModels && upgrades.length > 0) {
+          void applyDetectedModelUpgrades(upgrades);
+        }
+      })
+      .catch(() => undefined);
+  }, [applyDetectedModelUpgrades, autoUpgradeModels, booting, profiles]);
 
   const handleToggleGlobalPush = useCallback(async (nextEnabled: boolean) => {
     setPushPreferences((prev) => ({ ...prev, globalEnabled: nextEnabled }));
@@ -2382,6 +2430,71 @@ export const App: React.FC = () => {
                 </div>
               ))}
             </div>
+          )}
+        </SettingsSection>
+        <SettingsSection
+          icon={<Sparkles size={17} />}
+          title="Smarte Modell-Zuweisung"
+          status={
+            modelUpgrades.length > 0
+              ? `${modelUpgrades.length} neu`
+              : autoUpgradeModels
+                ? "Auto"
+                : "Aktuell"
+          }
+          statusTone={modelUpgrades.length > 0 ? "warn" : autoUpgradeModels ? "ok" : ""}
+        >
+          <label className="push-toggle-row" style={{ marginBottom: 8 }}>
+            <div>
+              <strong>Neue Modelle automatisch verteilen</strong>
+              <p className="muted" style={{ margin: "2px 0 0", fontSize: "0.78rem" }}>
+                Erkennt neuere Modell-Versionen im Live-Katalog und weist Coding/Chef-Bots automatisch
+                das stärkste Modell und Mail-/Kalender-Bots ein sparsames Modell zu.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={autoUpgradeModels}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setAutoUpgradeModels(next);
+                try {
+                  localStorage.setItem("hp.autoUpgradeModels", next ? "1" : "0");
+                } catch {
+                  // ignore
+                }
+                if (next && modelUpgrades.length > 0) {
+                  void applyDetectedModelUpgrades(modelUpgrades);
+                }
+              }}
+            />
+          </label>
+          {modelUpgrades.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: 6 }}>
+                {modelUpgrades.map((u) => (
+                  <div key={u.profileName} style={{ marginBottom: 3 }}>
+                    <strong>{u.displayName}</strong>: {u.currentModel} →{" "}
+                    <span style={{ color: "var(--accent-send)" }}>{u.recommendation.model}</span>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn sm primary"
+                disabled={applyingModelUpgrades}
+                onClick={() => void applyDetectedModelUpgrades(modelUpgrades)}
+              >
+                {applyingModelUpgrades
+                  ? "Verteile Modelle…"
+                  : `${modelUpgrades.length} Bot${modelUpgrades.length === 1 ? "" : "s"} jetzt aktualisieren`}
+              </button>
+            </div>
+          )}
+          {modelUpgradeNote && (
+            <p className="muted" style={{ margin: "8px 0 0", fontSize: "0.78rem", color: "var(--status-ok)" }}>
+              ✅ {modelUpgradeNote}
+            </p>
           )}
         </SettingsSection>
         </UiGroup>

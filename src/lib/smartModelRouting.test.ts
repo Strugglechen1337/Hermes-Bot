@@ -3,6 +3,7 @@ import type { HermesModelOptionProvider } from "../../shared/types";
 import {
   buildAutoAssignPlan,
   classifyBotModelTier,
+  detectBotModelUpgrades,
   recommendGptModelForBot,
 } from "./smartModelRouting";
 
@@ -68,5 +69,30 @@ describe("smartModelRouting", () => {
       "gpt-6.1-terra",
       "gpt-6-luna",
     ]);
+  });
+
+  it("automatically prefers newer future model releases and detects upgrades per bot", () => {
+    const futureProviders: HermesModelOptionProvider[] = [
+      {
+        slug: "openai-codex",
+        name: "OpenAI Codex",
+        is_current: true,
+        featured_models: ["gpt-6.1-sol", "gpt-6.4-astra", "gpt-7-terra", "gpt-6.5-luna"],
+        models: ["gpt-6.1-sol", "gpt-6.4-astra", "gpt-6.1-terra", "gpt-7-terra", "gpt-6-luna", "gpt-6.5-luna"],
+      },
+    ];
+    const upgrades = detectBotModelUpgrades(
+      [
+        { name: "anna-coding", display_name: "Anna", model: "gpt-6.1-sol" },
+        { name: "mia-einkauf", display_name: "Mia", model: "gpt-7-terra" },
+        { name: "lena-kalender", display_name: "Lena", model: "gpt-6-luna" },
+      ],
+      futureProviders
+    );
+    expect(upgrades).toHaveLength(2);
+    expect(upgrades[0].profileName).toBe("anna-coding");
+    expect(upgrades[0].recommendation.model).toBe("gpt-6.4-astra");
+    expect(upgrades[1].profileName).toBe("lena-kalender");
+    expect(upgrades[1].recommendation.model).toBe("gpt-6.5-luna");
   });
 });
