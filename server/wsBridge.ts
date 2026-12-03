@@ -199,6 +199,13 @@ function attachClient(bridge: Bridge, clientWs: WebSocket) {
     if (frame && frame.method === "prompt.submit") {
       bridge.busySince = Date.now();
     }
+    if (frame && frame.method === "clarify.respond") {
+      for (const [reqId, raw] of bridge.pendingRequests.entries()) {
+        if (raw.includes('"clarify')) {
+          bridge.pendingRequests.delete(reqId);
+        }
+      }
+    }
     if (
       frame &&
       frame.id !== undefined &&

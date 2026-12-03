@@ -228,6 +228,45 @@ const VISIBLE_MESSAGES_STEP = 100;
 /** Bot whose live browser is open; survives a remount of the chat (e.g. on rotation). */
 let browserDesktopOpenFor: string | null = null;
 
+const answeredClarifyKeys = new Map<string, number>();
+const ANSWERED_CLARIFY_TTL_MS = 30 * 60_000;
+
+function clarifyPromptKey(sessionId: string | null, req: HermesServerRequest | null): string | null {
+  if (!req) return null;
+  const p = req.params || {};
+  const promptId =
+    (typeof p.__prompt_id === "string" && p.__prompt_id.trim()) ||
+    (typeof p.prompt_id === "string" && p.prompt_id.trim()) ||
+    "";
+  const firstQ =
+    Array.isArray(p.questions) && p.questions.length > 0 && typeof (p.questions[0] as { question?: unknown })?.question === "string"
+      ? String((p.questions[0] as { question: string }).question).trim().slice(0, 140)
+      : typeof p.question === "string"
+        ? p.question.trim().slice(0, 140)
+        : "";
+  const base = promptId || firstQ || String(req.id ?? "");
+  if (!base) return null;
+  return `${sessionId || "_"}::${base}`;
+}
+
+function isClarifyAlreadyAnswered(sessionId: string | null, req: HermesServerRequest | null): boolean {
+  const key = clarifyPromptKey(sessionId, req);
+  if (!key) return false;
+  const ts = answeredClarifyKeys.get(key);
+  if (!ts) return false;
+  if (Date.now() - ts > ANSWERED_CLARIFY_TTL_MS) {
+    answeredClarifyKeys.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function markClarifyAnswered(sessionId: string | null, req: HermesServerRequest | null): string | null {
+  const key = clarifyPromptKey(sessionId, req);
+  if (key) answeredClarifyKeys.set(key, Date.now());
+  return key;
+}
+
 export const DirectChatView: React.FC<DirectChatViewProps> = ({
   profile,
   allProfiles,
@@ -1123,7 +1162,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           {
             const split = splitSnapshotPrompt(snapshot?.pending_approval || snapshot?.prompts?.[0] || null);
             setPendingApproval(split.approval);
-            setPendingClarify(split.clarify);
+            setPendingClarify(isClarifyAlreadyAnswered(resolvedSid, split.clarify) ? null : split.clarify);
           }
           setPendingConnection(snapshot?.pending_connection || null);
           const snapUsage = snapshot?.usage || snapshot?.info?.usage;
@@ -1230,7 +1269,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         {
           const split = splitSnapshotPrompt(snapshot?.pending_approval || snapshot?.prompts?.[0] || null);
           setPendingApproval(split.approval);
-          setPendingClarify(split.clarify);
+          setPendingClarify(isClarifyAlreadyAnswered(resolvedSid, split.clarify) ? null : split.clarify);
         }
         setPendingConnection(snapshot?.pending_connection || null);
         const snapUsage = snapshot?.usage || snapshot?.info?.usage;
@@ -1532,6 +1571,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         return;
       }
       if (req.method === "clarify" || req.method === "clarify.request") {
+        if (isClarifyAlreadyAnswered(reqSid || activeSessionRef.current, req)) {
+          return;
+        }
         setPendingClarify(req);
         notifyIfBackgrounded({
           title: visual.label,
@@ -2387,6 +2429,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         const generation =
           typeof pendingClarify.params.__generation === "number" ? pendingClarify.params.__generation : execGenerationRef.current;
         const asked = pendingClarify;
+        const answeredKey = markClarifyAnswered(sid, asked);
         setPendingClarify(null);
         void hermesWs
           .call("clarify.respond", {
@@ -2398,12 +2441,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           })
           .then(() => setIsStreaming(true))
           .catch((err) => {
+            if (answeredKey) answeredClarifyKeys.delete(answeredKey);
             setPendingClarify(asked);
             setChatError(err instanceof Error ? err.message : "Antwort konnte nicht übermittelt werden.");
           });
         return;
       }
       // No prompt id (older Hermes): a typed reply ends the open question at once.
+      markClarifyAnswered(sid, pendingClarify);
       setPendingClarify(null);
       if (outcome === "submitted" && text && sid && wsState === "connected") {
         setIsStreaming(true);
@@ -2419,6 +2464,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       }
       return;
     }
+    markClarifyAnswered(activeSessionRef.current, pendingClarify);
     if (outcome === "cancelled") {
       hermesWs.sendResponse(pendingClarify.id, { outcome: "cancelled" });
     } else {
