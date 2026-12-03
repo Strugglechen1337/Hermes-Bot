@@ -38,8 +38,9 @@ export function useVisualViewport(): VisualViewportState {
 
     // Forces iOS Safari / WKWebView to re-anchor the native blue text caret
     // after `--vvh` / `--vvt` or chat mount shifts the composer above the keyboard.
-    // Must span two animation frames so WebKit actually paints the intermediate frame
-    // and UIKit's UITextSelectionView recalculates the caret Y coordinate.
+    // CSS `transform` is compositor-only and ignored by UIKit's UITextSelectionView;
+    // a real box-model micro-reflow (paddingTop) + selection/scroll nudge forces WebKit
+    // to emit a fresh EditorState caretRect IPC to UIKit.
     const realignFocusedCaret = () => {
       const el = document.activeElement;
       if (
@@ -54,11 +55,18 @@ export function useVisualViewport(): VisualViewportState {
       try {
         const start = el.selectionStart;
         const end = el.selectionEnd;
-        const prevTransform = el.style.transform;
-        el.style.transform = "translate3d(0, 0.5px, 0)";
+        const prevPadTop = el.style.paddingTop;
+        const computedPadTop = parseFloat(window.getComputedStyle(el).paddingTop) || 0;
+        el.style.paddingTop = `${computedPadTop + 0.5}px`;
+        if (el.value.length > 0 && typeof start === "number" && typeof end === "number" && start === end) {
+          el.setSelectionRange(Math.max(0, start - 1), end);
+        } else {
+          el.scrollTop = 1;
+        }
         requestAnimationFrame(() => {
           try {
-            el.style.transform = prevTransform;
+            el.style.paddingTop = prevPadTop;
+            el.scrollTop = 0;
             if (document.activeElement === el && typeof start === "number" && typeof end === "number") {
               el.setSelectionRange(start, end);
             }
