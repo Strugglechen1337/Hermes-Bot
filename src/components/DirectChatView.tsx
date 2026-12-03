@@ -889,13 +889,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     return userHasScrolledRef.current && Date.now() - lastUserScrollAtRef.current < 450;
   }, []);
 
-  const preserveScrollOnHistoryReplace = useCallback(() => {
-    if (!userHasScrolledRef.current) return;
-    const el = scrollRef.current;
-    if (el) {
-      expandScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
-    }
-  }, []);
+  const applyLoadedHistory = useCallback(
+    (computeNext: (prev: HermesChatMessage[]) => HermesChatMessage[]) => {
+      setMessages((prev) => {
+        const next = computeNext(prev);
+        if (next === prev || areMessageListsEquivalent(prev, next)) {
+          return prev;
+        }
+        if (userHasScrolledRef.current && !isNearBottomRef.current) {
+          const el = scrollRef.current;
+          if (el) {
+            expandScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
+          }
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   const handleMessagesScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -909,6 +920,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     if (near) {
       setHasNewBelow(false);
     }
+    if (distanceFromBottom <= 24 && !isUserTouchingRef.current) {
+      userHasScrolledRef.current = false;
+    }
   }, []);
 
   const scrollToBottom = useCallback(
@@ -917,6 +931,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         userHasScrolledRef.current = false;
         lastUserScrollAtRef.current = 0;
         isNearBottomRef.current = true;
+        expandScrollRef.current = null;
       } else if (userHasScrolledRef.current || isUserActivelyScrolling()) {
         return;
       }
@@ -1208,8 +1223,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               streaming: Boolean(snapshot.inflight.streaming || snapshot.running),
             });
           }
-          preserveScrollOnHistoryReplace();
-          setMessages((prev) => (areMessageListsEquivalent(prev, loaded) ? prev : loaded));
+          applyLoadedHistory(() => loaded);
           onRegisterSession?.(profile.name, resolvedSid);
           onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
           setIsStreaming(Boolean(snapshot?.running || snapshot?.inflight?.streaming));
@@ -1226,8 +1240,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           void refreshAccountUsage(resolvedSid);
         } else {
           const loaded = await fetchSessionMessages(sessionId, profile.name);
-          preserveScrollOnHistoryReplace();
-          setMessages((prev) => (areMessageListsEquivalent(prev, loaded) ? prev : loaded));
+          applyLoadedHistory(() => loaded);
           onRegisterSession?.(profile.name, sessionId);
           onMarkBotRead?.(profile.name, { sessionId, messages: loaded });
         }
@@ -1316,11 +1329,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         }
         if (loaded.length > 0 || !silentReattach) {
           // A silent re-attach must never replace a fuller history with an older, shorter snapshot.
-          preserveScrollOnHistoryReplace();
-          setMessages((prev) => {
-            const next = silentReattach && prev.length > loaded.length ? prev : loaded;
-            return areMessageListsEquivalent(prev, next) ? prev : next;
-          });
+          applyLoadedHistory((prev) => (silentReattach && prev.length > loaded.length ? prev : loaded));
         }
         onRegisterSession?.(profile.name, resolvedSid);
         onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
@@ -1588,6 +1597,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     userHasScrolledRef.current = false;
     lastUserScrollAtRef.current = 0;
     isNearBottomRef.current = true;
+    expandScrollRef.current = null;
     cancelPendingScrollSettle();
     const cached = isPrivateBot ? null : loadCachedChat(profile.name);
     const useCached = cached && (!initialSessionId || cached.sessionId === initialSessionId);
@@ -2887,10 +2897,18 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         onTouchEnd={() => {
           isUserTouchingRef.current = false;
           lastUserScrollAtRef.current = Date.now();
+          const el = scrollRef.current;
+          if (el && el.scrollHeight - el.scrollTop - el.clientHeight <= 24) {
+            userHasScrolledRef.current = false;
+          }
         }}
         onTouchCancel={() => {
           isUserTouchingRef.current = false;
           lastUserScrollAtRef.current = Date.now();
+          const el = scrollRef.current;
+          if (el && el.scrollHeight - el.scrollTop - el.clientHeight <= 24) {
+            userHasScrolledRef.current = false;
+          }
         }}
         onWheel={() => {
           userHasScrolledRef.current = true;
