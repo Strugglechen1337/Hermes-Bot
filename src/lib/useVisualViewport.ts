@@ -188,6 +188,29 @@ export function useVisualViewport(): VisualViewportState {
       window.setTimeout(scheduleSync, 450);
     };
 
+    const resumeTimers: number[] = [];
+    const handleResume = () => {
+      if (document.visibilityState !== "visible") return;
+      for (const id of resumeTimers) window.clearTimeout(id);
+      resumeTimers.length = 0;
+      resetViewportZoomIfNeeded();
+      if (!isTextInputFocused()) {
+        baselineHeight = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
+      }
+      scheduleSync();
+      for (const delay of [120, 320]) {
+        resumeTimers.push(
+          window.setTimeout(() => {
+            resetViewportZoomIfNeeded();
+            if (!isTextInputFocused()) {
+              baselineHeight = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
+            }
+            scheduleSync();
+          }, delay)
+        );
+      }
+    };
+
     syncNow();
 
     if (vv) {
@@ -199,10 +222,13 @@ export function useVisualViewport(): VisualViewportState {
     screen.orientation?.addEventListener?.("change", handleOrientation);
     window.addEventListener("focusin", handleFocusChange);
     window.addEventListener("focusout", handleFocusChange);
+    document.addEventListener("visibilitychange", handleResume);
+    window.addEventListener("pageshow", handleResume);
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       for (const id of orientationTimers) window.clearTimeout(id);
+      for (const id of resumeTimers) window.clearTimeout(id);
       for (const id of caretTimers) window.clearTimeout(id);
       if (vv) {
         vv.removeEventListener("resize", scheduleSync);
@@ -213,6 +239,8 @@ export function useVisualViewport(): VisualViewportState {
       screen.orientation?.removeEventListener?.("change", handleOrientation);
       window.removeEventListener("focusin", handleFocusChange);
       window.removeEventListener("focusout", handleFocusChange);
+      document.removeEventListener("visibilitychange", handleResume);
+      window.removeEventListener("pageshow", handleResume);
       root.classList.remove("kb-open");
     };
   }, []);

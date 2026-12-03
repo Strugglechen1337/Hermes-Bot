@@ -865,7 +865,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   // Auto-sync missed messages when returning from standby / screen lock, regaining network,
   // or while viewing a chat where cron jobs / background deliveries may append messages
+  const syncGenRef = useRef(0);
+  const loadSessionHistoryRef = useRef<((sid: string, title?: string) => Promise<void>) | null>(null);
   useEffect(() => {
+    let resumeTimer: number | null = null;
     // The interval only asks for the chat's short stamp; the whole history (up to 1.5 MB for a long chat) is
     // downloaded again only when the stamp changed. Resume, reconnect and explicit sync requests always load it.
     const syncLatestMessages = (forceEvenIfStreaming = false, onlyIfChanged = false) => {
@@ -876,20 +879,40 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       const sid = activeSessionRef.current;
       if (!sid) return;
       if (isStreamingRef.current && !forceEvenIfStreaming) return;
-      void fetchChatStamp(profile.name, sid)
-        .catch(() => null)
-        .then((stamp) => {
-          const count = stamp ? Number(stamp.split(":")[1]) : NaN;
-          if (Number.isFinite(count)) setStoredEntries((prev) => (prev?.sid === sid && prev.count === count ? prev : { sid, count }));
-          const last = lastChatStampRef.current;
-          if (onlyIfChanged && stamp && last?.sid === sid && last.stamp === stamp) return null;
-          return fetchSessionMessages(sid, profile.name).then((fresh) => {
-            lastChatStampRef.current = stamp ? { sid, stamp } : null;
-            return fresh;
-          });
+      const myGen = ++syncGenRef.current;
+
+      const checkMainSwitch =
+        forceEvenIfStreaming && !initialSessionId
+          ? fetchBotChatId(profile.name, canonicalTitle).catch(() => null)
+          : Promise.resolve(null);
+
+      void checkMainSwitch
+        .then((latestMainId) => {
+          if (syncGenRef.current !== myGen || activeSessionRef.current !== sid) return null;
+          if (latestMainId && latestMainId !== sid && (!mainChatId || mainChatId === sid)) {
+            setMainChatId(latestMainId);
+            void loadSessionHistoryRef.current?.(latestMainId, canonicalTitle);
+            return null;
+          }
+          return fetchChatStamp(profile.name, sid)
+            .catch(() => null)
+            .then((stamp) => {
+              if (syncGenRef.current !== myGen || activeSessionRef.current !== sid) return null;
+              const count = stamp ? Number(stamp.split(":")[1]) : NaN;
+              if (Number.isFinite(count)) {
+                setStoredEntries((prev) => (prev?.sid === sid && prev.count === count ? prev : { sid, count }));
+              }
+              const last = lastChatStampRef.current;
+              if (onlyIfChanged && stamp && last?.sid === sid && last.stamp === stamp) return null;
+              return fetchSessionMessages(sid, profile.name).then((fresh) => {
+                if (syncGenRef.current !== myGen || activeSessionRef.current !== sid) return null;
+                lastChatStampRef.current = stamp ? { sid, stamp } : null;
+                return fresh;
+              });
+            });
         })
         .then((fresh) => {
-          if (!fresh) return;
+          if (!fresh || syncGenRef.current !== myGen || activeSessionRef.current !== sid) return;
           if (fresh.length === 0) return;
           setMessages((prev) => {
             // messages loaded further back ("Ältere laden") are not in the newest page: keep them in front
@@ -913,10 +936,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   { session_id: sid, profile: profile.name }
                 )
                 .then((snap) => {
-                  setIsStreaming(Boolean(snap?.running || snap?.inflight?.streaming));
+                  if (activeSessionRef.current === sid) {
+                    setIsStreaming(Boolean(snap?.running || snap?.inflight?.streaming));
+                  }
                 })
                 .catch(() => {
-                  setIsStreaming(false);
+                  if (activeSessionRef.current === sid) setIsStreaming(false);
                 });
             } else {
               setIsStreaming(false);
@@ -929,22 +954,32 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           // Best-effort background resync
         });
     };
-    const onResume = () => syncLatestMessages(true);
+    const onResume = () => {
+      if (document.visibilityState !== "visible") return;
+      if (resumeTimer !== null) window.clearTimeout(resumeTimer);
+      resumeTimer = window.setTimeout(() => {
+        resumeTimer = null;
+        syncLatestMessages(true);
+      }, 150);
+    };
     const onKick = () => syncLatestMessages(false);
     const onForce = () => syncLatestMessages(true);
     window.addEventListener("hp:chat-sync", onKick);
     window.addEventListener("hp:chat-sync-force", onForce);
     document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("pageshow", onResume);
     window.addEventListener("online", onResume);
     const pollTimer = window.setInterval(() => syncLatestMessages(false, true), 8_000);
     return () => {
+      if (resumeTimer !== null) window.clearTimeout(resumeTimer);
       document.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("pageshow", onResume);
       window.removeEventListener("online", onResume);
       window.removeEventListener("hp:chat-sync", onKick);
       window.removeEventListener("hp:chat-sync-force", onForce);
       window.clearInterval(pollTimer);
     };
-  }, [onMarkBotRead, profile.name, scrollIfNearBottom]);
+  }, [canonicalTitle, initialSessionId, mainChatId, onMarkBotRead, profile.name, scrollIfNearBottom]);
 
   const scrollToBottomWithSettle = useCallback(() => {
     for (const id of scrollTimersRef.current) window.clearTimeout(id);
@@ -1118,6 +1153,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     },
     [profile.name, scrollToBottom, wsState]
   );
+  loadSessionHistoryRef.current = loadSessionHistory;
 
   const openCanonicalBotChat = useCallback(
     async (existingSessions?: HermesSessionSummary[], silentReattach = false) => {
