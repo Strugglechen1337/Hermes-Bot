@@ -178,7 +178,7 @@ async function inspectMainChat(bot: string): Promise<{
   lastRole: string;
   lastContent: string;
 } | null> {
-  const dbPath = dbPathForProfile(bot, hermesHome());
+  const dbPath = dbPathForProfile(hermesHome(), bot);
   if (!dbPath || !fs.existsSync(dbPath)) return null;
   const sql =
     "SELECT s.id, " +
