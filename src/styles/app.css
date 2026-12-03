@@ -725,6 +725,7 @@ a {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-anchor: none;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
   padding: calc(var(--header-top-pad) + 56px) 14px 12px;

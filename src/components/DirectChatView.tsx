@@ -873,6 +873,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handoverSummary]);
 
+  const isUserTouchingRef = useRef(false);
+
   const handleMessagesScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -886,11 +888,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   const scrollToBottom = useCallback(() => {
     requestAnimationFrame(() => {
-      if (scrollRef.current) {
-        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-        isNearBottomRef.current = true;
-        setHasNewBelow(false);
+      const el = scrollRef.current;
+      if (!el || isUserTouchingRef.current) return;
+      const targetTop = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (targetTop - el.scrollTop > 2) {
+        el.scrollTop = targetTop;
       }
+      isNearBottomRef.current = true;
+      setHasNewBelow(false);
     });
   }, []);
 
@@ -1035,9 +1040,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // arrive) the list never shows a frame at the old scroll position, which made opening a chat twitch.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || !isNearBottomRef.current) return;
+    if (!el || !isNearBottomRef.current || isUserTouchingRef.current) return;
     if (loadingChat && messages.length === 0) return;
-    el.scrollTop = el.scrollHeight;
+    const targetTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    if (targetTop - el.scrollTop > 2) {
+      el.scrollTop = targetTop;
+    }
   }, [loadingChat, isStreaming, messages]);
 
   // Always jump to latest message when mobile keyboard opens
@@ -2735,7 +2743,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         </div>
       )}
 
-      <div ref={scrollRef} className="chat-messages" onScroll={handleMessagesScroll}>
+      <div
+        ref={scrollRef}
+        className="chat-messages"
+        onScroll={handleMessagesScroll}
+        onTouchStart={() => {
+          isUserTouchingRef.current = true;
+        }}
+        onTouchEnd={() => {
+          isUserTouchingRef.current = false;
+        }}
+        onTouchCancel={() => {
+          isUserTouchingRef.current = false;
+        }}
+      >
         {renderFrom === 0 &&
           !inChatSearchOpen &&
           !loadingChat &&
