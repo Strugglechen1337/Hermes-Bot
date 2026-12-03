@@ -23,7 +23,59 @@ export function buildReactionNotice(items: { emoji: string; text: string }[], au
   const lines = items.map((i) => `${i.emoji} auf „${excerpt(i.text)}“`);
   return (
     `${REACTION_NOTICE_PREFIX} ${author} hat auf deine Nachricht mit einem Emoji reagiert: ${lines.join("; ")}. ` +
-    `Das ist keine neue Frage. Reagiere so, wie es menschlich passt: mit einem Emoji zurück ([REACT: …]), ` +
-    `mit einem sehr kurzen Satz, oder gar nicht ([SILENT]). Keine langen Antworten, keine Werkzeuge.`
+    `Das ist keine neue Aufgabe, aber antworte gern lebendig wie im echten Chat: mit einem passenden Emoji zurück ([REACT: …]) ` +
+    `und/oder einem kurzen, natürlichen Satz mit Emoji. Nutze [SILENT] nur bei neutralen Haken wie ✅, wenn wirklich nichts passt. ` +
+    `Keine langen Antworten, keine Werkzeuge.`
   );
+}
+
+/**
+ * Maps bot `[REACT: ...]` directives onto the right message index:
+ * - Normally onto the immediately preceding visible user message.
+ * - If the bot is replying to a hidden `[REAKTION]` notice (because the user
+ *   reacted to a bot message), onto the bot's own preceding visible message so
+ *   the reaction back appears right where the user is looking.
+ */
+export function mapBotReactionsToMessageIndices<
+  T extends { role: string; content?: string }
+>(
+  messages: T[],
+  extractReactions: (text: string) => string[],
+  isInternalNoise: (msg: T) => boolean
+): Record<number, string[]> {
+  const map: Record<number, string[]> = {};
+  let lastUserIdx = -1;
+  let lastVisibleAssistantIdx = -1;
+  let lastTurnWasReactionNotice = false;
+
+  messages.forEach((m, idx) => {
+    const content = m.content || "";
+    if (m.role === "user") {
+      if (isReactionNotice(content)) {
+        lastTurnWasReactionNotice = true;
+      } else if (!isInternalNoise(m)) {
+        lastUserIdx = idx;
+        lastTurnWasReactionNotice = false;
+      }
+      return;
+    }
+    if (m.role === "assistant" && content) {
+      const emojis = extractReactions(content);
+      if (emojis.length > 0) {
+        const targetIdx =
+          lastTurnWasReactionNotice && lastVisibleAssistantIdx >= 0
+            ? lastVisibleAssistantIdx
+            : lastUserIdx;
+        if (targetIdx >= 0) {
+          map[targetIdx] = Array.from(new Set([...(map[targetIdx] || []), ...emojis]));
+        }
+      }
+      const withoutReactions = content.replace(/\[REACT:\s*[^\]]+\]/gi, "").trim();
+      if (withoutReactions && !/^(?:\[SILENT\]|NO_REPLY)$/i.test(withoutReactions)) {
+        lastVisibleAssistantIdx = idx;
+      }
+      lastTurnWasReactionNotice = false;
+    }
+  });
+  return map;
 }

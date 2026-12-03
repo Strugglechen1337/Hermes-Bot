@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildReactionNotice, isReactionNotice } from "./reactionNotice";
+import { buildReactionNotice, isReactionNotice, mapBotReactionsToMessageIndices } from "./reactionNotice";
+import { extractBotReactions } from "./secretDetection";
 import { isInternalBotNoiseMessage } from "./unreadStore";
 
 describe("reaction notes", () => {
@@ -18,5 +19,18 @@ describe("reaction notes", () => {
   it("is never shown as a chat bubble", () => {
     expect(isInternalBotNoiseMessage({ role: "user", content: buildReactionNotice([{ emoji: "❤️", text: "Hi" }]) })).toBe(true);
     expect(isInternalBotNoiseMessage({ role: "user", content: "Danke für die REAKTION" })).toBe(false);
+  });
+
+  it("maps bot reactions onto the user message normally, and onto the bot's own message when replying to a reaction notice", () => {
+    const messages = [
+      { role: "user" as const, content: "Ich habe den neuen Job bekommen!" },
+      { role: "assistant" as const, content: "[REACT: 🎉] Mega, herzlichen Glückwunsch!" },
+      { role: "assistant" as const, content: "Dein Morgenbriefing ist da!" },
+      { role: "user" as const, content: buildReactionNotice([{ emoji: "❤️", text: "Dein Morgenbriefing ist da!" }]) },
+      { role: "assistant" as const, content: "[REACT: 🥰]" },
+    ];
+    const mapped = mapBotReactionsToMessageIndices(messages, extractBotReactions, isInternalBotNoiseMessage);
+    expect(mapped[0]).toEqual(["🎉"]);
+    expect(mapped[2]).toEqual(["🥰"]);
   });
 });

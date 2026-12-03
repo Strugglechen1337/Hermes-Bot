@@ -76,7 +76,7 @@ import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import { repeatedPackageCards } from "../lib/packageDedupe";
 import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
-import { buildReactionNotice } from "../lib/reactionNotice";
+import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/reactionNotice";
 import { areMessageListsEquivalent, loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
 import {
@@ -575,22 +575,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     [messages]
   );
 
-  // Map bot `[REACT: 👍]` directives onto the immediately preceding user message index
-  const botReactionsByMsgIdx = useMemo(() => {
-    const map: Record<number, string[]> = {};
-    let lastUserIdx = -1;
-    messages.forEach((m, idx) => {
-      if (m.role === "user" && !isInternalBotNoiseMessage(m)) {
-        lastUserIdx = idx;
-      } else if (m.role === "assistant" && lastUserIdx >= 0 && m.content) {
-        const emojis = extractBotReactions(m.content);
-        if (emojis.length > 0) {
-          map[lastUserIdx] = Array.from(new Set([...(map[lastUserIdx] || []), ...emojis]));
-        }
-      }
-    });
-    return map;
-  }, [messages]);
+  // Map bot `[REACT: 👍]` directives onto the right message (user's message, or the bot's own reacted message)
+  const botReactionsByMsgIdx = useMemo(
+    () => mapBotReactionsToMessageIndices(messages, extractBotReactions, isInternalBotNoiseMessage),
+    [messages]
+  );
 
   const stopActiveDictation = useCallback(() => {
     try {
