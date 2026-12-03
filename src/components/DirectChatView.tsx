@@ -77,7 +77,7 @@ import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore"
 import { repeatedPackageCards } from "../lib/packageDedupe";
 import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
 import { buildReactionNotice } from "../lib/reactionNotice";
-import { loadCachedChat, saveCachedChat } from "../lib/chatCache";
+import { areMessageListsEquivalent, loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
 import {
   formatChatDividerTime,
@@ -882,10 +882,38 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, [handoverSummary]);
 
   const isUserTouchingRef = useRef(false);
+  const userHasScrolledRef = useRef(false);
+  const lastUserScrollAtRef = useRef(0);
+  const scrollRafRef = useRef<number | null>(null);
+
+  const cancelPendingScrollSettle = useCallback(() => {
+    for (const id of scrollTimersRef.current) window.clearTimeout(id);
+    scrollTimersRef.current = [];
+    if (scrollRafRef.current !== null) {
+      window.cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = null;
+    }
+  }, []);
+
+  const isUserActivelyScrolling = useCallback(() => {
+    if (isUserTouchingRef.current) return true;
+    return userHasScrolledRef.current && Date.now() - lastUserScrollAtRef.current < 450;
+  }, []);
+
+  const preserveScrollOnHistoryReplace = useCallback(() => {
+    if (!userHasScrolledRef.current) return;
+    const el = scrollRef.current;
+    if (el) {
+      expandScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
+    }
+  }, []);
 
   const handleMessagesScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+    if (userHasScrolledRef.current) {
+      lastUserScrollAtRef.current = Date.now();
+    }
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     const near = distanceFromBottom < 140;
     isNearBottomRef.current = near;
@@ -894,18 +922,33 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
   }, []);
 
-  const scrollToBottom = useCallback(() => {
-    requestAnimationFrame(() => {
-      const el = scrollRef.current;
-      if (!el || isUserTouchingRef.current) return;
-      const targetTop = Math.max(0, el.scrollHeight - el.clientHeight);
-      if (targetTop - el.scrollTop > 2) {
-        el.scrollTop = targetTop;
+  const scrollToBottom = useCallback(
+    (force = false) => {
+      if (force) {
+        userHasScrolledRef.current = false;
+        lastUserScrollAtRef.current = 0;
+        isNearBottomRef.current = true;
+      } else if (userHasScrolledRef.current || isUserActivelyScrolling()) {
+        return;
       }
-      isNearBottomRef.current = true;
-      setHasNewBelow(false);
-    });
-  }, []);
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+      }
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        const el = scrollRef.current;
+        if (!el) return;
+        if (!force && (userHasScrolledRef.current || isUserActivelyScrolling())) return;
+        const targetTop = Math.max(0, el.scrollHeight - el.clientHeight);
+        if (targetTop - el.scrollTop > 2) {
+          el.scrollTop = targetTop;
+        }
+        isNearBottomRef.current = true;
+        setHasNewBelow(false);
+      });
+    },
+    [isUserActivelyScrolling]
+  );
 
   const scrollIfNearBottom = useCallback(() => {
     if (isNearBottomRef.current) {
@@ -1033,44 +1076,49 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     };
   }, [canonicalTitle, initialSessionId, mainChatId, onMarkBotRead, profile.name, scrollIfNearBottom]);
 
-  const scrollToBottomWithSettle = useCallback(() => {
-    for (const id of scrollTimersRef.current) window.clearTimeout(id);
-    scrollTimersRef.current = [];
-    scrollToBottom();
-    for (const delay of [60, 180, 340]) {
-      scrollTimersRef.current.push(window.setTimeout(scrollToBottom, delay));
-    }
-  }, [scrollToBottom]);
+  const scrollToBottomWithSettle = useCallback(
+    (force = false) => {
+      if (!force && (userHasScrolledRef.current || isUserActivelyScrolling())) {
+        return;
+      }
+      cancelPendingScrollSettle();
+      scrollToBottom(force);
+      for (const delay of [60, 180, 340]) {
+        scrollTimersRef.current.push(window.setTimeout(() => scrollToBottom(false), delay));
+      }
+    },
+    [cancelPendingScrollSettle, isUserActivelyScrolling, scrollToBottom]
+  );
 
   // Keep the viewport pinned to the latest message ONLY while the user is already
-  // near the bottom — never fight the user when they scroll up during streaming
+  // near the bottom — never fight the user when they scroll up or down during load/streaming
   // Pinned before the browser paints: when the cached chat is swapped for the loaded one (or new messages
   // arrive) the list never shows a frame at the old scroll position, which made opening a chat twitch.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || !isNearBottomRef.current || isUserTouchingRef.current) return;
+    if (!el || expandScrollRef.current || !isNearBottomRef.current || isUserActivelyScrolling()) return;
+    if (userHasScrolledRef.current && !isStreaming) return;
     if (loadingChat && messages.length === 0) return;
     const targetTop = Math.max(0, el.scrollHeight - el.clientHeight);
     if (targetTop - el.scrollTop > 2) {
       el.scrollTop = targetTop;
     }
-  }, [loadingChat, isStreaming, messages]);
+  }, [loadingChat, isStreaming, messages, isUserActivelyScrolling]);
 
   // Always jump to latest message when mobile keyboard opens
   useEffect(() => {
     const onViewportChange = (ev: Event) => {
       const detail = (ev as CustomEvent<{ keyboardOpen?: boolean }>).detail;
       if (detail?.keyboardOpen) {
-        scrollToBottomWithSettle();
+        scrollToBottomWithSettle(true);
       }
     };
     window.addEventListener("hp:viewport-change", onViewportChange);
     return () => {
       window.removeEventListener("hp:viewport-change", onViewportChange);
-      for (const id of scrollTimersRef.current) window.clearTimeout(id);
-      scrollTimersRef.current = [];
+      cancelPendingScrollSettle();
     };
-  }, [scrollToBottomWithSettle]);
+  }, [cancelPendingScrollSettle, scrollToBottomWithSettle]);
 
   const refreshAccountUsage = useCallback(
     async (sidOverride?: string | null) => {
@@ -1171,7 +1219,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               streaming: Boolean(snapshot.inflight.streaming || snapshot.running),
             });
           }
-          setMessages(loaded);
+          preserveScrollOnHistoryReplace();
+          setMessages((prev) => (areMessageListsEquivalent(prev, loaded) ? prev : loaded));
           onRegisterSession?.(profile.name, resolvedSid);
           onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
           setIsStreaming(Boolean(snapshot?.running || snapshot?.inflight?.streaming));
@@ -1188,7 +1237,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           void refreshAccountUsage(resolvedSid);
         } else {
           const loaded = await fetchSessionMessages(sessionId, profile.name);
-          setMessages(loaded);
+          preserveScrollOnHistoryReplace();
+          setMessages((prev) => (areMessageListsEquivalent(prev, loaded) ? prev : loaded));
           onRegisterSession?.(profile.name, sessionId);
           onMarkBotRead?.(profile.name, { sessionId, messages: loaded });
         }
@@ -1277,7 +1327,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         }
         if (loaded.length > 0 || !silentReattach) {
           // A silent re-attach must never replace a fuller history with an older, shorter snapshot.
-          setMessages((prev) => (silentReattach && prev.length > loaded.length ? prev : loaded));
+          preserveScrollOnHistoryReplace();
+          setMessages((prev) => {
+            const next = silentReattach && prev.length > loaded.length ? prev : loaded;
+            return areMessageListsEquivalent(prev, next) ? prev : next;
+          });
         }
         onRegisterSession?.(profile.name, resolvedSid);
         onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
@@ -1453,8 +1507,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     const el = scrollRef.current;
     if (!before || !el) return;
     expandScrollRef.current = null;
-    el.scrollTop = before.top + (el.scrollHeight - before.height);
-  }, [visibleCount]);
+    const delta = el.scrollHeight - before.height;
+    if (delta !== 0) {
+      el.scrollTop = before.top + delta;
+    }
+  }, [visibleCount, messages]);
 
   // Opened a chat that is not the bot's main chat (push link, search hit, history): offer a way back.
   const sideChatTarget = useMemo(() => {
@@ -1539,6 +1596,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, [loadingChat, activeSessionId, profile.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    userHasScrolledRef.current = false;
+    lastUserScrollAtRef.current = 0;
+    isNearBottomRef.current = true;
+    cancelPendingScrollSettle();
     const cached = isPrivateBot ? null : loadCachedChat(profile.name);
     const useCached = cached && (!initialSessionId || cached.sessionId === initialSessionId);
     setMessages(useCached ? cached.messages : []);
@@ -2367,7 +2428,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       ]);
       appendedOptimistic = true;
       setIsStreaming(true);
-      scrollToBottom();
+      scrollToBottom(true);
 
       await hermesWs.call("prompt.submit", {
         session_id: sid,
@@ -2641,7 +2702,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         },
       ]);
       setIsStreaming(true);
-      scrollToBottomWithSettle();
+      scrollToBottomWithSettle(true);
       void hermesWs
         .call("prompt.submit", {
           session_id: sid,
@@ -2830,12 +2891,22 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         onScroll={handleMessagesScroll}
         onTouchStart={() => {
           isUserTouchingRef.current = true;
+          userHasScrolledRef.current = true;
+          lastUserScrollAtRef.current = Date.now();
+          cancelPendingScrollSettle();
         }}
         onTouchEnd={() => {
           isUserTouchingRef.current = false;
+          lastUserScrollAtRef.current = Date.now();
         }}
         onTouchCancel={() => {
           isUserTouchingRef.current = false;
+          lastUserScrollAtRef.current = Date.now();
+        }}
+        onWheel={() => {
+          userHasScrolledRef.current = true;
+          lastUserScrollAtRef.current = Date.now();
+          cancelPendingScrollSettle();
         }}
       >
         {renderFrom === 0 &&
@@ -3228,7 +3299,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                           },
                         ]);
                         setIsStreaming(true);
-                        scrollToBottomWithSettle();
+                        scrollToBottomWithSettle(true);
                         void hermesWs
                           .call("prompt.submit", {
                             session_id: sid,
@@ -3635,7 +3706,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             <button
               type="button"
               className="new-msg-scroll-pill"
-              onClick={scrollToBottom}
+              onClick={() => scrollToBottom(true)}
             >
               <ArrowDown size={14} />
               <span>Neue Nachricht</span>
@@ -3888,7 +3959,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             rows={1}
             enterKeyHint="enter"
             value={input}
-            onFocus={scrollToBottomWithSettle}
+            onFocus={() => scrollToBottomWithSettle(true)}
             onChange={(e) => {
               setInput(e.target.value);
               autoResizeInput(e.target);
@@ -4297,7 +4368,7 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
               sub: "sicher",
               run: () => {
                 setManualSecret({ open: true, initialKey: "" });
-                scrollToBottomWithSettle();
+                scrollToBottomWithSettle(true);
               },
             },
           ];

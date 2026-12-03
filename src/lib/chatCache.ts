@@ -103,3 +103,30 @@ export function clearChatCache(): void {
     // ignore
   }
 }
+
+/**
+ * Returns true when two message arrays would render identically, so replacing
+ * cached messages with freshly fetched ones can skip a redundant re-render
+ * (and avoid interrupting an active scroll).
+ */
+export function areMessageListsEquivalent(
+  a: HermesChatMessage[],
+  b: HermesChatMessage[]
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ma = a[i];
+    const mb = b[i];
+    if (
+      ma.role !== mb.role ||
+      ma.content !== mb.content ||
+      Boolean(ma.streaming) !== Boolean(mb.streaming) ||
+      (ma.error || "") !== (mb.error || "") ||
+      (ma.attachments?.length ?? 0) !== (mb.attachments?.length ?? 0)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}

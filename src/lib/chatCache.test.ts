@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearChatCache, compactForCache, loadCachedChat, saveCachedChat } from "./chatCache";
+import { areMessageListsEquivalent, clearChatCache, compactForCache, loadCachedChat, saveCachedChat } from "./chatCache";
 
 describe("chat cache", () => {
   beforeEach(() => localStorage.clear());
@@ -33,5 +33,20 @@ describe("chat cache", () => {
     expect(loadCachedChat("bot0")).toBeNull();
     expect(loadCachedChat("bot1")).toBeNull();
     expect(loadCachedChat("bot13")).not.toBeNull();
+  });
+
+  it("detects equivalent message lists to avoid redundant re-renders on history load", () => {
+    const a = [
+      { role: "user" as const, content: "Hi" },
+      { role: "assistant" as const, content: "Hallo!" },
+    ];
+    const b = [
+      { role: "user" as const, content: "Hi", timestamp: 1234 },
+      { role: "assistant" as const, content: "Hallo!", streaming: false },
+    ];
+    expect(areMessageListsEquivalent(a, b)).toBe(true);
+    expect(areMessageListsEquivalent(a, [...b, { role: "user", content: "Neu" }])).toBe(false);
+    expect(areMessageListsEquivalent(a, [b[0], { role: "assistant", content: "Anders" }])).toBe(false);
+    expect(areMessageListsEquivalent(a, [b[0], { role: "assistant", content: "Hallo!", streaming: true }])).toBe(false);
   });
 });
