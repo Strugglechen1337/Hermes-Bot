@@ -1898,8 +1898,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         }
       } else if (ev.type === "clarify.request") {
         // Newer Hermes announces a bot question as an event (answered with `clarify.respond`).
-        const { clarify } = splitSnapshotPrompt({ ...(ev.payload as HermesPendingApproval), kind: "clarify" });
-        if (clarify) {
+        const payload = ev.payload as HermesPendingApproval & { execution_generation?: number };
+        if (typeof payload.execution_generation === "number") {
+          execGenerationRef.current = payload.execution_generation;
+        }
+        const { clarify } = splitSnapshotPrompt({ ...payload, kind: "clarify" });
+        if (clarify && !isClarifyAlreadyAnswered(activeSessionRef.current, clarify)) {
           setPendingClarify(clarify);
           notifyIfBackgrounded({
             title: `${visual.label} · Rückfrage`,
@@ -2446,21 +2450,66 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           typeof pendingClarify.params.__generation === "number" ? pendingClarify.params.__generation : execGenerationRef.current;
         const asked = pendingClarify;
         const answeredKey = markClarifyAnswered(sid, asked);
+        const answerText = outcome === "submitted" ? text : "";
         setPendingClarify(null);
-        void hermesWs
-          .call("clarify.respond", {
-            // Hermes takes exactly these four fields and refuses any other
-            session_id: sid,
-            execution_generation: generation,
-            prompt_id: promptId,
-            answer: outcome === "submitted" ? text : "",
-          })
-          .then(() => setIsStreaming(true))
-          .catch((err) => {
-            if (answeredKey) answeredClarifyKeys.delete(answeredKey);
-            setPendingClarify(asked);
-            setChatError(err instanceof Error ? err.message : "Antwort konnte nicht übermittelt werden.");
-          });
+
+        void (async () => {
+          try {
+            await hermesWs.call("clarify.respond", {
+              // Hermes takes exactly these four fields and refuses any other
+              session_id: sid,
+              execution_generation: generation,
+              prompt_id: promptId,
+              answer: answerText,
+            });
+            setIsStreaming(true);
+            return;
+          } catch (firstErr) {
+            // If the user explicitly clicked X (cancel), always keep the card dismissed.
+            if (outcome === "cancelled") return;
+            // Refresh live generation/prompt_id via session.resume and retry once automatically.
+            try {
+              const snap = await hermesWs.call<{
+                execution_generation?: number;
+                pending_approval?: HermesPendingApproval | null;
+                prompts?: HermesPendingApproval[];
+              }>("session.resume", { session_id: sid, profile: profile.name });
+              const freshGen =
+                typeof snap?.execution_generation === "number" ? snap.execution_generation : generation;
+              execGenerationRef.current = freshGen;
+              const livePrompt = snap?.pending_approval || snap?.prompts?.[0] || null;
+              const freshPromptId = livePrompt?.kind === "clarify" && livePrompt.prompt_id ? livePrompt.prompt_id : promptId;
+              if (livePrompt?.kind === "clarify") {
+                await hermesWs.call("clarify.respond", {
+                  session_id: sid,
+                  execution_generation: freshGen,
+                  prompt_id: freshPromptId,
+                  answer: answerText,
+                });
+                setIsStreaming(true);
+                return;
+              }
+              // Prompt is already closed on Hermes: if user picked an answer, send it as a normal reply.
+              if (answerText) {
+                setIsStreaming(true);
+                await hermesWs.call("prompt.submit", {
+                  session_id: sid,
+                  profile: profile.name,
+                  submission_id: randomClientId("sub"),
+                  text: answerText,
+                  ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
+                });
+              }
+              return;
+            } catch {
+              if (answeredKey) answeredClarifyKeys.delete(answeredKey);
+              setPendingClarify(asked);
+              setChatError(
+                firstErr instanceof Error ? firstErr.message : "Antwort konnte nicht übermittelt werden."
+              );
+            }
+          }
+        })();
         return;
       }
       // No prompt id (older Hermes): a typed reply ends the open question at once.
