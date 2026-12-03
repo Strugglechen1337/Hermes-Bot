@@ -2767,6 +2767,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               /^(?:\[SILENT\]|NO_REPLY)$/i.test(msg.content.trim());
             if (isSilentAck) return null;
 
+            // Internal cronjob handovers (e.g. Lea's 05:00 news delivery to Nova) that the bot
+            // explicitly acknowledged with [SILENT] / NO_REPLY should stay hidden even if they
+            // include a [POCKET_PAGE: ...] tag — the bot will surface its own summary when ready.
+            const nextMsg = all[i + 1];
+            const isSilencedCronHandover =
+              msg.role === "user" &&
+              !msg.streaming &&
+              /^\[Cronjob\s+"[^"]+"\s+output\b/i.test(msg.content.trim()) &&
+              nextMsg?.role === "assistant" &&
+              !nextMsg.streaming &&
+              !nextMsg.error &&
+              /^(?:\[SILENT\]|NO_REPLY)$/i.test(nextMsg.content.trim());
+            if (isSilencedCronHandover) return null;
+
             const isInternalNoise =
               !msg.streaming &&
               !msg.error &&
