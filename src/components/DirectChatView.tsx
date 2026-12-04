@@ -228,8 +228,11 @@ interface QueuedAttachment {
   previewUrl?: string;
 }
 
-const INITIAL_VISIBLE_MESSAGES = 100;
-const VISIBLE_MESSAGES_STEP = 100;
+// Match chatCache's 30-message window so opening a long chat (like Nova) renders
+// the exact same 30 non-tool messages on Frame 1 (cache) and after hydration —
+// zero 70-message DOM explosion or reflow twitch on open.
+const INITIAL_VISIBLE_MESSAGES = 30;
+const VISIBLE_MESSAGES_STEP = 80;
 
 /** Bot whose live browser is open; survives a remount of the chat (e.g. on rotation). */
 let browserDesktopOpenFor: string | null = null;
@@ -1543,7 +1546,29 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }
 
   // Searching needs every message in the DOM so a hit can be scrolled to.
-  const renderFrom = inChatSearchOpen ? 0 : Math.max(0, messages.length - visibleCount);
+  // Count only non-tool messages (tool rows are never rendered), matching chatCache's 30-message window 1:1.
+  const { renderFrom, hiddenOlderCount } = useMemo(() => {
+    if (inChatSearchOpen || messages.length === 0) {
+      return { renderFrom: 0, hiddenOlderCount: 0 };
+    }
+    let kept = 0;
+    let startIdx = 0;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role !== "tool") {
+        kept++;
+        if (kept === visibleCount) {
+          startIdx = i;
+          break;
+        }
+      }
+    }
+    if (kept < visibleCount) return { renderFrom: 0, hiddenOlderCount: 0 };
+    let hidden = 0;
+    for (let i = 0; i < startIdx; i++) {
+      if (messages[i].role !== "tool") hidden++;
+    }
+    return { renderFrom: startIdx, hiddenOlderCount: hidden };
+  }, [inChatSearchOpen, messages, visibleCount]);
   useLayoutEffect(() => {
     const before = expandScrollRef.current;
     const el = scrollRef.current;
@@ -2987,7 +3012,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               {olderLoad?.sid === activeSessionId && olderLoad.busy ? "Lade ältere Nachrichten…" : "Ältere Nachrichten vom Server laden"}
             </button>
           )}
-        {renderFrom > 0 && messages.length > 0 && !loadingChat && (
+        {hiddenOlderCount > 0 && messages.length > 0 && !loadingChat && (
           <button
             type="button"
             className="btn sm"
@@ -2998,7 +3023,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               setVisibleCount((c) => c + VISIBLE_MESSAGES_STEP);
             }}
           >
-            Ältere Nachrichten anzeigen ({renderFrom})
+            Ältere Nachrichten anzeigen ({hiddenOlderCount})
           </button>
         )}
         {sideChatTarget && (
