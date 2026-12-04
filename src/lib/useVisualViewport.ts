@@ -31,6 +31,7 @@ export function useVisualViewport(): VisualViewportState {
     let lastVvHeight = 0;
     let lastVvOffsetTop = 0;
     let lastIsLandscape = window.innerWidth > window.innerHeight;
+    let lastWindowWidth = window.innerWidth;
     let baselineHeight = Math.max(
       window.innerHeight,
       vv ? Math.round(vv.height) : 0
@@ -110,10 +111,12 @@ export function useVisualViewport(): VisualViewportState {
       const vvOffsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
       const focused = isTextInputFocused();
 
-      // Immediately reset baseline when orientation changes so portrait -> landscape
-      // height drop is never mistaken for an open keyboard.
-      if (isLandscape !== lastIsLandscape) {
+      // Immediately reset baseline when orientation changes OR a foldable (iPhone Duo)
+      // folds/unfolds between outer and inner displays so a shorter cover display is never
+      // mistaken for an open keyboard.
+      if (isLandscape !== lastIsLandscape || Math.abs(window.innerWidth - lastWindowWidth) > 40) {
         lastIsLandscape = isLandscape;
+        lastWindowWidth = window.innerWidth;
         baselineHeight = Math.max(window.innerHeight, vvHeight);
         resetViewportZoomIfNeeded();
       } else if (!focused) {
