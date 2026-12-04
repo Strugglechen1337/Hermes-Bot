@@ -455,6 +455,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, [draftPrefill, onConsumeDraftPrefill, profile.name]);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const messagesInnerRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const imagePickerRef = useRef<HTMLInputElement | null>(null);
   const filePickerRef = useRef<HTMLInputElement | null>(null);
@@ -1130,23 +1131,29 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
   }, [loadingChat, isStreaming, messages, storedEntries, isUserActivelyScrolling]);
 
-  // Keep the bottom pinned smoothly when the viewport height changes (e.g. long-chat hint
-  // or reply bar mounting in the composer) — only when already at the bottom and not scrolling.
+  // Keep the bottom pinned smoothly when either the viewport height OR inner content height
+  // changes (e.g. media/cards settling or composer bars mounting) — only when already at the
+  // bottom and the user has not scrolled.
   useEffect(() => {
     const el = scrollRef.current;
+    const inner = messagesInnerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     let lastClientHeight = el.clientHeight;
+    let lastScrollHeight = el.scrollHeight;
     const ro = new ResizeObserver(() => {
-      const nextHeight = el.clientHeight;
-      if (nextHeight === lastClientHeight) return;
-      lastClientHeight = nextHeight;
+      const nextClientHeight = el.clientHeight;
+      const nextScrollHeight = el.scrollHeight;
+      if (nextClientHeight === lastClientHeight && nextScrollHeight === lastScrollHeight) return;
+      lastClientHeight = nextClientHeight;
+      lastScrollHeight = nextScrollHeight;
       if (!isNearBottomRef.current || userHasScrolledRef.current || isUserActivelyScrolling()) return;
-      const targetTop = Math.max(0, el.scrollHeight - nextHeight);
+      const targetTop = Math.max(0, nextScrollHeight - nextClientHeight);
       if (targetTop - el.scrollTop > 2) {
         el.scrollTop = targetTop;
       }
     });
     ro.observe(el);
+    if (inner) ro.observe(inner);
     return () => ro.disconnect();
   }, [isUserActivelyScrolling]);
 
@@ -2994,6 +3001,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           cancelPendingScrollSettle();
         }}
       >
+        <div ref={messagesInnerRef} className="chat-messages-inner">
         {renderFrom === 0 &&
           !inChatSearchOpen &&
           !loadingChat &&
@@ -3763,6 +3771,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             onDismiss={() => setUsageLimitError(null)}
           />
         )}
+        </div>
       </div>
 
       <div className="composer-wrap">
