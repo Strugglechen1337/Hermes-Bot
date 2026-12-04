@@ -115,7 +115,7 @@ a {
   top: var(--vvt, 0px);
   bottom: auto;
   height: var(--vvh, 100dvh);
-  min-height: 200px;
+  min-height: 120px;
 }
 
 @media (min-width: 800px) {
@@ -1206,6 +1206,14 @@ a {
 .kb-open .quick-prompts-bar,
 .kb-open .long-chat-hint {
   display: none;
+}
+
+@media (pointer: coarse) {
+  .input-focused .chat-limit-bar,
+  .input-focused .quick-prompts-bar,
+  .input-focused .long-chat-hint {
+    display: none;
+  }
 }
 
 .composer-box {

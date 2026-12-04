@@ -126,11 +126,15 @@ export function useVisualViewport(): VisualViewportState {
       const vvOffsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
       const focused = isTextInputFocused();
 
+      root.classList.toggle("input-focused", focused);
+
       // Guard against transient 0 / tiny viewport heights emitted mid-fold/unfold on iOS:
-      // never collapse `.app-shell` to 0px via `kb-open` / `--vvh`.
-      if (vvHeight < 180) {
+      // never collapse `.app-shell` to 0px via `kb-open` / `--vvh` (use 80px so compact
+      // foldable outer displays with open keyboard ~140-180px still activate `kb-open`).
+      if (vvHeight < 80) {
         setKeyboardOpen(false);
         root.classList.remove("kb-open");
+      root.classList.remove("input-focused");
         root.style.setProperty("--vvh", "100%");
         root.style.setProperty("--vvt", "0px");
         window.setTimeout(scheduleSync, 140);
@@ -167,7 +171,7 @@ export function useVisualViewport(): VisualViewportState {
       }
 
       const delta = baselineHeight - vvHeight;
-      const kbOpen = vvHeight >= 180 && (delta > 110 || (focused && delta > 60));
+      const kbOpen = vvHeight >= 80 && (delta > 110 || (focused && delta > 60));
 
       setKeyboardOpen(kbOpen);
       root.classList.toggle("kb-open", kbOpen);
@@ -296,6 +300,7 @@ export function useVisualViewport(): VisualViewportState {
       document.removeEventListener("visibilitychange", handleResume);
       window.removeEventListener("pageshow", handleResume);
       root.classList.remove("kb-open");
+      root.classList.remove("input-focused");
     };
   }, []);
 
