@@ -77,7 +77,7 @@ import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore"
 import { repeatedPackageCards } from "../lib/packageDedupe";
 import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
 import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/reactionNotice";
-import { areMessageListsEquivalent, loadCachedChat, saveCachedChat } from "../lib/chatCache";
+import { areMessageListsEquivalent, computeStableMessageKeys, loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
 import {
   formatChatDividerTime,
@@ -300,16 +300,27 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const canonicalTitle = isPrivateBot ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE;
   const [showAvatarLightbox, setShowAvatarLightbox] = useState(false);
 
+  const initialCachedRef = useRef<ReturnType<typeof loadCachedChat> | undefined>(undefined);
+  if (initialCachedRef.current === undefined) {
+    const cached = isPrivateBot ? null : loadCachedChat(profile.name);
+    initialCachedRef.current =
+      cached && (!initialSessionId || cached.sessionId === initialSessionId) ? cached : null;
+  }
+
   const [sessions, setSessions] = useState<HermesSessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [activeTitle, setActiveTitle] = useState<string>("Neuer Chat");
+  const [activeTitle, setActiveTitle] = useState<string>(
+    () => initialCachedRef.current?.title || "Neuer Chat"
+  );
   // "long chat" hint hidden for this session id (the next long chat shows it again)
   const [dismissedLongChatSid, setDismissedLongChatSid] = useState<string | null>(null);
   // the open chat's entry count in the store, from the background stamp check
   const [storedEntries, setStoredEntries] = useState<{ sid: string; count: number } | null>(null);
   // loading messages from before the newest page; `done` once the start of the chat was reached
   const [olderLoad, setOlderLoad] = useState<{ sid: string; busy: boolean; done: boolean } | null>(null);
-  const [messages, setMessages] = useState<HermesChatMessage[]>([]);
+  const [messages, setMessages] = useState<HermesChatMessage[]>(
+    () => initialCachedRef.current?.messages || []
+  );
   const [loadingChat, setLoadingChat] = useState(true);
   const [chatError, setChatError] = useState<string | null>(null);
 
@@ -451,7 +462,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const execGenerationRef = useRef<number>(0);
   const sessionLoadGenRef = useRef<number>(0);
   const loadingChatRef = useRef<boolean>(true);
-  const cachedShownSidRef = useRef<string | null>(null);
+  const cachedShownSidRef = useRef<string | null>(initialCachedRef.current?.sessionId ?? null);
   const scrollTimersRef = useRef<number[]>([]);
   const isNearBottomRef = useRef<boolean>(true);
   const longPressTimerRef = useRef<number | null>(null);
@@ -580,6 +591,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     () => mapBotReactionsToMessageIndices(messages, extractBotReactions, isInternalBotNoiseMessage),
     [messages]
   );
+
+  // Stable DOM keys across cached / WS (`m-i`) / REST (`row_id`) hydration and prepended history
+  const stableMessageKeys = useMemo(() => computeStableMessageKeys(messages), [messages]);
 
   const stopActiveDictation = useCallback(() => {
     try {
@@ -1108,7 +1122,27 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     if (targetTop - el.scrollTop > 2) {
       el.scrollTop = targetTop;
     }
-  }, [loadingChat, isStreaming, messages, isUserActivelyScrolling]);
+  }, [loadingChat, isStreaming, messages, storedEntries, isUserActivelyScrolling]);
+
+  // Keep the bottom pinned smoothly when the viewport height changes (e.g. long-chat hint
+  // or reply bar mounting in the composer) — only when already at the bottom and not scrolling.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let lastClientHeight = el.clientHeight;
+    const ro = new ResizeObserver(() => {
+      const nextHeight = el.clientHeight;
+      if (nextHeight === lastClientHeight) return;
+      lastClientHeight = nextHeight;
+      if (!isNearBottomRef.current || userHasScrolledRef.current || isUserActivelyScrolling()) return;
+      const targetTop = Math.max(0, el.scrollHeight - nextHeight);
+      if (targetTop - el.scrollTop > 2) {
+        el.scrollTop = targetTop;
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isUserActivelyScrolling]);
 
   // Always jump to latest message when mobile keyboard opens
   useEffect(() => {
@@ -1596,23 +1630,32 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // AFTER `loadingChat` turns false and the real message DOM is mounted.
   useEffect(() => {
     if (!loadingChat && messages.length > 0) {
-      scrollToBottomWithSettle();
+      scrollToBottom();
     }
   }, [loadingChat, activeSessionId, profile.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const didInitialOpenRef = useRef(false);
   useEffect(() => {
     userHasScrolledRef.current = false;
     lastUserScrollAtRef.current = 0;
     isNearBottomRef.current = true;
     expandScrollRef.current = null;
     cancelPendingScrollSettle();
-    const cached = isPrivateBot ? null : loadCachedChat(profile.name);
-    const useCached = cached && (!initialSessionId || cached.sessionId === initialSessionId);
-    setMessages(useCached ? cached.messages : []);
-    cachedShownSidRef.current = useCached ? cached.sessionId : null;
-    if (useCached && cached.messages.length > 0) {
-      if (cached.title) setActiveTitle(cached.title);
-      scrollToBottomWithSettle();
+    if (!didInitialOpenRef.current) {
+      didInitialOpenRef.current = true;
+      // Already synchronously initialized `messages` and `activeTitle` from `initialCachedRef` on first mount
+      if (initialCachedRef.current && initialCachedRef.current.messages.length > 0) {
+        scrollToBottom();
+      }
+    } else {
+      const cached = isPrivateBot ? null : loadCachedChat(profile.name);
+      const useCached = cached && (!initialSessionId || cached.sessionId === initialSessionId);
+      setMessages(useCached ? cached.messages : []);
+      cachedShownSidRef.current = useCached ? cached.sessionId : null;
+      if (useCached && cached.messages.length > 0) {
+        if (cached.title) setActiveTitle(cached.title);
+        scrollToBottom();
+      }
     }
     setLoadingChat(true);
     attachedOnWsRef.current = false;
@@ -3092,7 +3135,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                 : null;
 
             return (
-              <React.Fragment key={String(msg.id ?? i)}>
+              <React.Fragment key={stableMessageKeys[i]}>
                 {showDivider && (
                   <div className="chat-time-divider">
                     {formatChatDividerTime(msg.timestamp)}

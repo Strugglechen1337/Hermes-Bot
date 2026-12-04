@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { areMessageListsEquivalent, clearChatCache, compactForCache, loadCachedChat, saveCachedChat } from "./chatCache";
+import { areMessageListsEquivalent, clearChatCache, compactForCache, computeStableMessageKeys, loadCachedChat, saveCachedChat } from "./chatCache";
 
 describe("chat cache", () => {
   beforeEach(() => localStorage.clear());
@@ -48,5 +48,24 @@ describe("chat cache", () => {
     expect(areMessageListsEquivalent(a, [...b, { role: "user", content: "Neu" }])).toBe(false);
     expect(areMessageListsEquivalent(a, [b[0], { role: "assistant", content: "Anders" }])).toBe(false);
     expect(areMessageListsEquivalent(a, [b[0], { role: "assistant", content: "Hallo!", streaming: true }])).toBe(false);
+  });
+
+  it("keeps React message keys stable across WS m-i, REST row_id, and prepended older history", () => {
+    const cached = [
+      { id: "m-0", role: "user" as const, content: "Ok" },
+      { id: "m-1", role: "assistant" as const, content: "Alles klar!" },
+    ];
+    const hydrated = [
+      { id: 92001, role: "user" as const, content: "Ok" },
+      { id: 92002, role: "assistant" as const, content: "Frühere Antwort" },
+      { id: 92679, role: "user" as const, content: "Ok" },
+      { id: 92680, role: "assistant" as const, content: "Alles klar!" },
+    ];
+    const kCached = computeStableMessageKeys(cached);
+    const kHydrated = computeStableMessageKeys(hydrated);
+    // The two newest messages keep the exact same keys even after older messages are prepended and IDs change
+    expect(kHydrated[2]).toBe(kCached[0]);
+    expect(kHydrated[3]).toBe(kCached[1]);
+    expect(new Set(kHydrated).size).toBe(4);
   });
 });

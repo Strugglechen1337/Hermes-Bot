@@ -130,3 +130,26 @@ export function areMessageListsEquivalent(
   }
   return true;
 }
+
+/**
+ * Computes React list keys that stay identical when cached messages are
+ * replaced by WebSocket (`m-i`) or REST (`row_id`) messages and when older
+ * messages are prepended at the top — preventing full DOM remounts/twitches.
+ */
+export function computeStableMessageKeys(messages: HermesChatMessage[]): string[] {
+  const keys = new Array<string>(messages.length);
+  const seenFromEnd = new Map<string, number>();
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.streaming) {
+      keys[i] = `stream:${String(m.id ?? i)}`;
+      continue;
+    }
+    const content = m.content || "";
+    const base = `${m.role}:${content.slice(0, 64)}:${content.length}`;
+    const count = seenFromEnd.get(base) ?? 0;
+    seenFromEnd.set(base, count + 1);
+    keys[i] = `${base}#${count}`;
+  }
+  return keys;
+}
