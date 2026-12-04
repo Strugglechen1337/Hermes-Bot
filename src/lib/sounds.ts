@@ -56,6 +56,21 @@ export function setAmbientAudioSession(): void {
   }
 }
 
+/**
+ * Temporarily switch iOS Safari 17+ audioSession to "playback" when the user explicitly
+ * taps Play on an audio/MP3 file so playback is audible even if the Silent Switch is on.
+ */
+export function setPlaybackAudioSession(): void {
+  try {
+    const nav = typeof navigator !== "undefined" ? (navigator as unknown as { audioSession?: { type?: string } }) : null;
+    if (nav?.audioSession && nav.audioSession.type !== "playback") {
+      nav.audioSession.type = "playback";
+    }
+  } catch {
+    // unsupported browser
+  }
+}
+
 function getContext(): AudioContext | null {
   if (ctx) return ctx;
   setAmbientAudioSession();

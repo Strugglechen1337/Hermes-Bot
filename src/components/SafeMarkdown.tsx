@@ -1,6 +1,7 @@
-import React, { Suspense, lazy, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy, Download, ExternalLink, FileText, Image as ImageIcon, Share2, Volume2, X } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, FileText, Image as ImageIcon, Pause, Play, Share2, Volume2, X } from "lucide-react";
+import { setAmbientAudioSession, setPlaybackAudioSession } from "../lib/sounds";
 import { LinkCardCarousel, parseLinkList, type LinkItem } from "./LinkCardCarousel";
 import { Sheet } from "./Sheet";
 
@@ -517,6 +518,159 @@ export const TextFileViewer: React.FC<{ filename: string; text: string; onClose:
   );
 };
 
+function formatAudioTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const total = Math.floor(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+/**
+ * iOS-safe inline audio player: fetches authenticated media with `credentials: "same-origin"`
+ * into a local Blob URL (bypassing iOS WKWebView CoreMedia cookie isolation) and switches
+ * `audioSession.type` to `"playback"` during active playback so it works even in Silent Mode.
+ */
+const AudioMediaPlayer: React.FC<{
+  src: string;
+  filename: string;
+  shareBusy: boolean;
+  onShare: () => void;
+}> = ({ src, filename, shareBusy, onShare }) => {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = "";
+      }
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+      setAmbientAudioSession();
+    };
+  }, []);
+
+  const handleTogglePlay = async () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    setErrorText(null);
+
+    if (playing) {
+      audio.pause();
+      setPlaying(false);
+      setAmbientAudioSession();
+      return;
+    }
+
+    try {
+      setPlaybackAudioSession();
+      if (!blobUrlRef.current) {
+        setLoading(true);
+        const res = await fetch(src, { credentials: "same-origin" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        blobUrlRef.current = url;
+        audio.src = url;
+      }
+      await audio.play();
+      setPlaying(true);
+    } catch {
+      setPlaying(false);
+      setAmbientAudioSession();
+      setErrorText("Audio konnte nicht abgespielt werden.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const audio = audioRef.current;
+    const next = Number(e.target.value);
+    if (!audio || !Number.isFinite(next)) return;
+    audio.currentTime = next;
+    setCurrentTime(next);
+  };
+
+  return (
+    <div className="md-media-audio-card">
+      <div className="md-media-audio-head">
+        <Volume2 size={15} style={{ flexShrink: 0 }} />
+        <span className="md-media-file-name">{filename}</span>
+        <button
+          type="button"
+          className="md-media-dl-link"
+          disabled={shareBusy}
+          aria-label={`${filename} teilen oder sichern`}
+          onClick={onShare}
+        >
+          <Share2 size={14} />
+        </button>
+      </div>
+      <div className="md-audio-controls">
+        <button
+          type="button"
+          className="md-audio-play-btn"
+          disabled={loading}
+          aria-label={playing ? `${filename} pausieren` : `${filename} abspielen`}
+          onClick={() => void handleTogglePlay()}
+        >
+          {playing ? <Pause size={15} /> : <Play size={15} style={{ marginLeft: 1 }} />}
+        </button>
+        <input
+          type="range"
+          className="md-audio-range"
+          min={0}
+          max={duration > 0 ? duration : 1}
+          step={0.1}
+          value={Math.min(currentTime, duration > 0 ? duration : 1)}
+          disabled={duration <= 0}
+          aria-label="Wiedergabeposition"
+          onChange={handleSeek}
+        />
+        <span className="md-audio-time">
+          {loading
+            ? "…"
+            : duration > 0
+              ? `${formatAudioTime(currentTime)} / ${formatAudioTime(duration)}`
+              : "0:00"}
+        </span>
+      </div>
+      {errorText && <div className="md-audio-error">{errorText}</div>}
+      <audio
+        ref={audioRef}
+        preload="none"
+        playsInline
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onEnded={() => {
+          setPlaying(false);
+          setCurrentTime(0);
+          setAmbientAudioSession();
+        }}
+        onPause={() => {
+          setPlaying(false);
+          setAmbientAudioSession();
+        }}
+      />
+    </div>
+  );
+};
+
 const LocalMediaBlock: React.FC<{
   item: ExtractedLocalMedia;
   onZoom: (img: ExtractedWebImage) => void;
@@ -605,22 +759,12 @@ const LocalMediaBlock: React.FC<{
 
   if (item.kind === "audio") {
     return (
-      <div className="md-media-audio-card">
-        <div className="md-media-audio-head">
-          <Volume2 size={15} />
-          <span className="md-media-file-name">{item.filename}</span>
-          <button
-            type="button"
-            className="md-media-dl-link"
-            disabled={busy}
-            aria-label={`${item.filename} teilen oder sichern`}
-            onClick={() => void handleAction()}
-          >
-            <Share2 size={14} />
-          </button>
-        </div>
-        <audio controls preload="metadata" src={item.src} className="md-media-audio" />
-      </div>
+      <AudioMediaPlayer
+        src={item.src}
+        filename={item.filename}
+        shareBusy={busy}
+        onShare={() => void handleAction()}
+      />
     );
   }
 

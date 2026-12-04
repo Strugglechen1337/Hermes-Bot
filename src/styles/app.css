@@ -3283,7 +3283,8 @@ a {
 .md-media-audio-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  min-width: min(250px, 70vw);
   padding: 10px 12px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.05);
@@ -3298,9 +3299,49 @@ a {
   color: var(--text-secondary);
 }
 
-.md-media-audio {
-  width: 100%;
-  height: 36px;
+.md-audio-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.md-audio-play-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent-send);
+  color: #090b10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.md-audio-play-btn:active {
+  transform: scale(0.94);
+}
+
+.md-audio-range {
+  flex: 1;
+  min-width: 70px;
+  accent-color: var(--accent-send);
+  height: 4px;
+  cursor: pointer;
+}
+
+.md-audio-time {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.md-audio-error {
+  font-size: 0.72rem;
+  color: var(--status-err);
 }
 
 .md-media-dl-link {
