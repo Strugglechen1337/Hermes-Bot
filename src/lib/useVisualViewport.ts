@@ -27,6 +27,7 @@ export function useVisualViewport(): VisualViewportState {
     const vv = window.visualViewport;
     let rafId = 0;
     let caretTimers: number[] = [];
+    const orientationTimers: number[] = [];
     let lastKbOpen = false;
     let lastVvHeight = 0;
     let lastVvOffsetTop = 0;
@@ -104,28 +105,69 @@ export function useVisualViewport(): VisualViewportState {
       }
     };
 
+    const forceWebKitRepaint = () => {
+      // iOS standalone PWAs on foldables (e.g. iPhone Duo) can leave the WKWebView
+      // compositor surface blank/black after switching between cover and inner displays
+      // until a real layout/paint pass is nudged.
+      const shell = document.querySelector<HTMLElement>(".app-shell");
+      if (!shell) return;
+      shell.style.transform = "translateZ(0)";
+      void shell.offsetHeight;
+      requestAnimationFrame(() => {
+        shell.style.transform = "";
+      });
+    };
+
     const syncNow = () => {
       rafId = 0;
       const isLandscape = window.innerWidth > window.innerHeight;
-      const vvHeight = vv ? Math.round(vv.height) : window.innerHeight;
+      const rawVvHeight = vv ? Math.round(vv.height) : window.innerHeight;
+      const vvHeight = rawVvHeight > 0 ? rawVvHeight : window.innerHeight;
       const vvOffsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
       const focused = isTextInputFocused();
+
+      // Guard against transient 0 / tiny viewport heights emitted mid-fold/unfold on iOS:
+      // never collapse `.app-shell` to 0px via `kb-open` / `--vvh`.
+      if (vvHeight < 180) {
+        setKeyboardOpen(false);
+        root.classList.remove("kb-open");
+        root.style.setProperty("--vvh", "100%");
+        root.style.setProperty("--vvt", "0px");
+        window.setTimeout(scheduleSync, 140);
+        return;
+      }
 
       // Immediately reset baseline when orientation changes OR a foldable (iPhone Duo)
       // folds/unfolds between outer and inner displays so a shorter cover display is never
       // mistaken for an open keyboard.
-      if (isLandscape !== lastIsLandscape || Math.abs(window.innerWidth - lastWindowWidth) > 40) {
+      const widthJumped = Math.abs(window.innerWidth - lastWindowWidth) > 40;
+      if (isLandscape !== lastIsLandscape || widthJumped) {
         lastIsLandscape = isLandscape;
         lastWindowWidth = window.innerWidth;
         baselineHeight = Math.max(window.innerHeight, vvHeight);
         resetViewportZoomIfNeeded();
+        if (widthJumped) {
+          forceWebKitRepaint();
+          for (const delay of [120, 320, 600]) {
+            orientationTimers.push(
+              window.setTimeout(() => {
+                lastIsLandscape = window.innerWidth > window.innerHeight;
+                lastWindowWidth = window.innerWidth;
+                baselineHeight = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
+                resetViewportZoomIfNeeded();
+                forceWebKitRepaint();
+                scheduleSync();
+              }, delay)
+            );
+          }
+        }
       } else if (!focused) {
         // Update baseline only when no text input is focused (keyboard closed)
         baselineHeight = Math.max(baselineHeight, window.innerHeight, vvHeight);
       }
 
       const delta = baselineHeight - vvHeight;
-      const kbOpen = delta > 110 || (focused && delta > 60);
+      const kbOpen = vvHeight >= 180 && (delta > 110 || (focused && delta > 60));
 
       setKeyboardOpen(kbOpen);
       root.classList.toggle("kb-open", kbOpen);
@@ -169,7 +211,6 @@ export function useVisualViewport(): VisualViewportState {
       rafId = requestAnimationFrame(syncNow);
     };
 
-    const orientationTimers: number[] = [];
     const handleOrientation = () => {
       for (const id of orientationTimers) window.clearTimeout(id);
       orientationTimers.length = 0;
@@ -205,6 +246,7 @@ export function useVisualViewport(): VisualViewportState {
       for (const id of resumeTimers) window.clearTimeout(id);
       resumeTimers.length = 0;
       resetViewportZoomIfNeeded();
+      forceWebKitRepaint();
       if (!isTextInputFocused()) {
         baselineHeight = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
       }
@@ -213,6 +255,7 @@ export function useVisualViewport(): VisualViewportState {
         resumeTimers.push(
           window.setTimeout(() => {
             resetViewportZoomIfNeeded();
+            forceWebKitRepaint();
             if (!isTextInputFocused()) {
               baselineHeight = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
             }

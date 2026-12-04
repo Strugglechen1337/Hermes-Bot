@@ -261,10 +261,21 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(min-width: 740px)");
+    const syncWide = () => setIsWideLayout(mq.matches || window.innerWidth >= 740);
     const onChange = (ev: MediaQueryListEvent) => setIsWideLayout(ev.matches);
-    setIsWideLayout(mq.matches);
+    syncWide();
     mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    window.addEventListener("resize", syncWide);
+    window.addEventListener("orientationchange", syncWide);
+    document.addEventListener("visibilitychange", syncWide);
+    window.addEventListener("pageshow", syncWide);
+    return () => {
+      mq.removeEventListener("change", onChange);
+      window.removeEventListener("resize", syncWide);
+      window.removeEventListener("orientationchange", syncWide);
+      document.removeEventListener("visibilitychange", syncWide);
+      window.removeEventListener("pageshow", syncWide);
+    };
   }, []);
   const [loggingOut, setLoggingOut] = useState(false);
   const [pushStatus, setPushStatus] = useState<PushStatusInfo | null>(null);

@@ -115,6 +115,7 @@ a {
   top: var(--vvt, 0px);
   bottom: auto;
   height: var(--vvh, 100dvh);
+  min-height: 200px;
 }
 
 @media (min-width: 800px) {
