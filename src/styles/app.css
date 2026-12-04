@@ -672,8 +672,8 @@ a {
 }
 
 .kb-open .chat-floating-header {
-  padding-top: var(--header-top-pad);
-  padding-bottom: 12px;
+  padding-top: calc(var(--safe-top) + 4px);
+  padding-bottom: 6px;
 }
 
 .glass-circle-btn {
@@ -745,8 +745,8 @@ a {
 }
 
 .kb-open .chat-messages {
-  padding-top: calc(var(--header-top-pad) + 52px);
-  padding-bottom: 8px;
+  padding-top: calc(var(--safe-top) + 48px);
+  padding-bottom: 6px;
 }
 
 .chat-time-divider {
@@ -1199,7 +1199,13 @@ a {
 }
 
 .kb-open .composer-wrap {
-  padding: 6px 12px 8px;
+  padding: 4px calc(12px + var(--safe-right)) 6px calc(12px + var(--safe-left));
+}
+
+.kb-open .chat-limit-bar,
+.kb-open .quick-prompts-bar,
+.kb-open .long-chat-hint {
+  display: none;
 }
 
 .composer-box {
