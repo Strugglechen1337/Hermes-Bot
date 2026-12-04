@@ -4054,7 +4054,7 @@ a {
 }
 
 /* Messages float in (opacity + transform only, so it stays on the GPU) */
-.chat-messages .msg-row { animation: hpMsgIn 0.22s var(--ease-out) both; }
+/* Avoid vertical slide-in animation on .msg-row so opening a chat or hydrating history never twitches */
 @keyframes hpMsgIn { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 .handoff-card { animation: hpMsgIn 0.26s var(--ease-out) both; border-radius: var(--radius-md); }
 .msg-bubble { border-radius: 22px; }

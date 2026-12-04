@@ -890,16 +890,25 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, []);
 
   const applyLoadedHistory = useCallback(
-    (computeNext: (prev: HermesChatMessage[]) => HermesChatMessage[]) => {
+    (
+      computeNext: (prev: HermesChatMessage[]) => HermesChatMessage[],
+      preserveAnchor = true
+    ) => {
       setMessages((prev) => {
         const next = computeNext(prev);
         if (next === prev || areMessageListsEquivalent(prev, next)) {
           return prev;
         }
-        if (userHasScrolledRef.current && !isNearBottomRef.current) {
-          const el = scrollRef.current;
-          if (el) {
-            expandScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
+        if (preserveAnchor) {
+          const prependedOlder =
+            prev.length > 0 &&
+            next.length > prev.length &&
+            next[0]?.content !== prev[0]?.content;
+          if (prependedOlder || (userHasScrolledRef.current && !isNearBottomRef.current)) {
+            const el = scrollRef.current;
+            if (el) {
+              expandScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
+            }
           }
         }
         return next;
@@ -1013,18 +1022,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         .then((fresh) => {
           if (!fresh || syncGenRef.current !== myGen || activeSessionRef.current !== sid) return;
           if (fresh.length === 0) return;
-          setMessages((prev) => {
+          applyLoadedHistory((prev) => {
             // messages loaded further back ("Ältere laden") are not in the newest page: keep them in front
-            const merged = keepOlderMessages(prev, fresh);
-            if (
-              prev.length === merged.length &&
-              prev[prev.length - 1]?.content === merged[merged.length - 1]?.content &&
-              !prev[prev.length - 1]?.streaming
-            ) {
-              return prev;
-            }
-            return merged;
-          });
+            return keepOlderMessages(prev, fresh);
+          }, true);
           if (forceEvenIfStreaming && isStreamingRef.current) {
             // Re-check live running state after standby so a frozen iOS WebSocket
             // never leaves the chat stuck on "schreibt…" after the bot already finished.
@@ -1168,9 +1169,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   const loadSessionHistory = useCallback(
     async (sessionId: string, titleHint?: string | null) => {
-      // keep the instantly shown cached chat only when it is the one being loaded
-      if (cachedShownSidRef.current !== sessionId) setMessages([]);
+      const sameAsShown =
+        cachedShownSidRef.current === sessionId || activeSessionRef.current === sessionId;
       cachedShownSidRef.current = null;
+      if (!sameAsShown) {
+        userHasScrolledRef.current = false;
+        lastUserScrollAtRef.current = 0;
+        isNearBottomRef.current = true;
+        expandScrollRef.current = null;
+      }
       setLoadingChat(true);
       setChatError(null);
       setActiveSessionId(sessionId);
@@ -1223,7 +1230,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               streaming: Boolean(snapshot.inflight.streaming || snapshot.running),
             });
           }
-          applyLoadedHistory(() => loaded);
+          applyLoadedHistory(() => loaded, sameAsShown);
           onRegisterSession?.(profile.name, resolvedSid);
           onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
           setIsStreaming(Boolean(snapshot?.running || snapshot?.inflight?.streaming));
@@ -1240,7 +1247,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           void refreshAccountUsage(resolvedSid);
         } else {
           const loaded = await fetchSessionMessages(sessionId, profile.name);
-          applyLoadedHistory(() => loaded);
+          applyLoadedHistory(() => loaded, sameAsShown);
           onRegisterSession?.(profile.name, sessionId);
           onMarkBotRead?.(profile.name, { sessionId, messages: loaded });
         }

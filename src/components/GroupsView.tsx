@@ -557,6 +557,11 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const cursorRef = useRef<number>(0);
   const scrollTimersRef = useRef<number[]>([]);
+  const scrollRafRef = useRef<number | null>(null);
+  const isUserTouchingRef = useRef(false);
+  const userHasScrolledRef = useRef(false);
+  const lastUserScrollAtRef = useRef(0);
+  const isNearBottomRef = useRef(true);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -678,37 +683,87 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     }
   }, [voiceState]);
 
-  const scrollToBottom = useCallback(() => {
-    requestAnimationFrame(() => {
-      if (scrollRef.current) {
-        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-      }
-    });
-  }, []);
-
-  const scrollToBottomWithSettle = useCallback(() => {
+  const cancelPendingScrollSettle = useCallback(() => {
     for (const id of scrollTimersRef.current) window.clearTimeout(id);
     scrollTimersRef.current = [];
-    scrollToBottom();
-    for (const delay of [60, 180, 340]) {
-      scrollTimersRef.current.push(window.setTimeout(scrollToBottom, delay));
+    if (scrollRafRef.current !== null) {
+      window.cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = null;
     }
-  }, [scrollToBottom]);
+  }, []);
+
+  const isUserActivelyScrolling = useCallback(() => {
+    if (isUserTouchingRef.current) return true;
+    return userHasScrolledRef.current && Date.now() - lastUserScrollAtRef.current < 450;
+  }, []);
+
+  const handleGroupScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (userHasScrolledRef.current) {
+      lastUserScrollAtRef.current = Date.now();
+    }
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distanceFromBottom < 140;
+    if (distanceFromBottom <= 24 && !isUserTouchingRef.current) {
+      userHasScrolledRef.current = false;
+    }
+  }, []);
+
+  const scrollToBottom = useCallback(
+    (force = false) => {
+      if (force) {
+        userHasScrolledRef.current = false;
+        lastUserScrollAtRef.current = 0;
+        isNearBottomRef.current = true;
+      } else if (userHasScrolledRef.current || isUserActivelyScrolling() || !isNearBottomRef.current) {
+        return;
+      }
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+      }
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        const el = scrollRef.current;
+        if (!el) return;
+        if (!force && (userHasScrolledRef.current || isUserActivelyScrolling())) return;
+        const targetTop = Math.max(0, el.scrollHeight - el.clientHeight);
+        if (targetTop - el.scrollTop > 2) {
+          el.scrollTop = targetTop;
+        }
+        isNearBottomRef.current = true;
+      });
+    },
+    [isUserActivelyScrolling]
+  );
+
+  const scrollToBottomWithSettle = useCallback(
+    (force = false) => {
+      if (!force && (userHasScrolledRef.current || isUserActivelyScrolling() || !isNearBottomRef.current)) {
+        return;
+      }
+      cancelPendingScrollSettle();
+      scrollToBottom(force);
+      for (const delay of [60, 180, 340]) {
+        scrollTimersRef.current.push(window.setTimeout(() => scrollToBottom(false), delay));
+      }
+    },
+    [cancelPendingScrollSettle, isUserActivelyScrolling, scrollToBottom]
+  );
 
   useEffect(() => {
     const onViewportChange = (ev: Event) => {
       const detail = (ev as CustomEvent<{ keyboardOpen?: boolean }>).detail;
       if (detail?.keyboardOpen) {
-        scrollToBottomWithSettle();
+        scrollToBottomWithSettle(true);
       }
     };
     window.addEventListener("hp:viewport-change", onViewportChange);
     return () => {
       window.removeEventListener("hp:viewport-change", onViewportChange);
-      for (const id of scrollTimersRef.current) window.clearTimeout(id);
-      scrollTimersRef.current = [];
+      cancelPendingScrollSettle();
     };
-  }, [scrollToBottomWithSettle]);
+  }, [cancelPendingScrollSettle, scrollToBottomWithSettle]);
 
   const syncRoom = useCallback(
     async (incremental = false) => {
@@ -773,9 +828,13 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
 
   useEffect(() => {
     cursorRef.current = 0;
+    userHasScrolledRef.current = false;
+    lastUserScrollAtRef.current = 0;
+    isNearBottomRef.current = true;
+    cancelPendingScrollSettle();
     setLoading(true);
     void syncRoom(false);
-  }, [syncRoom]);
+  }, [cancelPendingScrollSettle, syncRoom]);
 
   useEffect(() => {
     return hermesWs.onEvent((ev) => {
@@ -1068,7 +1127,38 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
         </button>
       </header>
 
-      <div ref={scrollRef} className="chat-messages">
+      <div
+        ref={scrollRef}
+        className="chat-messages"
+        onScroll={handleGroupScroll}
+        onTouchStart={() => {
+          isUserTouchingRef.current = true;
+          userHasScrolledRef.current = true;
+          lastUserScrollAtRef.current = Date.now();
+          cancelPendingScrollSettle();
+        }}
+        onTouchEnd={() => {
+          isUserTouchingRef.current = false;
+          lastUserScrollAtRef.current = Date.now();
+          const el = scrollRef.current;
+          if (el && el.scrollHeight - el.scrollTop - el.clientHeight <= 24) {
+            userHasScrolledRef.current = false;
+          }
+        }}
+        onTouchCancel={() => {
+          isUserTouchingRef.current = false;
+          lastUserScrollAtRef.current = Date.now();
+          const el = scrollRef.current;
+          if (el && el.scrollHeight - el.scrollTop - el.clientHeight <= 24) {
+            userHasScrolledRef.current = false;
+          }
+        }}
+        onWheel={() => {
+          userHasScrolledRef.current = true;
+          lastUserScrollAtRef.current = Date.now();
+          cancelPendingScrollSettle();
+        }}
+      >
         {error && (
           <div className="notice err">
             <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -1291,7 +1381,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
             rows={1}
             enterKeyHint="enter"
             value={input}
-            onFocus={scrollToBottomWithSettle}
+            onFocus={() => scrollToBottomWithSettle(true)}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (shouldSubmitComposerOnKeyDown(e)) {
