@@ -68,4 +68,19 @@ describe("chat cache", () => {
     expect(kHydrated[3]).toBe(kCached[1]);
     expect(new Set(kHydrated).size).toBe(4);
   });
+
+  it("preserves trailing POCKET_PAGE cards and handoff keys across cache truncation", () => {
+    const longMsg = `${"a".repeat(4500)}\n[POCKET_PAGE: brief-1 | Morgenbriefing | Kurz]`;
+    const cached = compactForCache([
+      { role: "assistant", content: "", handoffs: [{ targets: ["lea-news"], message: "Bitte News" }] },
+      { role: "assistant", content: longMsg },
+    ]);
+    expect(cached[1].content).toContain("[POCKET_PAGE: brief-1 | Morgenbriefing | Kurz]");
+    const k1 = computeStableMessageKeys(cached);
+    const k2 = computeStableMessageKeys([
+      { id: 2232, role: "assistant", content: "", handoffs: [{ targets: ["lea-news"], message: "Bitte News" }] },
+      { id: 2239, role: "assistant", content: longMsg },
+    ]);
+    expect(k2).toEqual(k1);
+  });
 });

@@ -46,7 +46,16 @@ export function compactForCache(messages: HermesChatMessage[]): HermesChatMessag
     .filter((m) => !m.streaming && (m.role === "user" || m.role === "assistant" || m.role === "system"))
     .slice(-MAX_MESSAGES)
     .map((m) => {
-      const out: HermesChatMessage = m.content.length > MAX_CHARS ? { ...m, content: `${m.content.slice(0, MAX_CHARS)}…` } : { ...m };
+      let content = m.content;
+      if (content.length > MAX_CHARS) {
+        const trailingTags = content
+          .slice(MAX_CHARS)
+          .match(/\[(?:POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SUMMARY|CHECKLIST):[^\]]+\]/gi);
+        content = trailingTags?.length
+          ? `${content.slice(0, MAX_CHARS)}…\n${trailingTags.join("\n")}`
+          : `${content.slice(0, MAX_CHARS)}…`;
+      }
+      const out: HermesChatMessage = content !== m.content ? { ...m, content } : { ...m };
       delete out.reasoning;
       // local previews (blob:/data:) of just-sent pictures are gone after a reload or too big to keep
       if (out.attachments) out.attachments = out.attachments.map((a) => (a.previewUrl && !/^https?:|^\//.test(a.previewUrl) ? { ...a, previewUrl: undefined } : a));
@@ -123,7 +132,8 @@ export function areMessageListsEquivalent(
       ma.content !== mb.content ||
       Boolean(ma.streaming) !== Boolean(mb.streaming) ||
       (ma.error || "") !== (mb.error || "") ||
-      (ma.attachments?.length ?? 0) !== (mb.attachments?.length ?? 0)
+      (ma.attachments?.length ?? 0) !== (mb.attachments?.length ?? 0) ||
+      (ma.handoffs?.length ?? 0) !== (mb.handoffs?.length ?? 0)
     ) {
       return false;
     }
@@ -132,9 +142,10 @@ export function areMessageListsEquivalent(
 }
 
 /**
- * Computes React list keys that stay identical when cached messages are
- * replaced by WebSocket (`m-i`) or REST (`row_id`) messages and when older
- * messages are prepended at the top — preventing full DOM remounts/twitches.
+ * Computes React list keys that stay identical when cached messages (including
+ * truncated >4000-char messages and empty-text HandoffCards) are replaced by
+ * WebSocket (`m-i`) or REST (`row_id`) messages and when older messages are
+ * prepended at the top — preventing full DOM remounts/twitches.
  */
 export function computeStableMessageKeys(messages: HermesChatMessage[]): string[] {
   const keys = new Array<string>(messages.length);
@@ -146,7 +157,10 @@ export function computeStableMessageKeys(messages: HermesChatMessage[]): string[
       continue;
     }
     const content = m.content || "";
-    const base = `${m.role}:${content.slice(0, 64)}:${content.length}`;
+    const handoffSig = m.handoffs?.length
+      ? m.handoffs.map((h) => `${(h.targets || []).join(",")}:${(h.message || "").slice(0, 32)}`).join("|")
+      : "";
+    const base = `${m.role}:${content.slice(0, 80)}:${handoffSig}`;
     const count = seenFromEnd.get(base) ?? 0;
     seenFromEnd.set(base, count + 1);
     keys[i] = `${base}#${count}`;

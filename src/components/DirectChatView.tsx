@@ -913,12 +913,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         if (next === prev || areMessageListsEquivalent(prev, next)) {
           return prev;
         }
-        if (preserveAnchor) {
+        // Only lock a relative scroll anchor when the user has actually scrolled/touched this chat.
+        // On a normal untouched chat open (`userHasScrolledRef === false`), let the synchronous
+        // bottom-pin `useLayoutEffect` pin straight to the true bottom without a 2-frame tug-of-war.
+        if (preserveAnchor && userHasScrolledRef.current) {
           const prependedOlder =
             prev.length > 0 &&
-            next.length > prev.length &&
+            next.length !== prev.length &&
             next[0]?.content !== prev[0]?.content;
-          if (prependedOlder || (userHasScrolledRef.current && !isNearBottomRef.current)) {
+          if (prependedOlder || !isNearBottomRef.current || isUserActivelyScrolling()) {
             const el = scrollRef.current;
             if (el) {
               expandScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
@@ -928,7 +931,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         return next;
       });
     },
-    []
+    [isUserActivelyScrolling]
   );
 
   const handleMessagesScroll = useCallback(() => {
@@ -3058,7 +3061,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               msg.role === "assistant" && msg.handoffs?.length
                 ? msg.handoffs.map((h, hi) => (
                     <HandoffCard
-                      key={`ho-${msg.id ?? i}-${hi}`}
+                      key={`ho-${stableMessageKeys[i]}-${hi}`}
                       fromLabel={visual.label}
                       handoff={h}
                       profiles={allProfiles}
@@ -3069,7 +3072,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   ))
                 : null;
             if (handoffCards && !msg.streaming && !msg.content.trim() && !msg.error) {
-              return <React.Fragment key={String(msg.id ?? i)}>{handoffCards}</React.Fragment>;
+              return <React.Fragment key={stableMessageKeys[i]}>{handoffCards}</React.Fragment>;
             }
 
             const isSilentAck =
