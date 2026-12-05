@@ -56,6 +56,16 @@ self.addEventListener("push", (event) => {
     }
   }
 
+  let targetRoom = "";
+  let targetSession = "";
+  try {
+    const parsedUrl = new URL(data.url || "/", self.location.origin);
+    targetRoom = (parsedUrl.searchParams.get("room") || "").trim();
+    targetSession = (parsedUrl.searchParams.get("session") || "").trim();
+  } catch {
+    // ignore
+  }
+
   event.waitUntil(
     Promise.all([
       loadIcon(data.icon).then((icon) => self.registration.showNotification(data.title, {
@@ -69,14 +79,16 @@ self.addEventListener("push", (event) => {
           url: data.url || "/",
         },
       })),
-      data.bot
+      data.bot || targetRoom
         ? self.clients
             .matchAll({ type: "window", includeUncontrolled: true })
             .then((clients) => {
               for (const client of clients) {
                 client.postMessage({
                   type: "hp:bot-message",
-                  bot: data.bot,
+                  bot: data.bot || "",
+                  session: targetSession,
+                  room: targetRoom,
                   title: data.title,
                   body: data.body,
                 });

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -22,6 +23,35 @@ const SAFE_PROFILE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const SESSION_ID_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
 
 type IdQuery = (dbPath: string, title: string) => Promise<string | null>;
+
+const canonicalInfoCache = new Map<string, { fp: string; value: { sessionId: string; info: CanonicalChatInfo } | null }>();
+const chatInfoCache = new Map<string, { fp: string; value: CanonicalChatInfo | null }>();
+
+function dbFingerprint(dbPath: string): string | null {
+  try {
+    const db = fs.statSync(dbPath);
+    let walMtime = 0;
+    let walSize = 0;
+    try {
+      const wal = fs.statSync(`${dbPath}-wal`);
+      walMtime = wal.mtimeMs;
+      walSize = wal.size;
+    } catch {
+      // no WAL file
+    }
+    return `${db.mtimeMs}:${db.size}:${walMtime}:${walSize}`;
+  } catch {
+    return null;
+  }
+}
+
+function setBoundedCache<T>(map: Map<string, T>, key: string, value: T, maxSize = 256): void {
+  if (map.size >= maxSize) {
+    const first = map.keys().next().value;
+    if (first !== undefined) map.delete(first);
+  }
+  map.set(key, value);
+}
 
 async function queryCanonicalId(dbPath: string, title: string): Promise<string | null> {
   // `title` is one of BOT_CHAT_TITLES (validated by the caller), so it is safe to inline.
@@ -49,6 +79,12 @@ async function queryCanonicalWithInfo(
   dbPath: string,
   title: string
 ): Promise<{ sessionId: string; info: CanonicalChatInfo } | null> {
+  const fp = dbFingerprint(dbPath);
+  const cacheKey = `${dbPath}\0${title}`;
+  if (fp) {
+    const cached = canonicalInfoCache.get(cacheKey);
+    if (cached && cached.fp === fp) return cached.value;
+  }
   const sql =
     "SELECT s.id, COALESCE(s.title,''), " +
     "COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at, 0), " +
@@ -75,7 +111,7 @@ async function queryCanonicalWithInfo(
     const [sessionId = "", chatTitle = "", last = "0", count = "0", role = "", content = ""] = line.split("\u001f");
     if (!SESSION_ID_RE.test(sessionId)) return null;
     if (!chatTitle && last === "0") return null;
-    return {
+    const result = {
       sessionId,
       info: {
         title: chatTitle,
@@ -84,6 +120,8 @@ async function queryCanonicalWithInfo(
         preview: previewLine(role, content),
       },
     };
+    if (fp) setBoundedCache(canonicalInfoCache, cacheKey, { fp, value: result });
+    return result;
   } catch {
     return null;
   }
@@ -115,6 +153,12 @@ export function previewLine(role: string, content: string): string {
 /** Title, time of the newest message and message count of one session (the list API's own last_active can be stale). */
 async function queryChatInfo(dbPath: string, sessionId: string): Promise<CanonicalChatInfo | null> {
   if (!SESSION_ID_RE.test(sessionId)) return null;
+  const fp = dbFingerprint(dbPath);
+  const cacheKey = `${dbPath}\0${sessionId}`;
+  if (fp) {
+    const cached = chatInfoCache.get(cacheKey);
+    if (cached && cached.fp === fp) return cached.value;
+  }
   const sql =
     "SELECT COALESCE(s.title,''), COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at, 0), " +
     // all rows, like the session list's message_count the read cursors were built from
@@ -135,7 +179,14 @@ async function queryChatInfo(dbPath: string, sessionId: string): Promise<Canonic
     );
     const [title = "", last = "0", count = "0", role = "", content = ""] = (stdout || "").replace(/\r?\n$/, "").split("\u001f");
     if (!title && last === "0") return null;
-    return { title, lastActive: Number(last) || 0, messageCount: Number(count) || 0, preview: previewLine(role, content) };
+    const result: CanonicalChatInfo = {
+      title,
+      lastActive: Number(last) || 0,
+      messageCount: Number(count) || 0,
+      preview: previewLine(role, content),
+    };
+    if (fp) setBoundedCache(chatInfoCache, cacheKey, { fp, value: result });
+    return result;
   } catch {
     return null;
   }

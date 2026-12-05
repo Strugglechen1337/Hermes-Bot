@@ -354,6 +354,8 @@ export const App: React.FC = () => {
 
   const tabRef = useRef<TabKey>(tab);
   const selectedBotNameRef = useRef<string | null>(selectedBotName);
+  const pollBotSessionsRef = useRef<((allowToast: boolean) => Promise<void>) | null>(null);
+  const syncGroupUnreadsRef = useRef<(() => Promise<void>) | null>(null);
   const selectedRoomIdRef = useRef<string | null>(selectedRoomId);
   const profilesRef = useRef<HermesProfile[]>(profiles);
   const hiddenProfilesRef = useRef<string[]>(hiddenProfiles);
@@ -579,6 +581,19 @@ export const App: React.FC = () => {
       }
     };
 
+    let pushFollowUpTimer: number | null = null;
+    const kickActiveChatSync = (withFollowUp = false) => {
+      window.dispatchEvent(new Event("hp:chat-sync-force"));
+      if (withFollowUp) {
+        if (pushFollowUpTimer !== null) window.clearTimeout(pushFollowUpTimer);
+        pushFollowUpTimer = window.setTimeout(() => {
+          pushFollowUpTimer = null;
+          window.dispatchEvent(new Event("hp:chat-sync-force"));
+          void pollBotSessionsRef.current?.(false);
+        }, 2_000);
+      }
+    };
+
     const openBotFromPush = (botName: string, sessionId?: string | null) => {
       const clean = botName.trim();
       if (!clean) return;
@@ -591,6 +606,8 @@ export const App: React.FC = () => {
         nonce: Date.now(),
       });
       markBotRead(clean);
+      kickActiveChatSync(true);
+      void pollBotSessionsRef.current?.(false);
     };
 
     const openRoomFromPush = (roomId: string) => {
@@ -668,20 +685,29 @@ export const App: React.FC = () => {
       } else if (data?.type === "hp:open-bot" && data.bot) {
         openBotFromPush(data.bot, data.session);
         void clearPendingPushNav();
-      } else if (data?.type === "hp:bot-message" && data.bot) {
-        markBotUnread(data.bot, {
-          preview: data.body || data.title || "Neue Nachricht",
-          timestampMs: Date.now(),
-          increment: true,
-          source: "push",
-          allowToast: document.visibilityState === "visible",
-        });
+      } else if (data?.type === "hp:bot-message" && (data.bot || data.room)) {
+        if (data.bot) {
+          // Immediately sync open chat & bot list so the actual message lands right alongside the push
+          kickActiveChatSync(true);
+          void pollBotSessionsRef.current?.(false);
+          markBotUnread(data.bot, {
+            preview: data.body || data.title || "Neue Nachricht",
+            timestampMs: Date.now(),
+            increment: true,
+            source: "push",
+            allowToast: document.visibilityState === "visible",
+          });
+        }
+        if (data.room) {
+          void syncGroupUnreadsRef.current?.();
+        }
       }
     };
     navigator.serviceWorker?.addEventListener("message", onSwMessage);
     document.addEventListener("visibilitychange", onVisibilityOrFocus);
     window.addEventListener("focus", onVisibilityOrFocus);
     return () => {
+      if (pushFollowUpTimer !== null) window.clearTimeout(pushFollowUpTimer);
       navigator.serviceWorker?.removeEventListener("message", onSwMessage);
       document.removeEventListener("visibilitychange", onVisibilityOrFocus);
       window.removeEventListener("focus", onVisibilityOrFocus);
@@ -1362,6 +1388,8 @@ export const App: React.FC = () => {
   }, []);
 
   // Poll on profiles load, every 15s while visible, on tab focus, and on WS reconnect
+  pollBotSessionsRef.current = pollBotSessions;
+  syncGroupUnreadsRef.current = syncGroupUnreads;
   useEffect(() => {
     if (profiles.length === 0) return;
     const allowToastOnThisRun = pollInitializedRef.current;
@@ -1417,6 +1445,9 @@ export const App: React.FC = () => {
       if (ev.type === "message.complete") {
         const finalText = typeof ev.payload.text === "string" ? ev.payload.text.trim() : "";
         if (!finalText || isSilentBotAck(finalText) || isContextCompactionMessage(finalText)) return;
+        if (resolvedProfile === selectedBotNameRef.current) {
+          window.dispatchEvent(new Event("hp:chat-sync"));
+        }
         const now = Date.now();
         const sid = ev.sessionId;
         // Only chats the app shows count: a reply in the bot's Telegram chat or a helper session would

@@ -1115,11 +1115,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     };
     const onResume = () => {
       if (document.visibilityState !== "visible") return;
+      syncLatestMessages(true);
       if (resumeTimer !== null) window.clearTimeout(resumeTimer);
       resumeTimer = window.setTimeout(() => {
         resumeTimer = null;
-        syncLatestMessages(true);
-      }, 150);
+        syncLatestMessages(true, true);
+      }, 1_200);
     };
     const onKick = () => syncLatestMessages(false);
     const onForce = () => syncLatestMessages(true);
@@ -1128,7 +1129,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("pageshow", onResume);
     window.addEventListener("online", onResume);
-    const pollTimer = window.setInterval(() => syncLatestMessages(false, true), 8_000);
+    const pollTimer = window.setInterval(() => syncLatestMessages(false, true), 3_000);
     return () => {
       if (resumeTimer !== null) window.clearTimeout(resumeTimer);
       document.removeEventListener("visibilitychange", onResume);
