@@ -955,15 +955,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         if (next === prev || areMessageListsEquivalent(prev, next)) {
           return prev;
         }
-        // Only lock a relative scroll anchor when the user has actually scrolled/touched this chat.
-        // On a normal untouched chat open (`userHasScrolledRef === false`), let the synchronous
-        // bottom-pin `useLayoutEffect` pin straight to the true bottom without a 2-frame tug-of-war.
+        // Only adjust scrollTop by height delta when content was actually prepended at the TOP
+        // (e.g. older history loaded above the viewport). When new messages are appended at the
+        // BOTTOM while the user is scrolled up reading, leaving scrollTop untouched keeps their
+        // reading position rock-solid instead of jumping down by the new message's height.
         if (preserveAnchor && userHasScrolledRef.current) {
           const prependedOlder =
             prev.length > 0 &&
-            next.length !== prev.length &&
+            next.length > prev.length &&
             next[0]?.content !== prev[0]?.content;
-          if (prependedOlder || !isNearBottomRef.current || isUserActivelyScrolling()) {
+          if (prependedOlder) {
             const el = scrollRef.current;
             if (el) {
               expandScrollRef.current = { height: el.scrollHeight, top: el.scrollTop };
@@ -1122,7 +1123,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         syncLatestMessages(true, true);
       }, 1_200);
     };
-    const onKick = () => syncLatestMessages(false);
+    const onKick = () => syncLatestMessages(false, true);
     const onForce = () => syncLatestMessages(true);
     window.addEventListener("hp:chat-sync", onKick);
     window.addEventListener("hp:chat-sync-force", onForce);
@@ -1282,6 +1283,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
       try {
         if (wsState === "connected") {
+          // Load full DISPLAY history (include_compacted=true) in parallel with WS session.resume.
+          // session.resume only returns ACTIVE (post-compaction) rows, which previously shrank long
+          // chats (Mika, Clara, Nova) on open and then expanded them back 800ms later (double jump).
+          const restHistoryPromise = fetchSessionMessages(sessionId, profile.name).catch(() => null);
+          const stampPromise = fetchChatStamp(profile.name, sessionId).catch(() => null);
           const snapshot = await hermesWs.call<{
             session_id?: string;
             messages?: unknown[];
@@ -1306,19 +1312,27 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             execGenerationRef.current = snapshot.execution_generation;
           }
           attachedOnWsRef.current = true;
-          let loaded = normalizeMessages(snapshot?.messages || []);
-          if (loaded.length === 0 && resolvedSid) {
-            const restLoaded = await fetchSessionMessages(resolvedSid, profile.name).catch(() => []);
-            if (historyLoadSeqRef.current !== seq) return;
-            if (restLoaded.length > 0) loaded = restLoaded;
+          const restLoaded =
+            resolvedSid === sessionId
+              ? await restHistoryPromise
+              : await fetchSessionMessages(resolvedSid, profile.name).catch(() => null);
+          if (historyLoadSeqRef.current !== seq) return;
+          const snapStamp = resolvedSid === sessionId ? await stampPromise : null;
+          if (snapStamp && resolvedSid === sessionId) {
+            lastChatStampRef.current = { sid: resolvedSid, stamp: snapStamp };
           }
+          const wsLoaded = normalizeMessages(snapshot?.messages || []);
+          let loaded = restLoaded && restLoaded.length > 0 ? restLoaded : wsLoaded;
           if (snapshot?.inflight?.assistant) {
-            loaded.push({
-              id: "inflight",
-              role: "assistant",
-              content: snapshot.inflight.assistant,
-              streaming: Boolean(snapshot.inflight.streaming || snapshot.running),
-            });
+            loaded = [
+              ...loaded,
+              {
+                id: "inflight",
+                role: "assistant",
+                content: snapshot.inflight.assistant,
+                streaming: Boolean(snapshot.inflight.streaming || snapshot.running),
+              },
+            ];
           }
           applyLoadedHistory(() => loaded, sameAsShown);
           onRegisterSession?.(profile.name, resolvedSid);
