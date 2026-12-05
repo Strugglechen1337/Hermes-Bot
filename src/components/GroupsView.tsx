@@ -238,10 +238,12 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
   if (selectedRoom && layoutMode !== "list-only") {
     return (
       <GroupRoomView
+        key={selectedRoom.room_id}
         room={selectedRoom}
         profiles={profiles}
         avatars={avatars}
         wsState={wsState}
+        hideBackButton={layoutMode === "chat-only"}
         onMarkGroupRead={onMarkGroupRead}
         onBack={() => {
           onSelectRoom(null);
@@ -497,6 +499,7 @@ interface GroupRoomViewProps {
   profiles: HermesProfile[];
   avatars: Record<string, string>;
   wsState: WsConnectionState;
+  hideBackButton?: boolean;
   onMarkGroupRead?: (roomId: string, latestSeq?: number, updatedAtMs?: number) => void;
   onBack: () => void;
   onDisbanded: () => void;
@@ -507,6 +510,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   profiles,
   avatars,
   wsState,
+  hideBackButton = false,
   onMarkGroupRead,
   onBack,
   onDisbanded,
@@ -568,6 +572,8 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const mountedRef = useRef(true);
+  const syncInFlightRef = useRef(false);
 
   const stopDictation = useCallback(() => {
     try {
@@ -582,6 +588,14 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     mediaRecRef.current = null;
     setVoiceState("idle");
   }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopDictation();
+    };
+  }, [stopDictation]);
 
   const cancelLongPress = useCallback(() => {
     if (longPressTimerRef.current !== null) {
@@ -643,6 +657,10 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const mimeType = MediaRecorder.isTypeSupported("audio/mp4")
         ? "audio/mp4"
         : MediaRecorder.isTypeSupported("audio/webm")
@@ -657,30 +675,36 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
         stream.getTracks().forEach((t) => t.stop());
         mediaRecRef.current = null;
         const blob = new Blob(audioChunksRef.current, { type: rec.mimeType || "audio/mp4" });
-        if (blob.size < 200) {
-          setVoiceState("idle");
+        if (blob.size < 200 || !mountedRef.current) {
+          if (mountedRef.current) setVoiceState("idle");
           return;
         }
         setVoiceState("transcribing");
         void transcribeAudioBlob(blob)
           .then(({ transcript }) => {
-            if (transcript) {
+            if (transcript && mountedRef.current) {
               setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
             }
           })
           .catch((err) => {
-            setError(
-              err instanceof Error ? err.message : "Spracherkennung fehlgeschlagen."
-            );
+            if (mountedRef.current) {
+              setError(
+                err instanceof Error ? err.message : "Spracherkennung fehlgeschlagen."
+              );
+            }
           })
-          .finally(() => setVoiceState("idle"));
+          .finally(() => {
+            if (mountedRef.current) setVoiceState("idle");
+          });
       };
       mediaRecRef.current = rec;
       setVoiceState("recording");
       rec.start(250);
     } catch {
-      setError("Mikrofonzugriff wurde nicht erlaubt.");
-      setVoiceState("idle");
+      if (mountedRef.current) {
+        setError("Mikrofonzugriff wurde nicht erlaubt.");
+        setVoiceState("idle");
+      }
     }
   }, [voiceState]);
 
@@ -769,20 +793,47 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const syncRoom = useCallback(
     async (incremental = false) => {
       if (wsState !== "connected") return;
+      if (incremental && syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      const targetRoomId = room.room_id;
       try {
-        const [stateRes, logRes] = await Promise.all([
-          hermesWs.call<HermesRoomState>("groups.state", { room_id: room.room_id }),
+        const [stateRes, firstLog] = await Promise.all([
+          hermesWs.call<HermesRoomState>("groups.state", { room_id: targetRoomId }),
           hermesWs.call<{
             events: HermesRoomEvent[];
             cursor: number;
             latest_seq: number;
           }>("groups.log", {
-            room_id: room.room_id,
+            room_id: targetRoomId,
             since_seq: incremental ? cursorRef.current : 0,
             limit: 120,
           }),
         ]);
+        if (!mountedRef.current) return;
 
+        // Follow subsequent pages if a room has >120 events (capped at 5 pages) so history isn't truncated on open
+        const allIncoming: HermesRoomEvent[] = Array.isArray(firstLog?.events) ? [...firstLog.events] : [];
+        let cursor = typeof firstLog?.cursor === "number" ? firstLog.cursor : 0;
+        let latestFromLog = typeof firstLog?.latest_seq === "number" ? firstLog.latest_seq : 0;
+        for (let page = 0; !incremental && page < 4 && cursor > 0 && cursor < latestFromLog; page++) {
+          const nextLog = await hermesWs
+            .call<{ events: HermesRoomEvent[]; cursor: number; latest_seq: number }>("groups.log", {
+              room_id: targetRoomId,
+              since_seq: cursor,
+              limit: 120,
+            })
+            .catch(() => null);
+          if (!mountedRef.current || !nextLog) break;
+          const batch = Array.isArray(nextLog.events) ? nextLog.events : [];
+          if (batch.length === 0) break;
+          allIncoming.push(...batch);
+          const nextCursor = typeof nextLog.cursor === "number" ? nextLog.cursor : cursor;
+          if (nextCursor <= cursor) break;
+          cursor = nextCursor;
+          if (typeof nextLog.latest_seq === "number") latestFromLog = Math.max(latestFromLog, nextLog.latest_seq);
+        }
+
+        if (!mountedRef.current) return;
         setRoomState(stateRes);
         const ctx: HermesRoomContext | null | undefined = stateRes?.context;
         if (!incremental && ctx) {
@@ -791,37 +842,39 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           if (ctx.routing) setRouting(ctx.routing);
         }
 
-        const incoming = Array.isArray(logRes?.events) ? logRes.events : [];
-        if (incremental && incoming.length > 0) {
+        if (incremental && allIncoming.length > 0) {
           setEvents((prev) => {
             const seen = new Set(prev.map((e) => e.event_id));
             const merged = [...prev];
-            for (const ev of incoming) {
+            for (const ev of allIncoming) {
               if (!seen.has(ev.event_id)) merged.push(ev);
             }
             return merged.sort((a, b) => a.seq - b.seq);
           });
           scrollToBottomWithSettle();
         } else if (!incremental) {
-          setEvents(incoming);
+          setEvents(allIncoming);
           scrollToBottomWithSettle();
         }
-        if (typeof logRes?.cursor === "number") {
-          cursorRef.current = Math.max(cursorRef.current, logRes.cursor);
+        if (cursor > 0) {
+          cursorRef.current = Math.max(cursorRef.current, cursor);
         }
         const latestSeq = Math.max(
-          typeof logRes?.latest_seq === "number" ? logRes.latest_seq : 0,
+          latestFromLog,
           typeof stateRes?.latest_seq === "number" ? stateRes.latest_seq : 0,
           cursorRef.current
         );
-        onMarkGroupRead?.(room.room_id, latestSeq, Date.now());
+        onMarkGroupRead?.(targetRoomId, latestSeq, Date.now());
         setError(null);
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Gruppenverlauf konnte nicht synchronisiert werden."
-        );
+        if (mountedRef.current) {
+          setError(
+            err instanceof Error ? err.message : "Gruppenverlauf konnte nicht synchronisiert werden."
+          );
+        }
       } finally {
-        setLoading(false);
+        syncInFlightRef.current = false;
+        if (mountedRef.current) setLoading(false);
       }
     },
     [onMarkGroupRead, room.room_id, scrollToBottomWithSettle, wsState]
@@ -862,10 +915,20 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   useEffect(() => {
     if (!anyBotBusy || wsState !== "connected") return;
     const timer = window.setInterval(() => {
-      void syncRoom(true);
+      if (document.visibilityState === "visible") {
+        void syncRoom(true);
+      }
     }, 2200);
     return () => window.clearInterval(timer);
   }, [anyBotBusy, syncRoom, wsState]);
+
+  // Auto-resize group composer textarea for multi-line messages
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
+  }, [input]);
 
   async function handleSend() {
     stopDictation();
@@ -1062,14 +1125,14 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     <div
       className="chat-screen"
       onTouchStart={(e) => {
-        if (e.touches.length !== 1) return;
+        if (hideBackButton || e.touches.length !== 1) return;
         const t = e.touches[0];
         swipeStartRef.current = t.clientX <= 28 ? { x: t.clientX, y: t.clientY } : null;
       }}
       onTouchEnd={(e) => {
         const start = swipeStartRef.current;
         swipeStartRef.current = null;
-        if (!start || e.changedTouches.length !== 1) return;
+        if (hideBackButton || !start || e.changedTouches.length !== 1) return;
         const t = e.changedTouches[0];
         const dx = t.clientX - start.x;
         const dy = Math.abs(t.clientY - start.y);
@@ -1080,14 +1143,18 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     >
       <ChatBackground />
       <header className="chat-floating-header">
-        <button
-          type="button"
-          className="glass-circle-btn"
-          aria-label="Zurück zu Gruppen"
-          onClick={onBack}
-        >
-          <ChevronLeft size={22} />
-        </button>
+        {!hideBackButton ? (
+          <button
+            type="button"
+            className="glass-circle-btn"
+            aria-label="Zurück zu Gruppen"
+            onClick={onBack}
+          >
+            <ChevronLeft size={22} />
+          </button>
+        ) : (
+          <div style={{ width: 42, flexShrink: 0 }} aria-hidden="true" />
+        )}
 
         <div className="glass-title-pill-group">
           <button

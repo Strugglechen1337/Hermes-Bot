@@ -34,10 +34,27 @@ export function isPrivateAddress(ip: string): boolean {
   }
   if (net.isIPv6(ip)) {
     const l = ip.toLowerCase();
-    if (l === "::1" || l === "::") return true;
-    if (l.startsWith("fe80") || l.startsWith("fc") || l.startsWith("fd")) return true;
-    const mapped = l.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    return mapped ? isPrivateAddress(mapped[1]) : false;
+    if (l === "::1" || l === "::" || /^0*:0*:0*:0*:0*:0*:0*:[01]$/.test(l)) return true;
+    // IPv6 link-local (fe80::/10 => fe80..febf), ULA (fc00::/7), multicast (ff00::/8)
+    if (/^fe[89ab][0-9a-f]:/.test(l) || l.startsWith("fc") || l.startsWith("fd") || l.startsWith("ff")) return true;
+    // IPv4-mapped IPv6 in dotted-decimal form (::ffff:127.0.0.1)
+    const mappedDot = l.match(/^(?:0*:)*::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mappedDot) return isPrivateAddress(mappedDot[1]);
+    // IPv4-mapped IPv6 in canonical hex form as normalized by Node's URL parser (::ffff:7f00:1)
+    const mappedHex = l.match(/^(?:0*:)*::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (mappedHex) {
+      const hi = Number.parseInt(mappedHex[1], 16);
+      const lo = Number.parseInt(mappedHex[2], 16);
+      return isPrivateAddress(`${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`);
+    }
+    // 6to4 (2002::/16) embedding an IPv4 address
+    const sixToFour = l.match(/^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4}):/);
+    if (sixToFour) {
+      const hi = Number.parseInt(sixToFour[1], 16);
+      const lo = Number.parseInt(sixToFour[2], 16);
+      return isPrivateAddress(`${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`);
+    }
+    return false;
   }
   return true;
 }
@@ -79,6 +96,7 @@ function getOnce(url: URL, pinned: { address: string; family: number }): Promise
     const finish = () => {
       if (finished) return;
       finished = true;
+      clearTimeout(wallTimer);
       resolve({ status, location, contentType, body: Buffer.concat(chunks) });
     };
     const req = mod.request(
@@ -119,8 +137,18 @@ function getOnce(url: URL, pinned: { address: string; family: number }): Promise
         res.on("close", finish);
       }
     );
+    const wallTimer = setTimeout(() => {
+      req.destroy(new Error("timeout"));
+    }, 8000);
+    wallTimer.unref?.();
     req.on("timeout", () => req.destroy(new Error("timeout")));
-    req.on("error", (err) => (finished ? undefined : reject(err)));
+    req.on("error", (err) => {
+      clearTimeout(wallTimer);
+      if (!finished) {
+        finished = true;
+        reject(err);
+      }
+    });
     req.end();
   });
 }

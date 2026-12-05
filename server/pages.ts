@@ -149,6 +149,13 @@ export async function handlePocketPagesRoute(
     res.end();
     return true;
   }
-  fs.createReadStream(htmlPath).pipe(res);
+  const stream = fs.createReadStream(htmlPath);
+  res.on("close", () => {
+    if (!stream.destroyed) stream.destroy();
+  });
+  stream.on("error", () => {
+    if (!res.writableEnded) res.destroy();
+  });
+  stream.pipe(res);
   return true;
 }

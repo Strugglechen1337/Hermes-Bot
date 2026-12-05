@@ -316,15 +316,48 @@ export async function handlePocketMediaRoute(
     "Content-Disposition": `${forceDownload ? "attachment" : "inline"}; filename="${safeName}"`,
   };
 
-  const rangeHeader = typeof req.headers.range === "string" ? req.headers.range : "";
+  const pipeFile = (stream: fs.ReadStream) => {
+    res.on("close", () => {
+      if (!stream.destroyed) stream.destroy();
+    });
+    stream.on("error", () => {
+      if (!res.headersSent) {
+        sendJson(res, 404, { error: "not_found" });
+      } else if (!res.writableEnded) {
+        res.destroy();
+      }
+    });
+    stream.pipe(res);
+  };
+
+  const rangeHeader = typeof req.headers.range === "string" ? req.headers.range.trim() : "";
   const rangeMatch = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
 
   if (rangeMatch && resolved.size > 0) {
-    const start = rangeMatch[1] ? Number.parseInt(rangeMatch[1], 10) : 0;
-    const end = rangeMatch[2]
-      ? Math.min(Number.parseInt(rangeMatch[2], 10), resolved.size - 1)
-      : resolved.size - 1;
-    if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= resolved.size) {
+    const rawStart = rangeMatch[1];
+    const rawEnd = rangeMatch[2];
+    let start: number;
+    let end: number;
+    if (!rawStart && !rawEnd) {
+      // Malformed "bytes=-"
+      res.writeHead(416, { "Content-Range": `bytes */${resolved.size}` });
+      res.end();
+      return true;
+    } else if (!rawStart) {
+      // RFC 9110 suffix-byte-range-spec: "bytes=-N" means the last N bytes (used by iOS AVPlayer/Safari)
+      const suffixLen = Number.parseInt(rawEnd, 10);
+      if (!Number.isFinite(suffixLen) || suffixLen <= 0) {
+        res.writeHead(416, { "Content-Range": `bytes */${resolved.size}` });
+        res.end();
+        return true;
+      }
+      start = Math.max(0, resolved.size - suffixLen);
+      end = resolved.size - 1;
+    } else {
+      start = Number.parseInt(rawStart, 10);
+      end = rawEnd ? Math.min(Number.parseInt(rawEnd, 10), resolved.size - 1) : resolved.size - 1;
+    }
+    if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start > end || start >= resolved.size) {
       res.writeHead(416, { "Content-Range": `bytes */${resolved.size}` });
       res.end();
       return true;
@@ -339,7 +372,7 @@ export async function handlePocketMediaRoute(
       res.end();
       return true;
     }
-    fs.createReadStream(resolved.realPath, { start, end }).pipe(res);
+    pipeFile(fs.createReadStream(resolved.realPath, { start, end }));
     return true;
   }
 
@@ -351,6 +384,6 @@ export async function handlePocketMediaRoute(
     res.end();
     return true;
   }
-  fs.createReadStream(resolved.realPath).pipe(res);
+  pipeFile(fs.createReadStream(resolved.realPath));
   return true;
 }

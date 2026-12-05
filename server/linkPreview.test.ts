@@ -2,12 +2,28 @@ import { describe, expect, it } from "vitest";
 import { fetchLinkPreview, isPrivateAddress, parsePreview } from "./linkPreview.js";
 
 describe("link preview", () => {
-  it("refuses private and special addresses", () => {
-    for (const ip of ["127.0.0.1", "10.1.2.3", "192.168.2.213", "172.20.0.1", "169.254.169.254", "100.64.1.1", "::1", "fd00::1", "::ffff:10.0.0.1"]) {
+  it("refuses private and special addresses (including hex IPv4-mapped IPv6)", () => {
+    for (const ip of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "192.168.1.10",
+      "172.20.0.1",
+      "169.254.169.254",
+      "100.64.1.1",
+      "::1",
+      "fd00::1",
+      "fe90::1",
+      "ff02::1",
+      "::ffff:10.0.0.1",
+      "::ffff:7f00:1",
+      "::ffff:c0a8:101",
+      "::ffff:6440:1",
+    ]) {
       expect(isPrivateAddress(ip)).toBe(true);
     }
     expect(isPrivateAddress("93.184.216.34")).toBe(false);
     expect(isPrivateAddress("2606:4700::1111")).toBe(false);
+    expect(isPrivateAddress("::ffff:5db8:d822")).toBe(false);
   });
 
   it("never fetches local or non-http targets", async () => {

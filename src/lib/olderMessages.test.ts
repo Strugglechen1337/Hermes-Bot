@@ -17,10 +17,13 @@ describe("messages loaded further back", () => {
     expect(ids(keepOlderMessages([m(1)], [m("inflight")]))).toEqual(["inflight"]);
   });
 
-  it("preserves older WebSocket messages (m-0..m-N without row_id) when REST returns a shorter 500-row tail", () => {
+  it("preserves older WebSocket messages (m-0..m-N without row_id) across 1st and 2nd REST syncs", () => {
     const wsFull = [m("m-0", "alt-1"), m("m-1", "alt-2"), m("m-2", "neu-1"), m("m-3", "neu-2")];
-    const restTail = [m(200, "neu-1"), m(201, "neu-2")];
-    expect(ids(keepOlderMessages(wsFull, restTail))).toEqual(["m-0", "m-1", 200, 201]);
+    const restTail1 = [m(200, "neu-1"), m(201, "neu-2")];
+    const afterFirstSync = keepOlderMessages(wsFull, restTail1);
+    expect(ids(afterFirstSync)).toEqual(["m-0", "m-1", 200, 201]);
+    const restTail2 = [m(200, "neu-1"), m(201, "neu-2"), m(202, "neu-3")];
+    expect(ids(keepOlderMessages(afterFirstSync, restTail2))).toEqual(["m-0", "m-1", 200, 201, 202]);
   });
 
   it("only takes messages older than the oldest shown one from a page", () => {

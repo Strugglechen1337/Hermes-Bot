@@ -246,7 +246,7 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
               <button
                 type="button"
                 className="link-btn"
-                style={{ flex: 1, textAlign: "left", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}
+                style={{ flex: 1, textAlign: "left", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                 onClick={() => setFolder(entry.path)}
               >
                 {entry.name}
@@ -258,7 +258,7 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
                 style={{ flex: 1, minWidth: 0, textAlign: "left", textDecoration: "none", color: "inherit", background: "transparent", border: 0, padding: 0 }}
                 onClick={() => void openFile(entry)}
               >
-                <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis" }}>{entry.name}</span>
+                <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.name}</span>
                 <span className="muted" style={{ display: "block", fontSize: 12 }}>
                   {formatSize(entry.size)} · {formatRelativeTime(entry.modified)}
                 </span>

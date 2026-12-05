@@ -41,7 +41,11 @@ async function queryUsage(dbPath: string, sinceSeconds: number): Promise<RawUsag
     "COALESCE(SUM(CASE WHEN source = 'cron' THEN COALESCE(input_tokens,0) + COALESCE(output_tokens,0) ELSE 0 END),0) AS cron FROM sessions " +
     `WHERE started_at >= ${Math.floor(sinceSeconds)}`;
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-json", dbPath, sql], { timeout: 5000, maxBuffer: 16 * 1024 });
+    const { stdout } = await execFileAsync(
+      "sqlite3",
+      ["-readonly", "-cmd", ".timeout 2000", "-json", dbPath, sql],
+      { timeout: 5000, maxBuffer: 16 * 1024 }
+    );
     const rows = JSON.parse((stdout || "").trim() || "[]") as Partial<RawUsage>[];
     const r = rows[0];
     if (!r) return null;
@@ -67,8 +71,11 @@ export async function readUsage(
   const rows: UsageRow[] = [];
   const priv: UsageRow = { profile: "", label: "Private Bots", sessions: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, private: true };
   let privSeen = false;
-  for (const t of discoverHermesProfileDbs(home)) {
-    const raw = await query(t.dbPath, since);
+  const targets = discoverHermesProfileDbs(home);
+  const queried = await Promise.all(
+    targets.map(async (t) => ({ t, raw: await query(t.dbPath, since) }))
+  );
+  for (const { t, raw } of queried) {
     if (!raw) continue;
     if (isPrivate(t.profileName)) {
       privSeen = true;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, KeyRound, Square, Volume2, X } from "lucide-react";
 import { Sheet } from "./Sheet";
 import {
@@ -26,11 +26,14 @@ export const VoicePickerSheet: React.FC<{ open: boolean; profile: string; label:
   const [error, setError] = useState<string | null>(null);
   const [keyInput, setKeyInput] = useState("");
   const [showKeyForm, setShowKeyForm] = useState(false);
+  const wasOpenRef = useRef(open);
 
   useEffect(() => subscribeServerVoices(setVoices), []);
   useEffect(() => subscribeTtsState(setSpeaking), []);
   useEffect(() => {
-    if (!open) {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (wasOpen && !open) {
       stopSpeaking();
       setKeyInput("");
       setShowKeyForm(false);

@@ -58,6 +58,7 @@ interface Preview {
   image: string | null;
   title: string | null;
 }
+const MAX_PREVIEW_CACHE = 200;
 const previewCache = new Map<string, Promise<Preview>>();
 
 // At most a few lookups at a time, so a long history does not flood the server or the shops.
@@ -83,10 +84,23 @@ function runLimited<T>(job: () => Promise<T>): Promise<T> {
 function loadPreview(href: string): Promise<Preview> {
   let p = previewCache.get(href);
   if (!p) {
+    if (previewCache.size >= MAX_PREVIEW_CACHE) {
+      const oldest = previewCache.keys().next().value;
+      if (oldest !== undefined) previewCache.delete(oldest);
+    }
     p = runLimited(() =>
       fetch(`/api/pocket/link-preview?url=${encodeURIComponent(href)}`, { credentials: "same-origin" })
-        .then((r) => (r.ok ? (r.json() as Promise<Preview>) : { image: null, title: null }))
-        .catch(() => ({ image: null, title: null }))
+        .then((r) => {
+          if (!r.ok) {
+            previewCache.delete(href);
+            return { image: null, title: null };
+          }
+          return r.json() as Promise<Preview>;
+        })
+        .catch(() => {
+          previewCache.delete(href);
+          return { image: null, title: null };
+        })
     );
     previewCache.set(href, p);
   }
@@ -199,8 +213,8 @@ export const LinkCardCarousel: React.FC<{
     {leading}
     {items
       .filter((item) => !leadingHrefs.includes(item.href))
-      .map((item) => (
-        <Card key={item.href} item={item} onBuy={onBuy} buyDisabled={buyDisabled} />
+      .map((item, idx) => (
+        <Card key={`${item.href}#${idx}`} item={item} onBuy={onBuy} buyDisabled={buyDisabled} />
       ))}
   </div>
 );

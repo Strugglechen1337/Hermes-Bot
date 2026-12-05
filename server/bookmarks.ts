@@ -64,9 +64,10 @@ function loadBookmarks(): SavedBookmark[] {
 function saveBookmarks(items: SavedBookmark[]): void {
   const dir = getPushDataDir();
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(getBookmarksPath(), JSON.stringify(items.slice(0, MAX_BOOKMARKS), null, 2), {
-    mode: 0o600,
-  });
+  const fp = getBookmarksPath();
+  const tmp = `${fp}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+  fs.writeFileSync(tmp, JSON.stringify(items.slice(0, MAX_BOOKMARKS), null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, fp);
 }
 
 export async function handlePocketBookmarksRoute(
@@ -143,7 +144,13 @@ export async function handlePocketBookmarksRoute(
   }
 
   if (pathname.startsWith("/api/pocket/bookmarks/") && method === "DELETE") {
-    const id = decodeURIComponent(pathname.slice("/api/pocket/bookmarks/".length)).trim();
+    let id = "";
+    try {
+      id = decodeURIComponent(pathname.slice("/api/pocket/bookmarks/".length)).trim();
+    } catch {
+      sendJson(res, 400, { error: "invalid_id" });
+      return true;
+    }
     if (!id) {
       sendJson(res, 400, { error: "invalid_id" });
       return true;

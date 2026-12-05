@@ -10,6 +10,7 @@ function isTextInputFocused(): boolean {
   if (el instanceof HTMLInputElement) {
     return !["file", "checkbox", "radio", "button", "submit"].includes(el.type);
   }
+  if (el instanceof HTMLElement && el.isContentEditable) return true;
   return false;
 }
 
@@ -27,7 +28,10 @@ export function useVisualViewport(): VisualViewportState {
     const vv = window.visualViewport;
     let rafId = 0;
     let caretTimers: number[] = [];
+    let focusTimers: number[] = [];
+    let tinyRetryTimer: number | null = null;
     const orientationTimers: number[] = [];
+    const activeCaretElements = new WeakSet<HTMLElement>();
     let lastKbOpen = false;
     let lastVvHeight = 0;
     let lastVvOffsetTop = 0;
@@ -40,9 +44,8 @@ export function useVisualViewport(): VisualViewportState {
 
     // Forces iOS Safari / WKWebView to re-anchor the native blue text caret
     // after `--vvh` / `--vvt` or chat mount shifts the composer above the keyboard.
-    // CSS `transform` is compositor-only and ignored by UIKit's UITextSelectionView;
-    // a real box-model micro-reflow (paddingTop) + selection/scroll nudge forces WebKit
-    // to emit a fresh EditorState caretRect IPC to UIKit.
+    // Only touches paddingTop momentarily (never alters selection or scrollTop so
+    // active typing and multi-line drafts can never be corrupted or jumped).
     const realignFocusedCaret = () => {
       const el = document.activeElement;
       if (
@@ -54,30 +57,21 @@ export function useVisualViewport(): VisualViewportState {
       ) {
         return;
       }
+      if (activeCaretElements.has(el)) return;
+      activeCaretElements.add(el);
       try {
-        const start = el.selectionStart;
-        const end = el.selectionEnd;
         const prevPadTop = el.style.paddingTop;
         const computedPadTop = parseFloat(window.getComputedStyle(el).paddingTop) || 0;
         el.style.paddingTop = `${computedPadTop + 0.5}px`;
-        if (el.value.length > 0 && typeof start === "number" && typeof end === "number" && start === end) {
-          el.setSelectionRange(Math.max(0, start - 1), end);
-        } else {
-          el.scrollTop = 1;
-        }
         requestAnimationFrame(() => {
           try {
             el.style.paddingTop = prevPadTop;
-            el.scrollTop = 0;
-            if (document.activeElement === el && typeof start === "number" && typeof end === "number") {
-              el.setSelectionRange(start, end);
-            }
-          } catch {
-            // ignore
+          } finally {
+            activeCaretElements.delete(el);
           }
         });
       } catch {
-        // Ignore inputs that don't support setSelectionRange
+        activeCaretElements.delete(el);
       }
     };
 
@@ -132,12 +126,17 @@ export function useVisualViewport(): VisualViewportState {
       // never collapse `.app-shell` to 0px via `kb-open` / `--vvh` (use 80px so compact
       // foldable outer displays with open keyboard ~140-180px still activate `kb-open`).
       if (vvHeight < 80) {
+        lastKbOpen = false;
         setKeyboardOpen(false);
         root.classList.remove("kb-open");
-      root.classList.remove("input-focused");
+        root.classList.remove("input-focused");
         root.style.setProperty("--vvh", "100%");
         root.style.setProperty("--vvt", "0px");
-        window.setTimeout(scheduleSync, 140);
+        if (tinyRetryTimer !== null) window.clearTimeout(tinyRetryTimer);
+        tinyRetryTimer = window.setTimeout(() => {
+          tinyRetryTimer = null;
+          scheduleSync();
+        }, 140);
         return;
       }
 
@@ -148,16 +147,22 @@ export function useVisualViewport(): VisualViewportState {
       if (isLandscape !== lastIsLandscape || widthJumped) {
         lastIsLandscape = isLandscape;
         lastWindowWidth = window.innerWidth;
-        baselineHeight = Math.max(window.innerHeight, vvHeight);
+        if (!focused) {
+          baselineHeight = Math.max(window.innerHeight, vvHeight);
+        }
         resetViewportZoomIfNeeded();
         if (widthJumped) {
+          for (const id of orientationTimers) window.clearTimeout(id);
+          orientationTimers.length = 0;
           forceWebKitRepaint();
           for (const delay of [120, 320, 600]) {
             orientationTimers.push(
               window.setTimeout(() => {
                 lastIsLandscape = window.innerWidth > window.innerHeight;
                 lastWindowWidth = window.innerWidth;
-                baselineHeight = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
+                if (!isTextInputFocused()) {
+                  baselineHeight = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
+                }
                 resetViewportZoomIfNeeded();
                 forceWebKitRepaint();
                 scheduleSync();
@@ -167,11 +172,13 @@ export function useVisualViewport(): VisualViewportState {
         }
       } else if (!focused) {
         // Update baseline only when no text input is focused (keyboard closed)
-        baselineHeight = Math.max(baselineHeight, window.innerHeight, vvHeight);
+        baselineHeight = Math.max(window.innerHeight, vvHeight);
       }
 
       const delta = baselineHeight - vvHeight;
-      const kbOpen = vvHeight >= 80 && (delta > 110 || (focused && delta > 60));
+      // Require an editable input to be focused so shrinking a desktop/iPad window
+      // without opening a software keyboard never hides the tabbar or composer bars.
+      const kbOpen = vvHeight >= 80 && focused && delta > 60;
 
       setKeyboardOpen(kbOpen);
       root.classList.toggle("kb-open", kbOpen);
@@ -235,13 +242,15 @@ export function useVisualViewport(): VisualViewportState {
     };
 
     const handleFocusChange = () => {
+      for (const id of focusTimers) window.clearTimeout(id);
+      focusTimers = [];
       scheduleSync();
       if (isTextInputFocused()) {
         scheduleCaretRealign();
       }
-      window.setTimeout(scheduleSync, 100);
-      window.setTimeout(scheduleSync, 260);
-      window.setTimeout(scheduleSync, 450);
+      for (const delay of [100, 260, 450]) {
+        focusTimers.push(window.setTimeout(scheduleSync, delay));
+      }
     };
 
     const resumeTimers: number[] = [];
@@ -285,9 +294,11 @@ export function useVisualViewport(): VisualViewportState {
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      if (tinyRetryTimer !== null) window.clearTimeout(tinyRetryTimer);
       for (const id of orientationTimers) window.clearTimeout(id);
       for (const id of resumeTimers) window.clearTimeout(id);
       for (const id of caretTimers) window.clearTimeout(id);
+      for (const id of focusTimers) window.clearTimeout(id);
       if (vv) {
         vv.removeEventListener("resize", scheduleSync);
         vv.removeEventListener("scroll", scheduleSync);

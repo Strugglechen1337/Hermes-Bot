@@ -121,7 +121,7 @@ export async function runConfigBackup(dir: string, home: string, now: number): P
     fs.rmSync(stage, { recursive: true, force: true });
     return null;
   }
-  const args = ["czf", out, "-C", stage, ...members];
+  const args = ["-czf", out, "-C", stage, ...members];
   try {
     try {
       await execFileAsync("tar", args, { timeout: 60_000, maxBuffer: 1024 * 1024 });
@@ -141,7 +141,31 @@ export async function runConfigBackup(dir: string, home: string, now: number): P
   }
 }
 
+let inFlightBackup: Promise<BackupStatus> | null = null;
+
+function writeBackupState(dir: string, status: BackupStatus): void {
+  const fp = statePath(dir);
+  const tmp = `${fp}.tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmp, JSON.stringify(status), { mode: 0o600 });
+  fs.renameSync(tmp, fp);
+}
+
 export async function runBackup(
+  opts: { dir?: string; dataDir?: string; sharedDir?: string; hermesHome?: string; now?: number } = {}
+): Promise<BackupStatus> {
+  // Prevent concurrent backup runs on the default backup directory from colliding on the same timestamped file
+  if (!opts.dir && inFlightBackup) return inFlightBackup;
+  const run = runBackupInternal(opts);
+  if (!opts.dir) {
+    inFlightBackup = run;
+    void run.finally(() => {
+      if (inFlightBackup === run) inFlightBackup = null;
+    });
+  }
+  return run;
+}
+
+async function runBackupInternal(
   opts: { dir?: string; dataDir?: string; sharedDir?: string; hermesHome?: string; now?: number } = {}
 ): Promise<BackupStatus> {
   const dir = opts.dir ?? backupDir();
@@ -154,7 +178,7 @@ export async function runBackup(
   const out = path.join(dir, file);
   const args = [
     ...(process.platform === "linux" ? ["--ignore-failed-read", "--warning=no-file-changed"] : []),
-    "czf",
+    "-czf",
     out,
     "--exclude=.papierkorb",
     "--exclude=*.tmp",
@@ -190,7 +214,7 @@ export async function runBackup(
       fs.rmSync(path.join(dir, old), { force: true });
     }
     const status: BackupStatus = { at: now, file, bytes, ok: true, count: listArchives(dir).length };
-    fs.writeFileSync(statePath(dir), JSON.stringify(status), { mode: 0o600 });
+    writeBackupState(dir, status);
     return status;
   } catch (err) {
     fs.rmSync(out, { force: true });
@@ -207,16 +231,23 @@ export async function runBackup(
       error: msg.slice(0, 180),
       count: listArchives(dir).length,
     };
-    fs.writeFileSync(statePath(dir), JSON.stringify(status), { mode: 0o600 });
+    try {
+      writeBackupState(dir, status);
+    } catch {
+      // ignore state write error if disk/permissions fail
+    }
     return status;
   }
 }
+
+const RETRY_FAILED_MS = 60 * 60 * 1000;
 
 export function startBackupScheduler(): { stop: () => void } {
   if ((process.env.HERMES_POCKET_BACKUP || "").trim().toLowerCase() === "off") return { stop: () => undefined };
   const check = () => {
     const s = getBackupStatus();
-    if (s.at === null || Date.now() - s.at >= RUN_EVERY_MS) {
+    const due = s.at === null || Date.now() - s.at >= (s.ok ? RUN_EVERY_MS : RETRY_FAILED_MS);
+    if (due) {
       void runBackup()
         .then((r) => console.log(r.ok ? `[hermes-pocket] data backup ok: ${r.file}` : `[hermes-pocket] data backup failed: ${r.error}`))
         .catch(() => undefined);

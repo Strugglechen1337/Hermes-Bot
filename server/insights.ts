@@ -24,7 +24,11 @@ function publicTargets(home: string) {
 
 async function sqliteRows(dbPath: string, sql: string, maxBuffer = 2 * 1024 * 1024): Promise<string[][]> {
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-separator", SEP, dbPath, sql], { timeout: 5000, maxBuffer });
+    const { stdout } = await execFileAsync(
+      "sqlite3",
+      ["-readonly", "-cmd", ".timeout 2000", "-separator", SEP, dbPath, sql],
+      { timeout: 5000, maxBuffer }
+    );
     return (stdout || "")
       .split(/\r?\n/)
       .filter(Boolean)
@@ -166,28 +170,34 @@ export async function readToday(home = hermesHomeDir(), now = new Date()): Promi
   const since = startOfLocalDay(now);
   const runs: TodayRun[] = [];
   const chatMessages: Record<string, number> = {};
-  for (const t of publicTargets(home)) {
-    for (const r of await readCronRuns(t.dbPath, since)) {
-      const outcome = runOutcome(r.endReason, r.lastReply);
-      runs.push({
-        bot: t.profileName,
-        botLabel: t.displayName,
-        routine: routineNameFromTitle(r.title) || "Routine",
-        at: r.startedAt,
-        outcome,
-        tokens: r.tokens,
-        preview: outcome === "reported" ? previewLine("assistant", r.lastReply) : "",
-      });
-    }
-    const [[count = "0"] = []] = await sqliteRows(
-      t.dbPath,
-      // only what the user wrote: routine results, teammate messages and app notes also arrive as user turns
-      `SELECT COUNT(*) FROM messages m JOIN sessions s ON s.id = m.session_id WHERE m.role = 'user' AND s.source IN ('local','gui') ` +
-        `AND m.timestamp >= ${Math.floor(since)} AND TRIM(COALESCE(m.content,'')) <> '' AND substr(TRIM(m.content),1,1) <> '[' ` +
-        `AND m.content NOT LIKE 'Message from %' AND m.content NOT LIKE 'Cronjob Response:%'`
-    );
-    if (Number(count) > 0) chatMessages[t.profileName] = Number(count);
-  }
+  await Promise.all(
+    publicTargets(home).map(async (t) => {
+      const [cronRuns, countRows] = await Promise.all([
+        readCronRuns(t.dbPath, since),
+        sqliteRows(
+          t.dbPath,
+          // only what the user wrote: routine results, teammate messages and app notes also arrive as user turns
+          `SELECT COUNT(*) FROM messages m JOIN sessions s ON s.id = m.session_id WHERE m.role = 'user' AND s.source IN ('local','gui') ` +
+            `AND m.timestamp >= ${Math.floor(since)} AND TRIM(COALESCE(m.content,'')) <> '' AND substr(TRIM(m.content),1,1) <> '[' ` +
+            `AND m.content NOT LIKE 'Message from %' AND m.content NOT LIKE 'Cronjob Response:%'`
+        ),
+      ]);
+      for (const r of cronRuns) {
+        const outcome = runOutcome(r.endReason, r.lastReply);
+        runs.push({
+          bot: t.profileName,
+          botLabel: t.displayName,
+          routine: routineNameFromTitle(r.title) || "Routine",
+          at: r.startedAt,
+          outcome,
+          tokens: r.tokens,
+          preview: outcome === "reported" ? previewLine("assistant", r.lastReply) : "",
+        });
+      }
+      const [[count = "0"] = []] = countRows;
+      if (Number(count) > 0) chatMessages[t.profileName] = Number(count);
+    })
+  );
   runs.sort((a, b) => b.at - a.at);
   return { runs, chatMessages };
 }

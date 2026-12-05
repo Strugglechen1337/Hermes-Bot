@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, CheckSquare, Plus, Send, Square } from "lucide-react";
 import { fetchChecklist, saveChecklist, type ChecklistItemDto } from "../lib/hermesApi";
 import type { DetectedChecklist } from "../lib/secretDetection";
@@ -16,18 +16,25 @@ export const InteractiveChecklistCard: React.FC<InteractiveChecklistCardProps> =
   const [newItemText, setNewItemText] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // Stabilize dependency by item content signature so parent re-renders during typing/streaming
+  // never re-trigger GET /api/pocket/checklists/<id> or overwrite optimistic checkbox toggles.
+  const botItemsRef = useRef(checklist.items);
+  botItemsRef.current = checklist.items;
+  const itemsSignature = checklist.items.map((i) => `${i.checked ? "1" : "0"}:${i.text}`).join("\u001f");
+
   useEffect(() => {
     let cancelled = false;
+    const baseItems = botItemsRef.current;
     void fetchChecklist(checklist.id).then((stored) => {
       if (cancelled || !stored) return;
       // Merge server checked states with any newly added items from the bot message
       const storedMap = new Map(stored.items.map((i) => [i.text.toLowerCase(), i.checked]));
-      const merged = checklist.items.map((i) => ({
+      const merged = baseItems.map((i) => ({
         text: i.text,
         checked: storedMap.has(i.text.toLowerCase()) ? storedMap.get(i.text.toLowerCase())! : i.checked,
       }));
       // Also preserve user-added items stored on server
-      const botSet = new Set(checklist.items.map((i) => i.text.toLowerCase()));
+      const botSet = new Set(baseItems.map((i) => i.text.toLowerCase()));
       for (const extra of stored.items) {
         if (!botSet.has(extra.text.toLowerCase())) {
           merged.push(extra);
@@ -38,7 +45,7 @@ export const InteractiveChecklistCard: React.FC<InteractiveChecklistCardProps> =
     return () => {
       cancelled = true;
     };
-  }, [checklist.id, checklist.items]);
+  }, [checklist.id, itemsSignature]);
 
   const persist = async (next: ChecklistItemDto[]) => {
     setItems(next);

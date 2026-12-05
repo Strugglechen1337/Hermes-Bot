@@ -241,6 +241,7 @@ async function registerEnvPassthrough(
       method: "GET",
       headers: { Accept: "application/json", ...(upstreamHeaders.Cookie ? { Cookie: upstreamHeaders.Cookie } : {}) },
       redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
     });
     if (!getRes.ok) return false;
     const cfg = (await getRes.json()) as Record<string, unknown>;
@@ -269,6 +270,7 @@ async function registerEnvPassthrough(
           },
         }),
         redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
       }
     );
     return putRes.ok;
@@ -520,6 +522,7 @@ async function bootstrapNewProfileDefaults(
         },
       }),
       redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
     });
   } catch {
     // Non-fatal
@@ -568,6 +571,16 @@ const SAFE_PROFILE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
  * Ensures fresh PWA installs / new devices hydrate Chief, Pinned and Private
  * bots immediately even if Hermes's REST `GET /api/profiles` omits `ui_meta`.
  */
+const pocketMetaCache = new Map<string, { profMtime: number; cfgMtime: number; meta: PocketProfileMeta }>();
+
+function safeStatMtime(fp: string): number {
+  try {
+    return fs.statSync(fp).mtimeMs;
+  } catch {
+    return -1;
+  }
+}
+
 export function readPocketProfileMeta(
   profileName: string,
   hermesHomeOverride?: string
@@ -582,11 +595,24 @@ export function readPocketProfileMeta(
     process.env.HERMES_HOME?.trim() ||
     path.join(os.homedir(), ".hermes");
   const profileDir = path.join(hermesHome, "profiles", clean);
+  const profileYamlPath = path.join(profileDir, "profile.yaml");
+  const configPath = path.join(profileDir, "config.yaml");
+  const profMtime = safeStatMtime(profileYamlPath);
+  const cfgMtime = safeStatMtime(configPath);
+  const cacheKey = `${hermesHome}\0${clean}`;
+  const cached = pocketMetaCache.get(cacheKey);
+  if (cached && cached.profMtime === profMtime && cached.cfgMtime === cfgMtime) {
+    // Still honor push-store private overrides dynamically without re-reading YAML from disk
+    if (!hermesHomeOverride && cached.meta.private === undefined && isBotPrivateOnServer(clean)) {
+      return { ...cached.meta, private: true };
+    }
+    return { ...cached.meta };
+  }
+
   const out: PocketProfileMeta = {};
 
   try {
-    const profileYamlPath = path.join(profileDir, "profile.yaml");
-    if (fs.existsSync(profileYamlPath)) {
+    if (profMtime >= 0) {
       const lines = fs.readFileSync(profileYamlPath, "utf8").split(/\r?\n/);
       let inUiMeta = false;
       let uiMetaIndent = -1;
@@ -643,20 +669,21 @@ export function readPocketProfileMeta(
       }
     }
 
-    if (out.private === undefined) {
-      const configPath = path.join(profileDir, "config.yaml");
-      if (fs.existsSync(configPath)) {
-        const cfgText = fs.readFileSync(configPath, "utf8");
-        if (/^\s*bot_mode_protocol\s*:\s*false\b/m.test(cfgText)) {
-          out.private = true;
-        }
-      }
-      if (!hermesHomeOverride && out.private === undefined && isBotPrivateOnServer(clean)) {
+    if (out.private === undefined && cfgMtime >= 0) {
+      const cfgText = fs.readFileSync(configPath, "utf8");
+      if (/^\s*bot_mode_protocol\s*:\s*false\b/m.test(cfgText)) {
         out.private = true;
       }
     }
   } catch {
     // Non-fatal
+  }
+
+  if (pocketMetaCache.size > 200) pocketMetaCache.clear();
+  pocketMetaCache.set(cacheKey, { profMtime, cfgMtime, meta: { ...out } });
+
+  if (!hermesHomeOverride && out.private === undefined && isBotPrivateOnServer(clean)) {
+    out.private = true;
   }
 
   return out;
@@ -747,7 +774,13 @@ export async function handleHermesHttpProxy(
   config: ServerConfig
 ): Promise<boolean> {
   const rawUrl = req.url || "/";
-  const parsedUrl = new URL(rawUrl, "http://localhost");
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(rawUrl, "http://localhost");
+  } catch {
+    sendJson(res, 400, { error: "bad_request" });
+    return true;
+  }
   const pathname = parsedUrl.pathname;
 
   if (!pathname.startsWith("/api/") && !pathname.startsWith("/auth/")) {

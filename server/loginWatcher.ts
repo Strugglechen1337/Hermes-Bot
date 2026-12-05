@@ -81,21 +81,38 @@ export async function readBrowserCookies(cdpPort: number): Promise<CookieInfo[]>
   if (!webSocketDebuggerUrl) throw new Error("no_browser_ws");
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(webSocketDebuggerUrl);
+    let settled = false;
+    const finish = (err?: Error, value?: CookieInfo[]) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve(value ?? []);
+    };
     const timer = setTimeout(() => {
       ws.terminate();
-      reject(new Error("cdp_timeout"));
+      finish(new Error("cdp_timeout"));
     }, 8000);
     ws.on("open", () => ws.send(JSON.stringify({ id: 1, method: "Storage.getCookies" })));
     ws.on("message", (raw) => {
-      const msg = JSON.parse(String(raw)) as { id?: number; result?: { cookies?: CookieInfo[] } };
+      let msg: { id?: number; result?: { cookies?: CookieInfo[] } };
+      try {
+        msg = JSON.parse(String(raw)) as { id?: number; result?: { cookies?: CookieInfo[] } };
+      } catch {
+        return;
+      }
       if (msg.id !== 1) return;
-      clearTimeout(timer);
       ws.close();
-      resolve((msg.result?.cookies ?? []).map((c) => ({ name: c.name, domain: c.domain, expires: c.expires })));
+      finish(
+        undefined,
+        (msg.result?.cookies ?? []).map((c) => ({ name: c.name, domain: c.domain, expires: c.expires }))
+      );
     });
     ws.on("error", (e) => {
-      clearTimeout(timer);
-      reject(e);
+      finish(e instanceof Error ? e : new Error(String(e)));
+    });
+    ws.on("close", () => {
+      finish(new Error("cdp_closed"));
     });
   });
 }
@@ -166,6 +183,8 @@ export function startLoginWatcher(raw = process.env.HERMES_POCKET_LOGIN_WATCH): 
   const tick = () => void runLoginWatchOnce(specs);
   const first = setTimeout(tick, 60_000);
   const timer = setInterval(tick, 6 * 60 * 60 * 1000);
+  first.unref?.();
+  timer.unref?.();
   return {
     stop: () => {
       clearTimeout(first);

@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, ExternalLink, FileText, Image as ImageIcon, Pause, Play, Share2, Volume2, X } from "lucide-react";
-import { setAmbientAudioSession, setPlaybackAudioSession } from "../lib/sounds";
+import { acquirePlaybackAudioSession } from "../lib/sounds";
 import { LinkCardCarousel, parseLinkList, type LinkItem } from "./LinkCardCarousel";
 import { Sheet } from "./Sheet";
 
@@ -526,10 +526,14 @@ function formatAudioTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+const SILENT_AUDIO_DATA_URI =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+
 /**
- * iOS-safe inline audio player: fetches authenticated media with `credentials: "same-origin"`
- * into a local Blob URL (bypassing iOS WKWebView CoreMedia cookie isolation) and switches
- * `audioSession.type` to `"playback"` during active playback so it works even in Silent Mode.
+ * iOS-safe inline audio player: primes the `<audio>` element synchronously on user tap,
+ * fetches authenticated media with `credentials: "same-origin"` into a local Blob URL
+ * (bypassing iOS WKWebView CoreMedia cookie isolation), and holds a ref-counted
+ * `"playback"` audioSession lock during playback so it works even in Silent Mode.
  */
 const AudioMediaPlayer: React.FC<{
   src: string;
@@ -539,14 +543,31 @@ const AudioMediaPlayer: React.FC<{
 }> = ({ src, filename, shareBusy, onShare }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const blobUrlRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  const releaseSessionRef = useRef<(() => void) | null>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [errorText, setErrorText] = useState<string | null>(null);
 
+  const acquireSession = () => {
+    if (!releaseSessionRef.current) {
+      releaseSessionRef.current = acquirePlaybackAudioSession();
+    }
+  };
+  const releaseSession = () => {
+    if (releaseSessionRef.current) {
+      const fn = releaseSessionRef.current;
+      releaseSessionRef.current = null;
+      fn();
+    }
+  };
+
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.src = "";
@@ -555,7 +576,7 @@ const AudioMediaPlayer: React.FC<{
         URL.revokeObjectURL(blobUrlRef.current);
         blobUrlRef.current = null;
       }
-      setAmbientAudioSession();
+      releaseSession();
     };
   }, []);
 
@@ -567,31 +588,40 @@ const AudioMediaPlayer: React.FC<{
     if (playing) {
       audio.pause();
       setPlaying(false);
-      setAmbientAudioSession();
+      releaseSession();
       return;
     }
 
     try {
-      setPlaybackAudioSession();
+      acquireSession();
       if (!blobUrlRef.current) {
+        // Synchronously unlock the HTMLAudioElement inside the user gesture before async fetch
+        audio.src = SILENT_AUDIO_DATA_URI;
+        void audio.play().catch(() => undefined);
         setLoading(true);
         const res = await fetch(src, { credentials: "same-origin" });
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
         const blob = await res.blob();
+        if (!mountedRef.current) {
+          releaseSession();
+          return;
+        }
         const url = URL.createObjectURL(blob);
         blobUrlRef.current = url;
         audio.src = url;
       }
       await audio.play();
-      setPlaying(true);
+      if (mountedRef.current) setPlaying(true);
     } catch {
-      setPlaying(false);
-      setAmbientAudioSession();
-      setErrorText("Audio konnte nicht abgespielt werden.");
+      if (mountedRef.current) {
+        setPlaying(false);
+        setErrorText("Audio konnte nicht abgespielt werden.");
+      }
+      releaseSession();
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   };
 
@@ -660,13 +690,120 @@ const AudioMediaPlayer: React.FC<{
         onEnded={() => {
           setPlaying(false);
           setCurrentTime(0);
-          setAmbientAudioSession();
+          releaseSession();
         }}
         onPause={() => {
           setPlaying(false);
-          setAmbientAudioSession();
+          releaseSession();
         }}
       />
+    </div>
+  );
+};
+
+/**
+ * iOS-safe inline video player: starts with direct byte-range streaming and automatically
+ * falls back to an authenticated Blob URL if iOS Home-Screen PWA CoreMedia rejects cookies (401).
+ */
+const VideoMediaPlayer: React.FC<{
+  src: string;
+  filename: string;
+  shareBusy: boolean;
+  onShare: () => void;
+}> = ({ src, filename, shareBusy, onShare }) => {
+  const [resolvedSrc, setResolvedSrc] = useState(src);
+  const [fallbackTried, setFallbackTried] = useState(false);
+  const blobUrlRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  const releaseSessionRef = useRef<(() => void) | null>(null);
+
+  const acquireSession = () => {
+    if (!releaseSessionRef.current) {
+      releaseSessionRef.current = acquirePlaybackAudioSession();
+    }
+  };
+  const releaseSession = () => {
+    if (releaseSessionRef.current) {
+      const fn = releaseSessionRef.current;
+      releaseSessionRef.current = null;
+      fn();
+    }
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+      releaseSession();
+    };
+  }, []);
+
+  const handleVideoError = () => {
+    if (fallbackTried) return;
+    setFallbackTried(true);
+    void fetch(src, { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!blob || !mountedRef.current) return;
+        const url = URL.createObjectURL(blob);
+        if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = url;
+        setResolvedSrc(url);
+      })
+      .catch(() => undefined);
+  };
+
+  return (
+    <div className="md-media-video-wrap">
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        src={resolvedSrc}
+        className="md-media-video"
+        onError={handleVideoError}
+        onPlay={acquireSession}
+        onPause={releaseSession}
+        onEnded={releaseSession}
+      />
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          padding: "6px 10px",
+          background: "rgba(12, 14, 19, 0.72)",
+          borderTop: "1px solid var(--border-subtle)",
+        }}
+      >
+        <span
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontSize: "0.76rem",
+            color: "var(--text-secondary)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {filename}
+        </span>
+        <button
+          type="button"
+          className="btn sm"
+          style={{ flexShrink: 0, whiteSpace: "nowrap" }}
+          disabled={shareBusy}
+          onClick={onShare}
+        >
+          <Share2 size={13} /> {shareBusy ? "Lädt…" : "Teilen / Sichern"}
+        </button>
+      </div>
     </div>
   );
 };
@@ -770,40 +907,12 @@ const LocalMediaBlock: React.FC<{
 
   if (item.kind === "video") {
     return (
-      <div className="md-media-video-wrap">
-        <video controls playsInline preload="metadata" src={item.src} className="md-media-video" />
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-            padding: "6px 10px",
-            background: "rgba(12, 14, 19, 0.72)",
-            borderTop: "1px solid var(--border-subtle)",
-          }}
-        >
-          <span
-            style={{
-              fontSize: "0.76rem",
-              color: "var(--text-secondary)",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {item.filename}
-          </span>
-          <button
-            type="button"
-            className="btn sm"
-            disabled={busy}
-            onClick={() => void handleAction()}
-          >
-            <Share2 size={13} /> {busy ? "Lädt…" : "Teilen / Sichern"}
-          </button>
-        </div>
-      </div>
+      <VideoMediaPlayer
+        src={item.src}
+        filename={item.filename}
+        shareBusy={busy}
+        onShare={() => void handleAction()}
+      />
     );
   }
 
@@ -1219,11 +1328,20 @@ const SafeMarkdownInner: React.FC<SafeMarkdownProps> = ({ text, leadingCards, le
   );
 };
 
+function sameStringArray(a?: string[], b?: string[]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 export const SafeMarkdown = React.memo(SafeMarkdownInner, (prev, next) => {
   return (
     prev.text === next.text &&
     prev.buyDisabled === next.buyDisabled &&
     prev.leadingCards === next.leadingCards &&
-    prev.leadingHrefs === next.leadingHrefs
+    sameStringArray(prev.leadingHrefs, next.leadingHrefs)
   );
 });

@@ -268,10 +268,11 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
 
       {!addingKind ? (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6, marginBottom: 14 }}>
             <button
               type="button"
               className="btn sm"
+              style={{ padding: "0 8px", minWidth: 0 }}
               disabled={wsState !== "connected"}
               onClick={() => setAddingKind("payment")}
             >
@@ -280,6 +281,7 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
             <button
               type="button"
               className="btn sm"
+              style={{ padding: "0 8px", minWidth: 0 }}
               disabled={wsState !== "connected"}
               onClick={() => setAddingKind("address")}
             >
@@ -288,6 +290,7 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
             <button
               type="button"
               className="btn sm"
+              style={{ padding: "0 8px", minWidth: 0 }}
               disabled={wsState !== "connected"}
               onClick={() => setAddingKind("login")}
             >

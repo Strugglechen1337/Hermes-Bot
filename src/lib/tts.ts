@@ -4,12 +4,30 @@
  * the server fails, the device's built-in German voice reads instead.
  */
 
+import { acquirePlaybackAudioSession } from "./sounds";
+
 let currentlySpeakingKey: string | null = null;
 const listeners = new Set<(activeKey: string | null) => void>();
 /** Bumped on every start/stop so an older run notices it was replaced. */
 let generation = 0;
 let audioEl: HTMLAudioElement | null = null;
 let currentObjectUrl: string | null = null;
+let pendingAudioCancel: (() => void) | null = null;
+let releaseSessionLock: (() => void) | null = null;
+
+function ensurePlaybackSession(): void {
+  if (!releaseSessionLock) {
+    releaseSessionLock = acquirePlaybackAudioSession();
+  }
+}
+
+function clearPlaybackSession(): void {
+  if (releaseSessionLock) {
+    const fn = releaseSessionLock;
+    releaseSessionLock = null;
+    fn();
+  }
+}
 
 function notify(key: string | null): void {
   currentlySpeakingKey = key;
@@ -35,7 +53,14 @@ export function subscribeTtsState(cb: (activeKey: string | null) => void): () =>
 }
 
 function releaseAudio(): void {
+  if (pendingAudioCancel) {
+    const cancel = pendingAudioCancel;
+    pendingAudioCancel = null;
+    cancel();
+  }
   if (audioEl) {
+    audioEl.onended = null;
+    audioEl.onerror = null;
     try {
       audioEl.pause();
     } catch {
@@ -51,6 +76,7 @@ function releaseAudio(): void {
 export function stopSpeaking(): void {
   generation++;
   releaseAudio();
+  clearPlaybackSession();
   if (hasSpeechSynthesis()) {
     try {
       window.speechSynthesis.cancel();
@@ -63,7 +89,10 @@ export function stopSpeaking(): void {
 
 export function cleanTextForSpeech(raw: string): string {
   return (raw || "")
-    .replace(/\[(?:POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SECRET_REQUEST|VAULT_REQUEST|CHECKLIST|REACT):[^\]]*\]/gi, " ")
+    .replace(
+      /\[(?:POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SECRET_REQUEST|VAULT_REQUEST|CHECKLIST|REACT|SUMMARY|BROWSER_HELP|VERIFY_REQUEST|CHOICE_CARD):[^\]]*\]/gi,
+      " "
+    )
     .replace(/`?MEDIA:\s*\/[^\s`<>()[\]"']+`?/gi, " ")
     .replace(/```[\s\S]*?```/g, " Codeblock ")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
@@ -204,7 +233,7 @@ export function primeAudio(): void {
 /** Reads a finished reply aloud without a tap (works once primeAudio ran in an earlier tap). */
 export function speakReply(key: string, rawText: string, bot: string): void {
   if (currentlySpeakingKey === key) return;
-  toggleSpeakText(key, rawText, { bot });
+  toggleSpeakText(key, rawText, { bot, skipUnlock: true });
 }
 
 async function fetchChunk(text: string, target: { bot?: string; voice?: string }): Promise<Blob> {
@@ -223,10 +252,22 @@ function playBlob(el: HTMLAudioElement, blob: Blob, gen: number): Promise<void> 
     if (gen !== generation) return resolve();
     if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
     currentObjectUrl = URL.createObjectURL(blob);
-    el.onended = () => resolve();
-    el.onerror = () => reject(new Error("playback_failed"));
+    let settled = false;
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      if (pendingAudioCancel === cancel) pendingAudioCancel = null;
+      el.onended = null;
+      el.onerror = null;
+      if (err) reject(err);
+      else resolve();
+    };
+    const cancel = () => finish();
+    pendingAudioCancel = cancel;
+    el.onended = () => finish();
+    el.onerror = () => finish(new Error("playback_failed"));
     el.src = currentObjectUrl;
-    el.play().catch(reject);
+    el.play().catch((err) => finish(err instanceof Error ? err : new Error(String(err))));
   });
 }
 
@@ -236,7 +277,23 @@ async function speakWithServer(key: string, text: string, target: { bot?: string
   const chunks = splitSpeechChunks(text.slice(0, 6000));
   let next: Promise<Blob> | null = chunks.length ? fetchChunk(chunks[0], target) : null;
   for (let i = 0; i < chunks.length && next; i++) {
-    const blob = await next;
+    let blob: Blob;
+    try {
+      blob = await next;
+    } catch (err) {
+      if (i === 0) throw err;
+      // Mid-message chunk failed: continue remaining text via device voice instead of restarting from word 1
+      if (gen === generation) {
+        releaseAudio();
+        const remaining = chunks.slice(i).join(" ");
+        if (remaining) speakWithDevice(key, remaining, gen);
+        else {
+          clearPlaybackSession();
+          notify(null);
+        }
+      }
+      return;
+    }
     if (gen !== generation) return;
     next = i + 1 < chunks.length ? fetchChunk(chunks[i + 1], target) : null;
     next?.catch(() => undefined);
@@ -245,15 +302,20 @@ async function speakWithServer(key: string, text: string, target: { bot?: string
   }
   if (gen === generation && currentlySpeakingKey === key) {
     releaseAudio();
+    clearPlaybackSession();
     notify(null);
   }
 }
 
 function speakWithDevice(key: string, spoken: string, gen: number): boolean {
   if (!hasSpeechSynthesis() || gen !== generation) {
-    if (gen === generation) notify(null);
+    if (gen === generation) {
+      clearPlaybackSession();
+      notify(null);
+    }
     return false;
   }
+  ensurePlaybackSession();
   const utterance = new SpeechSynthesisUtterance(spoken.slice(0, 3000));
   utterance.lang = "de-DE";
   utterance.rate = 1.03;
@@ -267,16 +329,23 @@ function speakWithDevice(key: string, spoken: string, gen: number): boolean {
     // use browser default voice
   }
   utterance.onend = () => {
-    if (currentlySpeakingKey === key) notify(null);
+    if (gen === generation && currentlySpeakingKey === key) {
+      clearPlaybackSession();
+      notify(null);
+    }
   };
   utterance.onerror = () => {
-    if (currentlySpeakingKey === key) notify(null);
+    if (gen === generation && currentlySpeakingKey === key) {
+      clearPlaybackSession();
+      notify(null);
+    }
   };
   notify(key);
   try {
     window.speechSynthesis.speak(utterance);
     return true;
   } catch {
+    clearPlaybackSession();
     notify(null);
     return false;
   }
@@ -286,7 +355,11 @@ function speakWithDevice(key: string, spoken: string, gen: number): boolean {
  * Starts reading (or stops when this key is already playing). Pass `bot` so the bot's own voice is used, or
  * `voice` for a preview of one voice. Must be called from a tap.
  */
-export function toggleSpeakText(key: string, rawText: string, target: { bot?: string; voice?: string } = {}): boolean {
+export function toggleSpeakText(
+  key: string,
+  rawText: string,
+  target: { bot?: string; voice?: string; skipUnlock?: boolean } = {}
+): boolean {
   if (!isTtsSupported()) return false;
   if (currentlySpeakingKey === key) {
     stopSpeaking();
@@ -296,10 +369,12 @@ export function toggleSpeakText(key: string, rawText: string, target: { bot?: st
   const spoken = cleanTextForSpeech(rawText);
   if (!spoken) return false;
   const gen = generation;
+  ensurePlaybackSession();
   if (typeof Audio === "undefined" || (!target.bot && !target.voice)) return speakWithDevice(key, spoken, gen);
-  const el = unlockAudio();
+  const el = target.skipUnlock ? (audioEl ?? (audioEl = new Audio())) : unlockAudio();
   notify(key);
-  void speakWithServer(key, spoken, target, gen, el).catch(() => {
+  const serverTarget = { ...(target.bot ? { bot: target.bot } : {}), ...(target.voice ? { voice: target.voice } : {}) };
+  void speakWithServer(key, spoken, serverTarget, gen, el).catch(() => {
     if (gen !== generation) return;
     releaseAudio();
     speakWithDevice(key, spoken, gen);

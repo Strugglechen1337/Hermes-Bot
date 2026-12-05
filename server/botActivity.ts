@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -87,13 +88,44 @@ export function classifyWork(
   return { kind: "user" };
 }
 
+const newestRowCache = new Map<string, { mtimeMs: number; size: number; row: NewestRow | null }>();
+
+function dbStamp(dbPath: string): { mtimeMs: number; size: number } | null {
+  try {
+    let mtimeMs = 0;
+    let size = 0;
+    const base = fs.statSync(dbPath);
+    mtimeMs = Math.max(mtimeMs, base.mtimeMs);
+    size += base.size;
+    for (const suffix of ["-wal", "-shm"]) {
+      try {
+        const st = fs.statSync(`${dbPath}${suffix}`);
+        mtimeMs = Math.max(mtimeMs, st.mtimeMs);
+        size += st.size;
+      } catch {
+        // optional WAL/SHM
+      }
+    }
+    return { mtimeMs, size };
+  } catch {
+    return null;
+  }
+}
+
 async function newestMessage(dbPath: string): Promise<NewestRow | null> {
+  const stamp = dbStamp(dbPath);
+  if (stamp) {
+    const cached = newestRowCache.get(dbPath);
+    if (cached && cached.mtimeMs === stamp.mtimeMs && cached.size === stamp.size) {
+      return cached.row;
+    }
+  }
   const sql =
     "SELECT m.timestamp AS ts, m.role AS role, m.finish_reason AS fr, s.source AS source, s.title AS title, " +
     "(SELECT substr(u.content,1,240) FROM messages u WHERE u.session_id = m.session_id AND u.role = 'user' ORDER BY u.id DESC LIMIT 1) AS lastUser " +
     "FROM messages m JOIN sessions s ON s.id = m.session_id WHERE COALESCE(s.source, '') <> 'oneshot' ORDER BY m.id DESC LIMIT 1";
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-json", dbPath, sql], {
+    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-cmd", ".timeout 2000", "-json", dbPath, sql], {
       timeout: 3000,
       maxBuffer: 16 * 1024,
     });
@@ -106,15 +138,22 @@ async function newestMessage(dbPath: string): Promise<NewestRow | null> {
       lastUser?: string;
     }[];
     const row = rows[0];
-    if (!row || typeof row.ts !== "number") return null;
-    return {
-      seconds: row.ts,
-      source: String(row.source || ""),
-      lastUser: String(row.lastUser || ""),
-      title: row.title || undefined,
-      role: row.role || undefined,
-      finishReason: row.fr || undefined,
-    };
+    const parsed: NewestRow | null =
+      !row || typeof row.ts !== "number"
+        ? null
+        : {
+            seconds: row.ts,
+            source: String(row.source || ""),
+            lastUser: String(row.lastUser || ""),
+            title: row.title || undefined,
+            role: row.role || undefined,
+            finishReason: row.fr || undefined,
+          };
+    if (stamp) {
+      if (newestRowCache.size > 100) newestRowCache.clear();
+      newestRowCache.set(dbPath, { mtimeMs: stamp.mtimeMs, size: stamp.size, row: parsed });
+    }
+    return parsed;
   } catch {
     return null;
   }

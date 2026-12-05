@@ -66,6 +66,8 @@ export class HermesWsClient {
 
   private resumeListenerInstalled = false;
 
+  private connectingSince = 0;
+
   /**
    * iOS suspends the PWA when the user switches to another app (e.g. to read an SMS code).
    * On return, reconnect immediately instead of waiting for the backoff timer so the
@@ -77,7 +79,22 @@ export class HermesWsClient {
     const onResume = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (!this.shouldReconnect) return;
-      if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        // Probe half-open TCP sockets after iOS standby/network roaming and force teardown on timeout
+        const activeWs = this.ws;
+        this.call("gateway.ping", {}, 4_000).catch(() => {
+          if (this.ws === activeWs) {
+            this.forceTearDown(activeWs, "resume_ping_timeout");
+          }
+        });
+        return;
+      }
+      if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
+        if (Date.now() - this.connectingSince > 6_000) {
+          this.forceTearDown(this.ws, "connecting_timeout");
+        }
+        return;
+      }
       this.reconnectAttempt = 0;
       if (this.reconnectTimer) {
         clearTimeout(this.reconnectTimer);
@@ -88,6 +105,23 @@ export class HermesWsClient {
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("pageshow", onResume);
     window.addEventListener("online", onResume);
+  }
+
+  private forceTearDown(targetWs: WebSocket, reason: string): void {
+    if (this.ws !== targetWs) return;
+    this.ws = null;
+    this.clearTimers();
+    this.rejectAllPending("Gateway-Verbindung unterbrochen");
+    try {
+      targetWs.close(4000, reason);
+    } catch {
+      // ignore
+    }
+    this.setState("disconnected");
+    if (this.shouldReconnect) {
+      this.reconnectAttempt = 0;
+      this.openSocket();
+    }
   }
 
   connect(): void {
@@ -140,6 +174,7 @@ export class HermesWsClient {
 
   private openSocket(): void {
     this.clearTimers();
+    this.connectingSince = Date.now();
     this.setState("connecting");
 
     const ws = new WebSocket(this.buildWsUrl());
@@ -258,9 +293,13 @@ export class HermesWsClient {
   private startHeartbeat(): void {
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => {
-      if (this.ws?.readyState === WebSocket.OPEN) {
+      const activeWs = this.ws;
+      if (activeWs?.readyState === WebSocket.OPEN) {
         this.call("gateway.ping", {}, 10_000).catch(() => {
-          // Heartbeat timeout triggers socket teardown on next tick
+          // Tear down half-open/zombie WebSocket immediately so reconnect kicks in
+          if (this.ws === activeWs) {
+            this.forceTearDown(activeWs, "heartbeat_timeout");
+          }
         });
       }
     }, 25_000);

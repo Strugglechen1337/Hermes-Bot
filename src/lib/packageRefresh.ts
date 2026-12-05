@@ -41,7 +41,7 @@ export function pickPackageRefreshJobs(
   const packageBotSet = new Set((options.packageBots || []).filter(Boolean));
 
   const eligible = jobs.filter((job) => {
-    if (!job.enabled) return false;
+    if (!job.enabled || job.state === "paused") return false;
     const profile = packageJobProfile(job);
     if (allowedSet && !allowedSet.has(profile)) return false;
     return true;

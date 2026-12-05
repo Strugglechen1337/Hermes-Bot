@@ -40,12 +40,15 @@ export function saveSoundPrefs(prefs: SoundPrefs): void {
 let ctx: AudioContext | null = null;
 let lastReceiveAt = 0;
 let suspendTimer: number | null = null;
+let playbackSessionLocks = 0;
 
 /**
  * Tell iOS Safari 17+ to mix short UI sounds with background media (CarPlay, Spotify, Podcasts)
  * instead of stealing the exclusive playback audio session and pausing music.
+ * Never downgrades while an active TTS/audio/video playback lock is held.
  */
-export function setAmbientAudioSession(): void {
+export function setAmbientAudioSession(force = false): void {
+  if (!force && playbackSessionLocks > 0) return;
   try {
     const nav = typeof navigator !== "undefined" ? (navigator as unknown as { audioSession?: { type?: string } }) : null;
     if (nav?.audioSession && nav.audioSession.type !== "ambient") {
@@ -58,7 +61,7 @@ export function setAmbientAudioSession(): void {
 
 /**
  * Temporarily switch iOS Safari 17+ audioSession to "playback" when the user explicitly
- * taps Play on an audio/MP3 file so playback is audible even if the Silent Switch is on.
+ * taps Play on an audio/MP3/video file or TTS so playback is audible even if the Silent Switch is on.
  */
 export function setPlaybackAudioSession(): void {
   try {
@@ -69,6 +72,21 @@ export function setPlaybackAudioSession(): void {
   } catch {
     // unsupported browser
   }
+}
+
+/** Ref-counted playback lock so concurrent players or UI ticks don't cancel each other's audio session. */
+export function acquirePlaybackAudioSession(): () => void {
+  playbackSessionLocks += 1;
+  setPlaybackAudioSession();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    playbackSessionLocks = Math.max(0, playbackSessionLocks - 1);
+    if (playbackSessionLocks === 0) {
+      setAmbientAudioSession();
+    }
+  };
 }
 
 function getContext(): AudioContext | null {

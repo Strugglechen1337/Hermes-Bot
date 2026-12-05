@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
@@ -50,14 +51,27 @@ export function cleanRelativePath(input: string): string | null {
   return parts.join("/");
 }
 
-/** Resolves a clean relative path inside the root, rejecting symlinks that leave it. */
+/** Resolves a clean relative path inside the root, rejecting symlinks (including dangling symlinks) that leave it. */
 export function resolveInside(root: string, rel: string): string | null {
   const clean = cleanRelativePath(rel);
   if (clean === null) return null;
-  const target = path.join(root, ...clean.split("/").filter(Boolean));
+  const segments = clean.split("/").filter(Boolean);
+  const target = path.join(root, ...segments);
   if (target !== root && !target.startsWith(root + path.sep)) return null;
   try {
     const realRoot = fs.realpathSync(root);
+    // Reject any symlink component along the path — including dangling symlinks at the leaf
+    let cur = root;
+    for (const seg of segments) {
+      cur = path.join(cur, seg);
+      try {
+        const lst = fs.lstatSync(cur);
+        if (lst.isSymbolicLink()) return null;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === "ENOENT") break;
+        return null;
+      }
+    }
     let probe = target;
     while (!fs.existsSync(probe) && probe !== root) probe = path.dirname(probe);
     const realProbe = fs.realpathSync(probe);
@@ -252,7 +266,14 @@ export async function handlePocketFilesRoute(
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
     });
-    fs.createReadStream(target).pipe(res);
+    const stream = fs.createReadStream(target);
+    res.on("close", () => {
+      if (!stream.destroyed) stream.destroy();
+    });
+    stream.on("error", () => {
+      if (!res.writableEnded) res.destroy();
+    });
+    stream.pipe(res);
     return true;
   }
 
@@ -272,15 +293,51 @@ export async function handlePocketFilesRoute(
       sendJson(res, 409, { error: "is_directory" });
       return true;
     }
-    const body = await readBody(req, MAX_UPLOAD_BYTES);
-    if (!body) {
+    const declared = Number(req.headers["content-length"] || 0);
+    if (declared > MAX_UPLOAD_BYTES) {
       sendJson(res, 413, { error: "too_large", detail: "Datei ist größer als 50 MB." });
       return true;
     }
+    // Stream upload to a temporary file and atomically rename so large files don't spike RAM or block the event loop
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, body, { mode: 0o664 });
-    sendJson(res, 200, { ok: true, path: clean, size: body.length });
-    return true;
+    const tmpTarget = path.join(path.dirname(target), `.upload-${process.pid}-${crypto.randomBytes(6).toString("hex")}.tmp`);
+    const ws = fs.createWriteStream(tmpTarget, { mode: 0o664 });
+    let total = 0;
+    let tooLarge = false;
+    try {
+      for await (const chunk of req) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        total += buf.length;
+        if (total > MAX_UPLOAD_BYTES) {
+          tooLarge = true;
+          break;
+        }
+        if (!ws.write(buf)) {
+          await new Promise<void>((resolve, reject) => {
+            ws.once("drain", resolve);
+            ws.once("error", reject);
+          });
+        }
+      }
+      await new Promise<void>((resolve, reject) => {
+        ws.once("finish", resolve);
+        ws.once("error", reject);
+        ws.end();
+      });
+      if (tooLarge) {
+        fs.rmSync(tmpTarget, { force: true });
+        sendJson(res, 413, { error: "too_large", detail: "Datei ist größer als 50 MB." });
+        return true;
+      }
+      fs.renameSync(tmpTarget, target);
+      sendJson(res, 200, { ok: true, path: clean, size: total });
+      return true;
+    } catch {
+      ws.destroy();
+      fs.rmSync(tmpTarget, { force: true });
+      if (!res.headersSent) sendJson(res, 500, { error: "upload_failed", detail: "Upload fehlgeschlagen." });
+      return true;
+    }
   }
 
   if (method === "POST") {

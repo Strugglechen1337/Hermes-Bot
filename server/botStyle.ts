@@ -12,7 +12,7 @@ import { isSameOriginRequest } from "./security.js";
  * in plain words that it only changes tone and wording.
  */
 export const STYLE_HEADING = "## Schreibstil (von Hermes Bots verwaltet)";
-const MARKER_RE = /<!--\s*hermes-pocket-style:\s*(\{[^}]*\})\s*-->/;
+const MARKER_RE = /<!--\s*hermes-pocket-style:\s*(\{[\s\S]*?\})\s*-->/;
 
 export type StyleTone = "standard" | "professionell" | "herzlich" | "verspielt" | "knapp" | "eigen";
 export type StyleLength = "kurz" | "normal" | "ausfuehrlich";
@@ -158,7 +158,9 @@ export function setBotStyle(
   if (next === current.replace(/\r\n/g, "\n") || next.trim() === current.trim()) return { ok: true, changed: false, style };
   const stamp = new Date(opts.now ?? Date.now()).toISOString().replace(/[-:T]/g, "").slice(0, 14);
   fs.writeFileSync(`${file}.bak-style-${stamp}`, current, "utf8");
-  fs.writeFileSync(file, next, "utf8");
+  const tmpFile = `${file}.tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmpFile, next, "utf8");
+  fs.renameSync(tmpFile, file);
   // keep only the newest few style backups
   try {
     const dir = path.dirname(file);

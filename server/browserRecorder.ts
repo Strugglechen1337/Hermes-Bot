@@ -75,12 +75,20 @@ class Recording {
   private timer: NodeJS.Timeout;
   private stopped = false;
 
-  constructor(private readonly cdpPort: number) {
+  constructor(
+    private readonly cdpPort: number,
+    private readonly onAutoStop?: () => void
+  ) {
     void this.scan();
     this.timer = setInterval(() => {
-      if (Date.now() - this.startedAt > MAX_MS) this.stop();
-      else void this.scan();
+      if (Date.now() - this.startedAt > MAX_MS) {
+        this.stop();
+        this.onAutoStop?.();
+      } else {
+        void this.scan();
+      }
     }, 2000);
+    this.timer.unref?.();
   }
 
   private push(step: Omit<RecordedStep, "t">) {
@@ -89,10 +97,16 @@ class Recording {
   }
 
   private async scan() {
+    if (this.stopped) return;
     try {
-      const res = await fetch(`http://127.0.0.1:${this.cdpPort}/json/list`);
+      const res = await fetch(`http://127.0.0.1:${this.cdpPort}/json/list`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (this.stopped) return;
       const targets = (await res.json()) as CdpTarget[];
+      if (this.stopped) return;
       for (const t of targets) {
+        if (this.stopped) return;
         if (t.type !== "page" || !t.id || !t.webSocketDebuggerUrl || this.sockets.has(t.id)) continue;
         this.attach(t);
       }
@@ -165,7 +179,10 @@ const active = new Map<number, Recording>();
 
 export function startRecording(cdpPort: number): void {
   active.get(cdpPort)?.stop();
-  active.set(cdpPort, new Recording(cdpPort));
+  const rec = new Recording(cdpPort, () => {
+    if (active.get(cdpPort) === rec) active.delete(cdpPort);
+  });
+  active.set(cdpPort, rec);
 }
 
 export function isRecording(cdpPort: number): boolean {

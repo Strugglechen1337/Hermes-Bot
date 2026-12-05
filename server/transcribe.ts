@@ -28,6 +28,32 @@ let pendingQueue: Array<{
   reject: (err: Error) => void;
 }> = [];
 
+function killWorker(proc: ChildProcessWithoutNullStreams | null, signal: NodeJS.Signals = "SIGTERM"): void {
+  if (!proc) return;
+  if (workerProc === proc) {
+    workerProc = null;
+    workerReady = false;
+    workerBuffer = "";
+  }
+  try {
+    if (!proc.killed) proc.kill(signal);
+  } catch {
+    // ignore
+  }
+}
+
+export function stopTranscribeWorker(): void {
+  if (workerIdleTimer) {
+    clearTimeout(workerIdleTimer);
+    workerIdleTimer = null;
+  }
+  const proc = workerProc;
+  killWorker(proc, "SIGTERM");
+  while (pendingQueue.length > 0) {
+    pendingQueue.shift()?.reject(new Error("Server wird beendet."));
+  }
+}
+
 function touchWorkerIdleTimer(): void {
   if (workerIdleTimer) {
     clearTimeout(workerIdleTimer);
@@ -36,14 +62,7 @@ function touchWorkerIdleTimer(): void {
   workerIdleTimer = setTimeout(() => {
     workerIdleTimer = null;
     if (workerProc && !workerProc.killed && pendingQueue.length === 0) {
-      try {
-        workerProc.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
-      workerProc = null;
-      workerReady = false;
-      workerBuffer = "";
+      killWorker(workerProc, "SIGTERM");
     }
   }, STT_IDLE_SHUTDOWN_MS);
   workerIdleTimer.unref?.();
@@ -71,7 +90,23 @@ function ensureWorker(pythonBin: string, workerScript: string): ChildProcessWith
   });
   workerProc = proc;
 
+  // Drain stderr continuously so faster-whisper/ctranslate2 logs can never fill the 64 KB pipe buffer and deadlock
+  proc.stderr.resume();
+  proc.stdin.on("error", () => {
+    // Broken pipe is handled by proc exit/error below
+  });
+  proc.on("error", (err) => {
+    if (workerProc !== proc) return;
+    workerProc = null;
+    workerReady = false;
+    workerBuffer = "";
+    while (pendingQueue.length > 0) {
+      pendingQueue.shift()?.reject(new Error(`STT-Worker Fehler: ${err.message}`));
+    }
+  });
+
   proc.stdout.on("data", (chunk: Buffer) => {
+    if (workerProc !== proc) return;
     workerBuffer += chunk.toString("utf8");
     let nl = workerBuffer.indexOf("\n");
     while (nl !== -1) {
@@ -108,8 +143,10 @@ function ensureWorker(pythonBin: string, workerScript: string): ChildProcessWith
   });
 
   proc.on("exit", () => {
+    if (workerProc !== proc) return;
     workerProc = null;
     workerReady = false;
+    workerBuffer = "";
     while (pendingQueue.length > 0) {
       pendingQueue.shift()?.reject(new Error("STT-Worker beendet."));
     }
@@ -126,24 +163,45 @@ function runLocalTranscribe(
 ): Promise<{ ok: boolean; transcript?: string; provider?: string; error?: string }> {
   const proc = ensureWorker(pythonBin, workerScript);
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error("Transkription hat zu lange gedauert."));
-    }, workerReady ? 30_000 : 120_000);
-
-    pendingQueue.push({
-      resolve: (v) => {
+    let settled = false;
+    const waiter = {
+      resolve: (v: { ok: boolean; transcript?: string; provider?: string; error?: string }) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         touchWorkerIdleTimer();
         resolve(v);
       },
-      reject: (e) => {
+      reject: (e: Error) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         touchWorkerIdleTimer();
         reject(e);
       },
-    });
+    };
+    const timer = setTimeout(() => {
+      const idx = pendingQueue.indexOf(waiter);
+      if (idx !== -1) pendingQueue.splice(idx, 1);
+      waiter.reject(new Error("Transkription hat zu lange gedauert."));
+      // Kill the wedged worker so late stdout replies never desynchronize subsequent requests
+      if (workerProc === proc) {
+        killWorker(proc, "SIGKILL");
+        while (pendingQueue.length > 0) {
+          pendingQueue.shift()?.reject(new Error("STT-Worker neu gestartet."));
+        }
+      }
+    }, workerReady ? 30_000 : 120_000);
+
+    pendingQueue.push(waiter);
     touchWorkerIdleTimer();
-    proc.stdin.write(`${JSON.stringify({ path: audioPath, language })}\n`);
+    try {
+      proc.stdin.write(`${JSON.stringify({ path: audioPath, language })}\n`);
+    } catch (err) {
+      const idx = pendingQueue.indexOf(waiter);
+      if (idx !== -1) pendingQueue.splice(idx, 1);
+      waiter.reject(err instanceof Error ? err : new Error("STT-Worker nicht erreichbar."));
+    }
   });
 }
 
@@ -274,6 +332,7 @@ export async function handlePocketTranscribeRoute(
           ...(req.headers.cookie ? { Cookie: String(req.headers.cookie) } : {}),
         },
         body: new Uint8Array(rawBody),
+        signal: AbortSignal.timeout(45_000),
       }
     );
     const buf = Buffer.from(await upstreamRes.arrayBuffer());

@@ -66,9 +66,22 @@ export function isAllowedHermesPath(method: string, pathname: string): boolean {
   if (pathname.includes("..") || pathname.includes("\\") || pathname.includes("\0")) {
     return false;
   }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  if (decoded.includes("..") || decoded.includes("\\") || decoded.includes("\0")) {
+    return false;
+  }
+  // Reject percent-encoded path separators (%2f / %5c) that could cross route segments after upstream decoding
+  if (/%2f|%5c/i.test(pathname)) {
+    return false;
+  }
   const upper = method.toUpperCase();
   return ALLOWED_HTTP_RULES.some(
-    (rule) => rule.methods.has(upper) && rule.pattern.test(pathname)
+    (rule) => rule.methods.has(upper) && rule.pattern.test(pathname) && rule.pattern.test(decoded)
   );
 }
 

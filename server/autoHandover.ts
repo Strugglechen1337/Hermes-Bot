@@ -191,10 +191,14 @@ async function inspectMainChat(bot: string): Promise<{
     "AND COALESCE((SELECT substr(f.content,1,13) FROM messages f WHERE f.session_id = s.id AND f.role = 'user' ORDER BY f.id LIMIT 1),'') <> 'Message from ')) " +
     "ORDER BY COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at) DESC LIMIT 1";
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-separator", "\u001f", dbPath, sql], {
-      timeout: 3000,
-      maxBuffer: 65536,
-    });
+    const { stdout } = await execFileAsync(
+      "sqlite3",
+      ["-readonly", "-cmd", ".timeout 2000", "-separator", "\u001f", dbPath, sql],
+      {
+        timeout: 3000,
+        maxBuffer: 65536,
+      }
+    );
     const line = (stdout || "").replace(/\r?\n$/, "");
     if (!line) return null;
     const [sessionId = "", countStr = "0", tsStr = "0", lastRole = "", lastContent = ""] = line.split("\u001f");
@@ -234,7 +238,11 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
   const state = loadAutoHandoverState(dataDir);
   if (!state.enabled) return [];
 
-  const pendingBots = new Set(visibleApprovals(loadApprovals(dataDir), nowMs).map((a) => a.bot));
+  const pendingBots = new Set(
+    visibleApprovals(loadApprovals(dataDir), nowMs)
+      .filter((a) => a.status === "pending")
+      .map((a) => a.bot)
+  );
   const profiles = listProfileNames();
   const events: AutoHandoverEvent[] = [];
   let executed = 0;
@@ -317,8 +325,19 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
     }
   }
 
-  state.lastRunAt = nowMs;
-  saveAutoHandoverState(state, dataDir);
+  // Reload fresh state before saving so concurrent PATCH edits (e.g. enabled: false) are preserved
+  const freshState = loadAutoHandoverState(dataDir);
+  const mergedHanded = Array.from(new Set([...freshState.handedOverSessionIds, ...state.handedOverSessionIds]));
+  const mergedHistory = [...freshState.history, ...events];
+  saveAutoHandoverState(
+    {
+      ...freshState,
+      lastRunAt: nowMs,
+      handedOverSessionIds: mergedHanded,
+      history: mergedHistory,
+    },
+    dataDir
+  );
   return events;
 }
 
@@ -340,6 +359,8 @@ export function startAutoHandover(): { stop: () => void } {
     running = true;
     try {
       await runAutoHandoverPass(now.getTime());
+    } catch (err) {
+      console.error("[hermes-pocket] auto-handover tick error:", err instanceof Error ? err.message : String(err));
     } finally {
       running = false;
     }

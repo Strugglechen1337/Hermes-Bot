@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import {
   isTtsSupported,
+  primeAudio,
   stopSpeaking,
   subscribeTtsState,
   toggleSpeakText,
@@ -1814,8 +1815,11 @@ export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClos
     return () => window.removeEventListener("message", onMessage);
   }, [currentPage]);
 
+  const mountedRef = useRef(true);
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       stopSpeaking();
     };
   }, []);
@@ -1828,6 +1832,8 @@ export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClos
       stopSpeaking();
       return;
     }
+    // Synchronously unlock iOS audio inside the user gesture before awaiting fetch()
+    primeAudio();
     setLoadingTts(true);
     try {
       let spokenText = currentPage.summary
@@ -1839,11 +1845,13 @@ export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClos
         const extracted = extractReadableTextFromBriefingHtml(html, spokenText, true);
         if (extracted) spokenText = extracted;
       }
-      toggleSpeakText(ttsKey, spokenText, { bot: "nova-chief" });
+      if (!mountedRef.current) return;
+      toggleSpeakText(ttsKey, spokenText, { bot: "nova-chief", skipUnlock: true });
     } catch {
-      toggleSpeakText(ttsKey, currentPage.summary || currentPage.title, { bot: "nova-chief" });
+      if (!mountedRef.current) return;
+      toggleSpeakText(ttsKey, currentPage.summary || currentPage.title, { bot: "nova-chief", skipUnlock: true });
     } finally {
-      setLoadingTts(false);
+      if (mountedRef.current) setLoadingTts(false);
     }
   };
 

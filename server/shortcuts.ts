@@ -40,7 +40,9 @@ export function rotateShortcutToken(): string {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const token = crypto.randomBytes(32).toString("hex");
   const tokenPath = getShortcutTokenPath();
-  fs.writeFileSync(tokenPath, `${token}\n`, { mode: 0o600 });
+  const tmpPath = `${tokenPath}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+  fs.writeFileSync(tmpPath, `${token}\n`, { mode: 0o600 });
+  fs.renameSync(tmpPath, tokenPath);
   return token;
 }
 
@@ -100,8 +102,12 @@ function runHermesShortcutPrompt(botName: string, prompt: string): Promise<strin
     const bin = resolveHermesBinary();
     const args = ["chat", "-q", prompt, "--quiet"];
     const env: NodeJS.ProcessEnv = { ...process.env };
+    const hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
     if (botName && botName !== "default") {
       env.HERMES_PROFILE = botName;
+      env.HERMES_HOME = path.join(hermesHome, "profiles", botName);
+    } else {
+      env.HERMES_HOME = hermesHome;
     }
     execFile(
       bin,

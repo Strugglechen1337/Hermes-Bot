@@ -163,7 +163,12 @@ function ensureStore(): PushStoreFile {
         return loaded;
       }
     } catch {
-      // Regenerate corrupted store
+      // Preserve corrupted file for diagnosis before regenerating
+      try {
+        fs.copyFileSync(storePath, `${storePath}.corrupt-${Date.now()}`);
+      } catch {
+        // ignore backup error
+      }
     }
   }
 
@@ -195,6 +200,36 @@ export function setBotPrivateInPushStore(profileName: string, isPrivate: boolean
   saveStore(store);
 }
 
+function hasPrivateFlagInProfileYaml(profText: string): boolean {
+  const lines = profText.split(/\r?\n/);
+  let pocketIndent: number | null = null;
+  for (const line of lines) {
+    if (/^\s*(?:#.*)?$/.test(line)) continue;
+    const indent = line.match(/^(\s*)/)?.[1].length ?? 0;
+    if (pocketIndent !== null) {
+      if (indent <= pocketIndent) {
+        pocketIndent = null;
+      } else if (/^\s*private\s*:\s*true\b/i.test(line)) {
+        return true;
+      }
+    }
+    if (pocketIndent === null && /^\s*hermes-pocket\s*:/i.test(line)) {
+      pocketIndent = indent;
+    }
+  }
+  return false;
+}
+
+const privateFlagCache = new Map<string, { cfgMtime: number; profMtime: number; value: boolean }>();
+
+function safeMtimeMs(filePath: string): number {
+  try {
+    return fs.statSync(filePath).mtimeMs;
+  } catch {
+    return -1;
+  }
+}
+
 /**
  * Checks whether a profile is isolated in the Private Bot Vault either via the
  * push store mirror or directly on disk in Hermes profile config/metadata.
@@ -210,19 +245,31 @@ export function isBotPrivateOnServer(botName: string, store?: PushStoreFile): bo
     const hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
     const profileDir = path.join(hermesHome, "profiles", clean);
     const configPath = path.join(profileDir, "config.yaml");
-    if (fs.existsSync(configPath)) {
+    const profileYamlPath = path.join(profileDir, "profile.yaml");
+    const cfgMtime = safeMtimeMs(configPath);
+    const profMtime = safeMtimeMs(profileYamlPath);
+    const cacheKey = `${hermesHome}\0${clean}`;
+    const cached = privateFlagCache.get(cacheKey);
+    if (cached && cached.cfgMtime === cfgMtime && cached.profMtime === profMtime) {
+      return cached.value;
+    }
+
+    let isPrivate = false;
+    if (cfgMtime >= 0) {
       const cfgText = fs.readFileSync(configPath, "utf8");
       if (/^\s*bot_mode_protocol\s*:\s*false\b/m.test(cfgText)) {
-        return true;
+        isPrivate = true;
       }
     }
-    const profileYamlPath = path.join(profileDir, "profile.yaml");
-    if (fs.existsSync(profileYamlPath)) {
+    if (!isPrivate && profMtime >= 0) {
       const profText = fs.readFileSync(profileYamlPath, "utf8");
-      if (/hermes-pocket[\s\S]{0,120}\bprivate\s*:\s*true\b/m.test(profText)) {
-        return true;
+      if (hasPrivateFlagInProfileYaml(profText)) {
+        isPrivate = true;
       }
     }
+    if (privateFlagCache.size > 200) privateFlagCache.clear();
+    privateFlagCache.set(cacheKey, { cfgMtime, profMtime, value: isPrivate });
+    return isPrivate;
   } catch {
     // Non-fatal
   }
@@ -260,7 +307,9 @@ function saveStore(store: PushStoreFile): void {
   const dir = getPushDataDir();
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const storePath = getStorePath();
-  fs.writeFileSync(storePath, JSON.stringify(store, null, 2), { mode: 0o600 });
+  const tmpPath = `${storePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+  fs.writeFileSync(tmpPath, JSON.stringify(store, null, 2), { mode: 0o600 });
+  fs.renameSync(tmpPath, storePath);
   persistBotToken(store.botPushToken);
   cachedStore = store;
   cachedStorePath = storePath;
@@ -285,6 +334,7 @@ export async function verifyHermesSession(req: IncomingMessage, config: ServerCo
         "User-Agent": "hermes-pocket-bff/0.1",
       },
       redirect: "manual",
+      signal: AbortSignal.timeout(8_000),
     });
     return res.ok;
   } catch {
@@ -476,7 +526,13 @@ export async function handlePocketPushRoute(
 
   // Bot picture for the notification icon (loaded by the service worker with the user's session).
   if (pathname.startsWith("/api/pocket/push/avatar/") && method === "GET") {
-    const bot = decodeURIComponent(pathname.slice("/api/pocket/push/avatar/".length)).trim();
+    let bot = "";
+    try {
+      bot = decodeURIComponent(pathname.slice("/api/pocket/push/avatar/".length)).trim();
+    } catch {
+      sendJson(res, 400, { error: "bad_request" });
+      return true;
+    }
     const file = bot && !isBotPrivateOnServer(bot, store) ? findBotAvatarFile(bot) : null;
     if (!file) {
       sendJson(res, 404, { error: "not_found" });
@@ -485,7 +541,14 @@ export async function handlePocketPushRoute(
     const ext = path.extname(file).toLowerCase();
     const type = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
     res.writeHead(200, { "Content-Type": type, "Cache-Control": "private, max-age=3600" });
-    fs.createReadStream(file).pipe(res);
+    const stream = fs.createReadStream(file);
+    res.on("close", () => {
+      if (!stream.destroyed) stream.destroy();
+    });
+    stream.on("error", () => {
+      if (!res.writableEnded) res.destroy();
+    });
+    stream.pipe(res);
     return true;
   }
 

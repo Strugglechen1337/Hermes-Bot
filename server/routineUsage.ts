@@ -37,7 +37,7 @@ export interface CronSessionRow {
 
 /** Hermes titles a routine's run "<routine name> · Nov 30 14:01": the name without the time stamp. */
 export function routineNameFromTitle(title: string): string {
-  return title.replace(/\s·\s[A-Z][a-z]{2}\s\d{1,2}\s\d{1,2}:\d{2}$/, "").trim();
+  return title.replace(/\s·\s[^\s·]+\.?\s\d{1,2}(?:,?\s\d{4})?\s\d{1,2}:\d{2}$/, "").trim();
 }
 
 export function usageFromRows(rows: CronSessionRow[]): Record<string, RoutineUsage> {
@@ -66,10 +66,14 @@ async function readProfileRows(hermesHome: string, profile: string): Promise<Cro
     "AND TRIM(COALESCE(m.content,'')) <> '' ORDER BY m.id DESC LIMIT 1),''), char(10), ' ') " +
     `FROM sessions s WHERE s.source = 'cron' AND s.started_at > strftime('%s','now','-${DAYS} days')`;
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-separator", SEP, dbPathForProfile(hermesHome, profile), sql], {
-      timeout: 5000,
-      maxBuffer: 4 * 1024 * 1024,
-    });
+    const { stdout } = await execFileAsync(
+      "sqlite3",
+      ["-readonly", "-cmd", ".timeout 2000", "-separator", SEP, dbPathForProfile(hermesHome, profile), sql],
+      {
+        timeout: 5000,
+        maxBuffer: 4 * 1024 * 1024,
+      }
+    );
     return (stdout || "")
       .split(/\r?\n/)
       .filter(Boolean)

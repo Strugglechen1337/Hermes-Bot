@@ -29,6 +29,11 @@ export const Sheet: React.FC<SheetProps> = ({ open, onClose, ariaLabelledBy, chi
     if (open) {
       setMounted(true);
       setClosing(false);
+      // Reset any prior drag transform when reopening within the close animation window
+      if (sheetRef.current) {
+        sheetRef.current.style.transition = "";
+        sheetRef.current.style.transform = "";
+      }
       return;
     }
     if (!mounted) return;
@@ -40,11 +45,27 @@ export const Sheet: React.FC<SheetProps> = ({ open, onClose, ariaLabelledBy, chi
     return () => window.clearTimeout(t);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const dragCloseTimerRef = useRef<number | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    return () => {
+      if (dragCloseTimerRef.current !== null) window.clearTimeout(dragCloseTimerRef.current);
+    };
+  }, []);
+
   if (!mounted) return null;
 
   const onGrabStart = (e: React.TouchEvent) => {
+    if (dragCloseTimerRef.current !== null) {
+      window.clearTimeout(dragCloseTimerRef.current);
+      dragCloseTimerRef.current = null;
+    }
     dragRef.current = { startY: e.touches[0].clientY, dy: 0 };
-    if (sheetRef.current) sheetRef.current.style.transition = "none";
+    if (sheetRef.current) {
+      sheetRef.current.style.animation = "none";
+      sheetRef.current.style.transition = "none";
+    }
   };
   const onGrabMove = (e: React.TouchEvent) => {
     const drag = dragRef.current;
@@ -60,7 +81,17 @@ export const Sheet: React.FC<SheetProps> = ({ open, onClose, ariaLabelledBy, chi
     el.style.transition = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
     if (drag.dy > DRAG_CLOSE_PX) {
       el.style.transform = "translate3d(0, 100%, 0)";
-      window.setTimeout(onClose, 160);
+      dragCloseTimerRef.current = window.setTimeout(() => {
+        dragCloseTimerRef.current = null;
+        onClose();
+        // If onClose was blocked (e.g. sheet busy saving), snap back on screen instead of trapping the backdrop
+        window.setTimeout(() => {
+          if (openRef.current && sheetRef.current) {
+            sheetRef.current.style.transition = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
+            sheetRef.current.style.transform = "";
+          }
+        }, 60);
+      }, 160);
     } else {
       el.style.transform = "";
     }

@@ -32,6 +32,16 @@ export function keepOlderMessages(prev: HermesChatMessage[], fresh: HermesChatMe
   if (fresh.length === 0) return prev;
   const freshOldest = oldestRowId(fresh);
   if (freshOldest !== null) {
+    // Preserve every message before the first item in `prev` whose numeric row_id >= freshOldest.
+    // This keeps BOTH previously paged numeric older messages AND earlier synthetic-ID WS messages
+    // intact across the 2nd, 3rd, and subsequent background REST syncs.
+    const cutIdx = prev.findIndex((m) => {
+      const id = rowId(m);
+      return id !== null && id >= freshOldest;
+    });
+    if (cutIdx > 0) {
+      return [...prev.slice(0, cutIdx), ...fresh];
+    }
     const olderById = prev.filter((m) => {
       const id = rowId(m);
       return id !== null && id < freshOldest;
@@ -64,9 +74,15 @@ export function keepOlderMessages(prev: HermesChatMessage[], fresh: HermesChatMe
 /** From a page loaded further back: only the messages older than the oldest one already shown. */
 export function olderThanShown(shown: HermesChatMessage[], page: HermesChatMessage[]): HermesChatMessage[] {
   const oldest = oldestRowId(shown);
-  if (oldest === null) return [];
-  return page.filter((m) => {
-    const id = rowId(m);
-    return id !== null && id < oldest;
-  });
+  if (oldest !== null) {
+    return page.filter((m) => {
+      const id = rowId(m);
+      return id !== null && id < oldest;
+    });
+  }
+  // Fallback when shown only has synthetic WS IDs: drop items matching the head of `shown`
+  if (shown.length === 0) return page;
+  const head = shown[0];
+  const idx = page.findIndex((m) => sameAnchorMessage(m, head));
+  return idx > 0 ? page.slice(0, idx) : [];
 }

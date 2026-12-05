@@ -55,16 +55,18 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
     }
   }, [open, loadJobs]);
 
+  const isJobActive = (job: HermesCronJob) => job.enabled !== false && job.state !== "paused";
+
   async function handleToggle(job: HermesCronJob) {
     if (busyJobId) return;
-    if (job.enabled) {
+    if (isJobActive(job)) {
       // Pausing is immediately safe
       setBusyJobId(job.id);
       setError(null);
       try {
         await pauseCronJob(job.id, profileName);
         setJobs((prev) =>
-          prev.map((j) => (j.id === job.id ? { ...j, enabled: false } : j))
+          prev.map((j) => (j.id === job.id ? { ...j, enabled: false, state: "paused" } : j))
         );
       } catch (err) {
         setError(
@@ -88,7 +90,7 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
     try {
       await resumeCronJob(job.id, profileName);
       setJobs((prev) =>
-        prev.map((j) => (j.id === job.id ? { ...j, enabled: true } : j))
+        prev.map((j) => (j.id === job.id ? { ...j, enabled: true, state: "scheduled" } : j))
       );
     } catch (err) {
       setError(
@@ -152,6 +154,7 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
             {jobs.map((job) => {
               const title = job.name || job.id;
               const isBusy = busyJobId === job.id;
+              const active = isJobActive(job);
               return (
                 <div key={job.id} className="routine-toggle-row" role="listitem">
                   <div className="routine-toggle-icon" aria-hidden="true">
@@ -160,16 +163,16 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
                   <div className="routine-toggle-meta">
                     <div className="routine-toggle-title">{title}</div>
                     <div className="routine-toggle-sub">
-                      {formatSchedule(job)} · {job.enabled ? "Aktiv" : "Pausiert"}
+                      {formatSchedule(job)} · {active ? "Aktiv" : "Pausiert"}
                     </div>
                   </div>
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={job.enabled}
-                    aria-label={`${title} ${job.enabled ? "pausieren" : "aktivieren"}`}
+                    aria-checked={active}
+                    aria-label={`${title} ${active ? "pausieren" : "aktivieren"}`}
                     disabled={isBusy}
-                    className={`hp-switch${job.enabled ? " on" : ""}`}
+                    className={`hp-switch${active ? " on" : ""}`}
                     onClick={() => void handleToggle(job)}
                   >
                     <span className="hp-switch-thumb" />

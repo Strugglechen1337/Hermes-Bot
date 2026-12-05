@@ -261,7 +261,14 @@ export function attachHermesWsBridge(
   head: Buffer,
   config: ServerConfig
 ): void {
-  const parsedUrl = new URL(req.url || "/", "http://localhost");
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(req.url || "/", "http://localhost");
+  } catch {
+    socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+    socket.destroy();
+    return;
+  }
   if (parsedUrl.pathname !== "/api/ws") {
     socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
     socket.destroy();
@@ -292,106 +299,142 @@ export function attachHermesWsBridge(
 
   const key = sessionKey(req.headers.cookie);
 
+  let socketClosed = false;
+  socket.once("close", () => {
+    socketClosed = true;
+  });
+
   void (async () => {
-    // Same user returning within the grace period: reuse the held upstream (no new ticket needed).
-    const held = takeHeldBridge(key);
-    if (held) {
+    try {
+      // Same user returning within the grace period: reuse the held upstream (no new ticket needed).
+      const held = takeHeldBridge(key);
+      if (held) {
+        if (socketClosed || socket.destroyed) {
+          holdBridge(held);
+          return;
+        }
+        wss.handleUpgrade(req, socket, head, (clientWs) => {
+          attachClient(held, clientWs);
+          replayToClient(held, clientWs);
+        });
+        return;
+      }
+
+      const ticketResult = await mintHermesWsTicket(config, req.headers.cookie);
+      if (socketClosed || socket.destroyed) return;
+      if (!ticketResult.ok) {
+        const statusLine =
+          ticketResult.status === 401 ? "401 Unauthorized" : "502 Bad Gateway";
+        socket.write(`HTTP/1.1 ${statusLine}\r\n\r\n`);
+        socket.destroy();
+        return;
+      }
+
+      const upstreamWsUrl = `${toWsOrigin(config.hermesBaseUrl)}/api/ws?ticket=${encodeURIComponent(
+        ticketResult.ticket
+      )}`;
+
       wss.handleUpgrade(req, socket, head, (clientWs) => {
-        attachClient(held, clientWs);
-        replayToClient(held, clientWs);
-      });
-      return;
-    }
+        const upstreamWs = new WebSocket(upstreamWsUrl, {
+          headers: {
+            "User-Agent": "hermes-pocket-bff/0.1",
+          },
+          handshakeTimeout: 10_000,
+        });
 
-    const ticketResult = await mintHermesWsTicket(config, req.headers.cookie);
-    if (!ticketResult.ok) {
-      const statusLine =
-        ticketResult.status === 401 ? "401 Unauthorized" : "502 Bad Gateway";
-      socket.write(`HTTP/1.1 ${statusLine}\r\n\r\n`);
-      socket.destroy();
-      return;
-    }
+        const bridge: Bridge = {
+          key,
+          upstream: upstreamWs,
+          client: null,
+          pendingRequests: new Map(),
+          buffered: [],
+          busySince: null,
+          clientQueue: [],
+          holdTimer: null,
+        };
 
-    const upstreamWsUrl = `${toWsOrigin(config.hermesBaseUrl)}/api/ws?ticket=${encodeURIComponent(
-      ticketResult.ticket
-    )}`;
-
-    wss.handleUpgrade(req, socket, head, (clientWs) => {
-      const upstreamWs = new WebSocket(upstreamWsUrl, {
-        headers: {
-          "User-Agent": "hermes-pocket-bff/0.1",
-        },
-        handshakeTimeout: 10_000,
-      });
-
-      const bridge: Bridge = {
-        key,
-        upstream: upstreamWs,
-        client: null,
-        pendingRequests: new Map(),
-        buffered: [],
-        busySince: null,
-        clientQueue: [],
-        holdTimer: null,
-      };
-
-      upstreamWs.on("open", () => {
-        while (bridge.clientQueue.length > 0 && upstreamWs.readyState === WebSocket.OPEN) {
-          const msg = bridge.clientQueue.shift()!;
-          upstreamWs.send(msg.data, { binary: msg.isBinary });
-        }
-      });
-
-      upstreamWs.on("message", (data, isBinary) => {
-        const frame = parseFrame(data as Buffer, isBinary);
-        const isServerRequest =
-          !!frame &&
-          typeof frame.method === "string" &&
-          frame.method !== "event" &&
-          frame.id !== undefined &&
-          frame.id !== null;
-        if (isServerRequest) {
-          bridge.pendingRequests.set(String(frame.id), (data as Buffer).toString("utf8"));
-        }
-        const params = frame && typeof frame.params === "object" ? (frame.params as Record<string, unknown> | null) : null;
-        const eventType = frame && frame.method === "event" && params ? params.type : undefined;
-        if (eventType === "message.complete" || eventType === "error") {
-          bridge.busySince = null;
-        }
-        const client = bridge.client;
-        if (!client && heldBridges.get(key) === bridge) {
-          if (isServerRequest) {
-            // The user still has time to come back: restart the grace period from now.
-            armHoldTimer(bridge);
-          } else if (!shouldHold(bridge)) {
-            // Turn finished while the phone was away and nothing is waiting: let go.
-            releaseHeld(bridge, "turn_complete");
-            return;
+        upstreamWs.on("open", () => {
+          while (bridge.clientQueue.length > 0 && upstreamWs.readyState === WebSocket.OPEN) {
+            const msg = bridge.clientQueue.shift()!;
+            upstreamWs.send(msg.data, { binary: msg.isBinary });
           }
-        }
-        // A session snapshot (open/resume a chat): without the model's bookkeeping (see slimMessages.ts)
-        const slim = slimWsFrame(frame);
-        const out: Buffer | string = slim ?? (data as Buffer);
-        const outBinary = slim ? false : isBinary;
-        if (client && client.readyState === WebSocket.OPEN) {
-          client.send(out, { binary: outBinary });
-        } else if (!client && !isServerRequest && bridge.buffered.length < MAX_BUFFERED_FRAMES) {
-          // Held while the app is in the background: keep events for the reconnect.
-          bridge.buffered.push({ data: typeof out === "string" ? Buffer.from(out, "utf8") : out, isBinary: outBinary });
-        }
-      });
+        });
 
-      upstreamWs.on("close", (code, reason) => {
-        if (bridge.holdTimer) clearTimeout(bridge.holdTimer);
-        if (heldBridges.get(key) === bridge) heldBridges.delete(key);
-        if (bridge.client) safeClose(bridge.client, code, reason.toString("utf8") || "upstream_closed");
-      });
+        upstreamWs.on("message", (data, isBinary) => {
+          const frame = parseFrame(data as Buffer, isBinary);
+          const isServerRequest =
+            !!frame &&
+            typeof frame.method === "string" &&
+            frame.method !== "event" &&
+            frame.id !== undefined &&
+            frame.id !== null;
+          if (isServerRequest) {
+            bridge.pendingRequests.set(String(frame.id), (data as Buffer).toString("utf8"));
+          }
+          const params = frame && typeof frame.params === "object" ? (frame.params as Record<string, unknown> | null) : null;
+          const eventType = frame && frame.method === "event" && params ? params.type : undefined;
+          if (eventType === "message.complete" || eventType === "error") {
+            bridge.busySince = null;
+          }
+          // Prune expired or externally settled server requests so stale dialogs never replay on reconnect
+          if (
+            eventType === "approval.settled" ||
+            eventType === "clarify.settled" ||
+            eventType === "vault.settled"
+          ) {
+            const prefix = String(eventType).split(".")[0];
+            const settledId =
+              params && (params.id ?? params.prompt_id ?? params.request_id ?? params.approval_id);
+            for (const [reqId, raw] of bridge.pendingRequests.entries()) {
+              if (
+                (settledId !== undefined && settledId !== null && raw.includes(String(settledId))) ||
+                raw.includes(`"${prefix}`)
+              ) {
+                bridge.pendingRequests.delete(reqId);
+              }
+            }
+          }
+          const client = bridge.client;
+          if (!client && heldBridges.get(key) === bridge) {
+            if (isServerRequest) {
+              // The user still has time to come back: restart the grace period from now.
+              armHoldTimer(bridge);
+            } else if (!shouldHold(bridge)) {
+              // Turn finished while the phone was away and nothing is waiting: let go.
+              releaseHeld(bridge, "turn_complete");
+              return;
+            }
+          }
+          // A session snapshot (open/resume a chat): without the model's bookkeeping (see slimMessages.ts)
+          const slim = slimWsFrame(frame);
+          const out: Buffer | string = slim ?? (data as Buffer);
+          const outBinary = slim ? false : isBinary;
+          if (client && client.readyState === WebSocket.OPEN) {
+            client.send(out, { binary: outBinary });
+          } else if (!client && !isServerRequest && bridge.buffered.length < MAX_BUFFERED_FRAMES) {
+            // Held while the app is in the background: keep events for the reconnect.
+            bridge.buffered.push({ data: typeof out === "string" ? Buffer.from(out, "utf8") : out, isBinary: outBinary });
+          }
+        });
 
-      upstreamWs.on("error", () => {
-        if (bridge.client) safeClose(bridge.client, 1011, "upstream_ws_error");
-      });
+        upstreamWs.on("close", (code, reason) => {
+          if (bridge.holdTimer) clearTimeout(bridge.holdTimer);
+          if (heldBridges.get(key) === bridge) heldBridges.delete(key);
+          if (bridge.client) safeClose(bridge.client, code, reason.toString("utf8") || "upstream_closed");
+        });
 
-      attachClient(bridge, clientWs);
-    });
+        upstreamWs.on("error", () => {
+          if (bridge.client) safeClose(bridge.client, 1011, "upstream_ws_error");
+        });
+
+        attachClient(bridge, clientWs);
+      });
+    } catch {
+      try {
+        if (!socket.destroyed) socket.destroy();
+      } catch {
+        // ignore
+      }
+    }
   })();
 }

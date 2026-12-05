@@ -19,6 +19,7 @@ import { startRoutineWatcher } from "./insights.js";
 import { startAutoHandover } from "./autoHandover.js";
 import { compressedFile, isCompressible, pickEncoding } from "./staticCompress.js";
 import { handleDeskHttp, handleDeskUpgrade, isDeskUpgrade } from "./deskProxy.js";
+import { stopTranscribeWorker } from "./transcribe.js";
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -51,8 +52,16 @@ function serveStaticSpa(
     return;
   }
 
-  const parsedUrl = new URL(req.url || "/", "http://localhost");
-  const rawPath = decodeURIComponent(parsedUrl.pathname);
+  let parsedUrl: URL;
+  let rawPath: string;
+  try {
+    parsedUrl = new URL(req.url || "/", "http://localhost");
+    rawPath = decodeURIComponent(parsedUrl.pathname);
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Bad Request");
+    return;
+  }
   const safeRelative = path.normalize(rawPath).replace(/^(\.\.(\/|\\|$))+/, "");
   const candidate = path.join(staticDir, safeRelative === "/" ? "index.html" : safeRelative);
 
@@ -107,7 +116,19 @@ function serveStaticSpa(
     res.end();
     return;
   }
-  fs.createReadStream(targetFile).pipe(res);
+  const stream = fs.createReadStream(targetFile);
+  res.on("close", () => {
+    if (!stream.destroyed) stream.destroy();
+  });
+  stream.on("error", () => {
+    if (!res.headersSent) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not Found");
+    } else if (!res.writableEnded) {
+      res.destroy();
+    }
+  });
+  stream.pipe(res);
 }
 
 export function createHermesPocketServer(config: ServerConfig): http.Server {
@@ -115,17 +136,41 @@ export function createHermesPocketServer(config: ServerConfig): http.Server {
 
   const server = http.createServer((req, res) => {
     void (async () => {
-      if (await handleDeskHttp(req, res, config)) return;
-      const handled = await handleHermesHttpProxy(req, res, config);
-      if (!handled) {
-        serveStaticSpa(req, res, config.staticDir);
+      try {
+        if (await handleDeskHttp(req, res, config)) return;
+        const handled = await handleHermesHttpProxy(req, res, config);
+        if (!handled) {
+          serveStaticSpa(req, res, config.staticDir);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[hermes-pocket] unhandled HTTP request error:", msg);
+        if (!res.headersSent) {
+          res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+          res.end(JSON.stringify({ error: "internal_error" }));
+        } else if (!res.writableEnded) {
+          res.destroy();
+        }
       }
     })();
   });
 
   server.on("upgrade", (req, socket, head) => {
+    socket.on("error", () => {
+      try {
+        socket.destroy();
+      } catch {
+        // ignore
+      }
+    });
     if (isDeskUpgrade(req)) {
-      void handleDeskUpgrade(req, socket, head, config);
+      void handleDeskUpgrade(req, socket, head, config).catch(() => {
+        try {
+          socket.destroy();
+        } catch {
+          // ignore
+        }
+      });
       return;
     }
     attachHermesWsBridge(wss, req, socket, head, config);
@@ -159,7 +204,9 @@ if (isEntrypoint) {
     void logSelfCheckProblems();
   }, 20_000);
   startupChecks.unref();
-  server.on("close", () => {
+  let shuttingDown = false;
+  const cleanup = () => {
+    clearTimeout(startupChecks);
     pushWatcher.stop();
     loginWatcher.stop();
     browserAutoSync.stop();
@@ -169,7 +216,22 @@ if (isEntrypoint) {
     compatWatcher.stop();
     routineWatcher.stop();
     autoHandover.stop();
-  });
+    stopTranscribeWorker();
+  };
+  server.on("close", cleanup);
+  const gracefulShutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[hermes-pocket] received ${signal}, shutting down cleanly…`);
+    const forceExit = setTimeout(() => process.exit(0), 4_000);
+    forceExit.unref?.();
+    server.close(() => {
+      clearTimeout(forceExit);
+      process.exit(0);
+    });
+  };
+  process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+  process.on("SIGINT", () => gracefulShutdown("SIGINT"));
   server.listen(config.port, config.host, () => {
     // Log only bind host/port — never log secrets, tokens, or upstream credentials
     console.log(`[hermes-pocket] BFF listening on http://${config.host}:${config.port}`);

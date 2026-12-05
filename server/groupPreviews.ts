@@ -25,6 +25,7 @@ interface RoomEventRow {
   kind?: string;
   actor_json?: string | null;
   payload_json?: string | null;
+  payload_text?: string | null;
   created_at?: number | string | null;
 }
 
@@ -51,8 +52,12 @@ export function previewsFromRows(rows: RoomEventRow[]): Record<string, GroupPrev
     if (!room || out[room]) continue;
     // "message" in older Hermes builds, now "message.user" / "message.member"; room.activity, turn.* etc. are not
     if (row.kind && row.kind !== "message" && row.kind !== "chat.message" && !row.kind.startsWith("message.")) continue;
-    const payload = parse(row.payload_json);
-    const raw = [payload.text, payload.body, payload.content].find((v) => typeof v === "string") as string | undefined;
+    const raw =
+      typeof row.payload_text === "string" && row.payload_text.length > 0
+        ? row.payload_text
+        : ([parse(row.payload_json).text, parse(row.payload_json).body, parse(row.payload_json).content].find(
+            (v) => typeof v === "string"
+          ) as string | undefined);
     const text = (raw || "").trim();
     if (
       !text ||
@@ -78,12 +83,18 @@ export function previewsFromRows(rows: RoomEventRow[]): Record<string, GroupPrev
 
 export async function readGroupPreviews(hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes")) {
   const sql =
-    "SELECT room_id, kind, actor_json, substr(payload_json,1,4000) AS payload_json, created_at FROM hosted_room_events ORDER BY rowid DESC LIMIT 400;";
+    "SELECT room_id, kind, actor_json, " +
+    "substr(COALESCE(json_extract(payload_json,'$.text'), json_extract(payload_json,'$.body'), json_extract(payload_json,'$.content'), ''), 1, 600) AS payload_text, " +
+    "created_at FROM hosted_room_events ORDER BY rowid DESC LIMIT 400;";
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-json", path.join(hermesHome, "state.db"), sql], {
-      timeout: 3000,
-      maxBuffer: 4 * 1024 * 1024,
-    });
+    const { stdout } = await execFileAsync(
+      "sqlite3",
+      ["-readonly", "-cmd", ".timeout 2000", "-json", path.join(hermesHome, "state.db"), sql],
+      {
+        timeout: 3000,
+        maxBuffer: 2 * 1024 * 1024,
+      }
+    );
     const rows = JSON.parse((stdout || "").trim() || "[]") as RoomEventRow[];
     return previewsFromRows(Array.isArray(rows) ? rows : []);
   } catch {

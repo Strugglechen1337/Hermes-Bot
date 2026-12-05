@@ -8,6 +8,7 @@ import type { Duplex } from "node:stream";
 import type { ServerConfig } from "./config.js";
 import { readOwnBrowsers } from "./ownBrowsers.js";
 import { verifyHermesSession } from "./push.js";
+import { isSameOriginRequest } from "./security.js";
 
 /**
  * Reverse proxy for the bots' live browser desktops (KasmVNC in Docker), served under
@@ -92,8 +93,15 @@ export function stripDeskPrefix(url: string | undefined): string {
 function sameOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (!origin) return true;
+  const host = req.headers["x-forwarded-host"] || req.headers.host;
+  if (!host) return false;
   try {
-    return new URL(String(origin)).host === req.headers.host;
+    const originHost = new URL(String(origin)).host.toLowerCase();
+    const expectedHost = String(Array.isArray(host) ? host[0] : host)
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    return originHost === expectedHost;
   } catch {
     return false;
   }
@@ -115,6 +123,10 @@ export async function handleDeskHttp(
   const desk = parseDeskPath(req.url);
   if (!desk) {
     fail(res, 404, "unknown_desktop");
+    return true;
+  }
+  if (!isSameOriginRequest(req)) {
+    fail(res, 403, "forbidden_origin");
     return true;
   }
   if (!(await verifyHermesSession(req, config))) {
@@ -139,6 +151,7 @@ export async function handleDeskHttp(
       method: req.method,
       path: stripDeskPrefix(req.url),
       headers,
+      timeout: 30_000,
     },
     (up) => {
       const out: Record<string, string | string[]> = {};
@@ -149,12 +162,20 @@ export async function handleDeskHttp(
       }
       out["cache-control"] = "no-store";
       res.writeHead(up.statusCode || 502, out);
+      up.on("error", () => {
+        if (!res.writableEnded) res.destroy();
+      });
       up.pipe(res);
     }
   );
+  upstream.on("timeout", () => upstream.destroy(new Error("timeout")));
   upstream.on("error", () => {
     if (!res.headersSent) fail(res, 502, "desktop_unreachable");
-    else res.destroy();
+    else if (!res.writableEnded) res.destroy();
+  });
+  req.on("aborted", () => upstream.destroy());
+  res.on("close", () => {
+    if (!res.writableEnded) upstream.destroy();
   });
   req.pipe(upstream);
   return true;
@@ -170,14 +191,29 @@ export async function handleDeskUpgrade(
   head: Buffer,
   config: ServerConfig
 ): Promise<void> {
+  let upgraded = false;
+  let closed = false;
+  socket.once("close", () => {
+    closed = true;
+  });
   const reject = (code: number) => {
-    socket.write(`HTTP/1.1 ${code} Error\r\nConnection: close\r\n\r\n`);
+    if (closed || socket.destroyed) return;
+    if (upgraded) {
+      socket.destroy();
+      return;
+    }
+    try {
+      socket.write(`HTTP/1.1 ${code} Error\r\nConnection: close\r\n\r\n`);
+    } catch {
+      // ignore
+    }
     socket.destroy();
   };
   const desk = parseDeskPath(req.url);
   if (!desk) return reject(404);
   if (!sameOrigin(req)) return reject(403);
   if (!(await verifyHermesSession(req, config))) return reject(401);
+  if (closed || socket.destroyed) return;
   const auth = desktopAuthHeader();
   if (!auth) return reject(503);
 
@@ -185,6 +221,11 @@ export async function handleDeskUpgrade(
   upstream.on("error", () => reject(502));
   socket.on("error", () => upstream.destroy());
   upstream.on("connect", () => {
+    if (closed || socket.destroyed) {
+      upstream.destroy();
+      return;
+    }
+    upgraded = true;
     const lines = [`${req.method} ${stripDeskPrefix(req.url)} HTTP/1.1`, `Host: 127.0.0.1:${desk.target.upstreamPort}`];
     for (const [k, v] of Object.entries(req.headers)) {
       if (v === undefined || DROP_REQ_HEADERS.has(k)) continue;

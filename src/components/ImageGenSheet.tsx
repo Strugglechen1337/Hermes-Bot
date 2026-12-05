@@ -32,31 +32,35 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
   const [images, setImages] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const cancelled = useRef(false);
+  const jobRunIdRef = useRef(0);
 
   useEffect(() => {
     if (open) {
-      cancelled.current = false;
+      jobRunIdRef.current += 1;
       setSubject(defaultSubject);
       setImages([]);
       setError(null);
+      setBusy(false);
     }
     return () => {
-      cancelled.current = true;
+      jobRunIdRef.current += 1;
     };
   }, [open, defaultSubject]);
 
   async function generate() {
+    const runId = ++jobRunIdRef.current;
     setBusy(true);
     setError(null);
     setImages([]);
     try {
       const jobId = await startImageJob(kind, style, subject);
+      if (jobRunIdRef.current !== runId) return;
       const started = Date.now();
       for (;;) {
         await new Promise((r) => setTimeout(r, 2500));
-        if (cancelled.current) return;
+        if (jobRunIdRef.current !== runId) return;
         const job = await fetchImageJob(jobId);
+        if (jobRunIdRef.current !== runId) return;
         if (job.status === "done") {
           setImages(job.images);
           break;
@@ -71,9 +75,11 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Bild-Erzeugung fehlgeschlagen.");
+      if (jobRunIdRef.current === runId) {
+        setError(err instanceof Error ? err.message : "Bild-Erzeugung fehlgeschlagen.");
+      }
     } finally {
-      setBusy(false);
+      if (jobRunIdRef.current === runId) setBusy(false);
     }
   }
 

@@ -50,6 +50,8 @@ export function getSessionReactions(sessionId: string): Record<string, string[]>
   return loadAll()[sessionId] || {};
 }
 
+const FORBIDDEN_MSG_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 export function toggleReaction(
   sessionId: string,
   msgKey: string,
@@ -58,7 +60,7 @@ export function toggleReaction(
   if (!SESSION_KEY_RE.test(sessionId)) return {};
   const cleanKey = msgKey.trim().slice(0, 128);
   const cleanEmoji = emoji.trim();
-  if (!cleanKey || !ALLOWED_EMOJIS.has(cleanEmoji)) {
+  if (!cleanKey || FORBIDDEN_MSG_KEYS.has(cleanKey) || !ALLOWED_EMOJIS.has(cleanEmoji)) {
     return getSessionReactions(sessionId);
   }
 
@@ -135,7 +137,13 @@ export async function handlePocketReactionsRoute(
     return true;
   }
 
-  const sessionId = decodeURIComponent(pathname.slice("/api/pocket/reactions/".length)).trim();
+  let sessionId = "";
+  try {
+    sessionId = decodeURIComponent(pathname.slice("/api/pocket/reactions/".length)).trim();
+  } catch {
+    sendJson(res, 400, { error: "invalid_session" });
+    return true;
+  }
   if (!SESSION_KEY_RE.test(sessionId)) {
     sendJson(res, 400, { error: "invalid_session" });
     return true;

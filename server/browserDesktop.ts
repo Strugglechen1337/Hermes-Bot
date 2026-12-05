@@ -98,32 +98,45 @@ function cdpSession(
     const ws = new WebSocket(wsUrl);
     const results: unknown[] = [];
     let next = 0;
+    let settled = false;
+    const finish = (err?: Error, value?: unknown[]) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve(value ?? []);
+    };
     const timer = setTimeout(() => {
       ws.terminate();
-      reject(new Error("cdp_timeout"));
+      finish(new Error("cdp_timeout"));
     }, 5000 * Math.max(1, commands.length));
     const sendNext = () => ws.send(JSON.stringify({ id: next + 1, ...commands[next] }));
     ws.on("open", sendNext);
     ws.on("message", (raw) => {
-      const msg = JSON.parse(String(raw)) as { id?: number; result?: unknown; error?: { message?: string } };
+      let msg: { id?: number; result?: unknown; error?: { message?: string } };
+      try {
+        msg = JSON.parse(String(raw)) as { id?: number; result?: unknown; error?: { message?: string } };
+      } catch {
+        return;
+      }
       if (msg.id !== next + 1) return;
       if (msg.error) {
-        clearTimeout(timer);
         ws.close();
-        reject(new Error(msg.error.message || "cdp_error"));
+        finish(new Error(msg.error.message || "cdp_error"));
         return;
       }
       results.push(msg.result);
       next += 1;
       if (next >= commands.length) {
-        clearTimeout(timer);
         ws.close();
-        resolve(results);
+        finish(undefined, results);
       } else sendNext();
     });
     ws.on("error", (e) => {
-      clearTimeout(timer);
-      reject(e);
+      finish(e instanceof Error ? e : new Error(String(e)));
+    });
+    ws.on("close", () => {
+      finish(new Error("cdp_closed"));
     });
   });
 }
@@ -132,7 +145,7 @@ const MAX_INSERT_CHARS = 5000;
 
 /** Websocket URL of the page tab the user currently sees (falls back to the first tab). */
 async function visiblePageWs(cdpPort: number): Promise<string> {
-  const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+  const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, { signal: AbortSignal.timeout(4000) });
   const pages = ((await res.json()) as CdpTarget[]).filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
   if (pages.length === 0) throw new Error("no_page");
   let chosen = pages[0];

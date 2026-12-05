@@ -335,6 +335,7 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
       {teachOpen && (
         <div style={{ padding: 10, background: "var(--bg, #0b0b0f)", borderBottom: "1px solid var(--border, #222)" }}>
           <input
+            className="input"
             value={taskName}
             onChange={(e) => setTaskName(e.target.value)}
             placeholder="Name der Aufgabe, z. B. Rechnung herunterladen"
@@ -358,6 +359,7 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
       {pasteOpen && (
         <div style={{ padding: 10, background: "var(--bg, #0b0b0f)", borderBottom: "1px solid var(--border, #222)" }}>
           <textarea
+            className="textarea"
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
             placeholder="Text hier einfügen – er wird in das markierte Feld im Browser geschrieben"
@@ -412,31 +414,46 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
         {!controlling && (
           <div aria-hidden="true" style={{ position: "absolute", inset: 0, background: "transparent", touchAction: "none" }} />
         )}
-        <button
-          type="button"
-          className="btn"
-          onClick={() => setControlling((v) => !v)}
-          style={{ position: "absolute", left: 16, bottom: 18, zIndex: 2, borderRadius: 999 }}
+        <div
+          style={{
+            position: "absolute",
+            left: 14,
+            right: 68,
+            bottom: 14,
+            zIndex: 2,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+            gap: 8,
+            pointerEvents: "none",
+          }}
         >
-          <Hand size={16} /> {controlling ? "Steuerung abgeben" : "Steuerung übernehmen"}
-        </button>
-        <div style={{ position: "absolute", left: 16, bottom: 66, zIndex: 2, display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {recording ? (
-            <button type="button" className="btn primary" disabled={teachBusy} onClick={() => void stopTeach()} style={{ borderRadius: 999 }}>
-              <Square size={14} /> Aufnahme beenden &amp; Bot lernen lassen
-            </button>
-          ) : (
-            onTeach && (
-              <button type="button" className="btn" onClick={() => setTeachOpen((v) => !v)} style={{ borderRadius: 999 }}>
-                <Circle size={14} /> Aufgabe vormachen
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", pointerEvents: "auto" }}>
+            {recording ? (
+              <button type="button" className="btn sm primary" disabled={teachBusy} onClick={() => void stopTeach()} style={{ borderRadius: 999 }}>
+                <Square size={14} /> Aufnahme beenden &amp; Bot lernen lassen
               </button>
-            )
-          )}
-          {onDone && !recording && (
-            <button type="button" className="btn primary" onClick={onDone} style={{ borderRadius: 999 }}>
-              <Check size={16} /> Ich bin fertig
-            </button>
-          )}
+            ) : (
+              onTeach && (
+                <button type="button" className="btn sm" onClick={() => setTeachOpen((v) => !v)} style={{ borderRadius: 999 }}>
+                  <Circle size={14} /> Aufgabe vormachen
+                </button>
+              )
+            )}
+            {onDone && !recording && (
+              <button type="button" className="btn sm primary" onClick={onDone} style={{ borderRadius: 999 }}>
+                <Check size={16} /> Ich bin fertig
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => setControlling((v) => !v)}
+            style={{ borderRadius: 999, pointerEvents: "auto" }}
+          >
+            <Hand size={16} /> {controlling ? "Steuerung abgeben" : "Steuerung übernehmen"}
+          </button>
         </div>
         <div
           style={{

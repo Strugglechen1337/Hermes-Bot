@@ -86,6 +86,8 @@ describe("smartModelRouting", () => {
         { name: "anna-coding", display_name: "Anna", model: "gpt-6.1-sol" },
         { name: "mia-einkauf", display_name: "Mia", model: "gpt-7-terra" },
         { name: "lena-kalender", display_name: "Lena", model: "gpt-6-luna" },
+        { name: "claude-bot", display_name: "Claude", provider: "anthropic", model: "claude-sonnet-4-5" },
+        { name: "gemini-bot", display_name: "Gemini", provider: "google", model: "gemini-2.5-pro" },
       ],
       futureProviders
     );

@@ -135,19 +135,15 @@ function getDbMtimeMs(dbPath: string): number {
 }
 
 async function defaultQuerySqlite(dbPath: string, sql: string): Promise<WatchedDbMessageRow[]> {
-  try {
-    const { stdout } = await execFileAsync(
-      "sqlite3",
-      ["-readonly", "-json", dbPath, sql],
-      { timeout: 3000, maxBuffer: 512 * 1024 }
-    );
-    const trimmed = (stdout || "").trim();
-    if (!trimmed) return [];
-    const parsed = JSON.parse(trimmed) as unknown;
-    return Array.isArray(parsed) ? (parsed as WatchedDbMessageRow[]) : [];
-  } catch {
-    return [];
-  }
+  const { stdout } = await execFileAsync(
+    "sqlite3",
+    ["-readonly", "-cmd", ".timeout 2000", "-json", dbPath, sql],
+    { timeout: 3000, maxBuffer: 1024 * 1024 }
+  );
+  const trimmed = (stdout || "").trim();
+  if (!trimmed) return [];
+  const parsed = JSON.parse(trimmed) as unknown;
+  return Array.isArray(parsed) ? (parsed as WatchedDbMessageRow[]) : [];
 }
 
 function isIncomingBotToBotDmText(rawText: string | null | undefined): boolean {
@@ -203,6 +199,11 @@ export function isNonNotifiableAssistantMessage(row: WatchedDbMessageRow): boole
   if (/\bbot_mode_dm\.py\b/i.test(text) && /--run-delivery|--author/i.test(text)) return true;
   if (/\{"outcome"\s*:\s*"Your teammate answered\."/i.test(text)) return true;
 
+  // Nightly auto-handover prompts/confirmations run at 04:00 AM and must never wake the user with a push
+  if (/^📋\s*(?:Automatische\s+)?Übergabe\b/i.test((row.prev_user_content || "").trim())) {
+    return true;
+  }
+
   // Replies triggered by an incoming bot-to-bot DM (e.g. Nina answering Mia)
   // are internal teammate chatter, not direct answers to the human user.
   if (
@@ -250,26 +251,23 @@ export function formatPushPreview(rawText: string, maxLen = 160): string {
 }
 
 async function defaultQueryRoomSqlite(dbPath: string, sql: string): Promise<WatchedRoomEventRow[]> {
-  try {
-    const { stdout } = await execFileAsync(
-      "sqlite3",
-      ["-readonly", "-json", dbPath, sql],
-      { timeout: 3000, maxBuffer: 512 * 1024 }
-    );
-    const trimmed = (stdout || "").trim();
-    if (!trimmed) return [];
-    const parsed = JSON.parse(trimmed) as unknown;
-    return Array.isArray(parsed) ? (parsed as WatchedRoomEventRow[]) : [];
-  } catch {
-    return [];
-  }
+  const { stdout } = await execFileAsync(
+    "sqlite3",
+    ["-readonly", "-cmd", ".timeout 2000", "-json", dbPath, sql],
+    { timeout: 3000, maxBuffer: 1024 * 1024 }
+  );
+  const trimmed = (stdout || "").trim();
+  if (!trimmed) return [];
+  const parsed = JSON.parse(trimmed) as unknown;
+  return Array.isArray(parsed) ? (parsed as WatchedRoomEventRow[]) : [];
 }
 
 export function extractGroupEventNotification(
   row: WatchedRoomEventRow
 ): { roomId: string; roomName: string; senderLabel: string; preview: string } | null {
   if (!row.room_id) return null;
-  if (row.kind && row.kind !== "message" && row.kind !== "chat.message") return null;
+  // Current Hermes writes "message.member" / "message.user" (older builds used "message" / "chat.message")
+  if (row.kind && row.kind !== "message" && row.kind !== "chat.message" && !row.kind.startsWith("message.")) return null;
 
   let actor: Record<string, unknown> = {};
   if (row.actor_json) {
@@ -300,7 +298,16 @@ export function extractGroupEventNotification(
     (typeof payload.content === "string" && payload.content) ||
     "";
   const trimmed = rawText.trim();
-  if (!trimmed || /^(?:\[SILENT\]|NO_REPLY)$/i.test(trimmed)) return null;
+  if (
+    !trimmed ||
+    /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(trimmed) ||
+    /^\[REAKTION\]/.test(trimmed) ||
+    /^\[(?:CONTEXT COMPACTION|PRIOR CONTEXT)\b/i.test(trimmed) ||
+    /---\s*END OF CONTEXT SUMMARY\s*[—–-]/i.test(trimmed)
+  ) {
+    return null;
+  }
+  if (!trimmed.replace(/\[REACT:[^\]]*\]/gi, "").trim()) return null;
 
   const senderRaw =
     (typeof actor.display_name === "string" && actor.display_name) ||
@@ -339,6 +346,8 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
   const dispatch = options.dispatch ?? dispatchPushNotification;
 
   const states = new Map<string, WatchedProfileState>();
+  let cachedTargets: ProfileDbTarget[] = [];
+  let cachedTargetsAt = 0;
   let running = false;
   let stopped = false;
 
@@ -348,34 +357,49 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
     let pushedCount = 0;
 
     try {
-      const targets = discoverHermesProfileDbs(hermesHome);
+      const now = Date.now();
+      if (cachedTargets.length === 0 || now - cachedTargetsAt > 60_000) {
+        cachedTargets = discoverHermesProfileDbs(hermesHome);
+        cachedTargetsAt = now;
+      }
+      const targets = cachedTargets;
       for (const target of targets) {
         const mtimeMs = getDbMtimeMs(target.dbPath);
         if (!mtimeMs) continue;
 
         const state = states.get(target.profileName);
 
-        // First observation of this profile DB: seed high-water mark without sending old pushes
+        // First observation of this profile DB: seed high-water mark without sending old pushes.
+        // If sqlite3 fails transiently (e.g. SQLITE_BUSY), leave unseeded so the next tick retries
+        // instead of seeding lastSeenId=0 and pushing ancient history.
         if (!state || !state.seeded) {
-          const rows = await queryDb(
-            target.dbPath,
-            "SELECT COALESCE(MAX(id), 0) AS id, 'system' AS role, '' AS content FROM messages;"
-          );
-          const maxId = Number(rows[0]?.id || 0);
-          let maxRoomRowId = 0;
-          if (target.profileName === "default") {
-            const roomSeed = await queryRoomEvents(
+          try {
+            const rows = await queryDb(
               target.dbPath,
-              "SELECT COALESCE(MAX(rowid), 0) AS rowid, '' AS room_id FROM hosted_room_events;"
+              "SELECT COALESCE(MAX(id), 0) AS id, 'system' AS role, '' AS content FROM messages;"
             );
-            maxRoomRowId = Number(roomSeed[0]?.rowid || 0);
+            const maxId = Number(rows[0]?.id || 0);
+            let maxRoomRowId = 0;
+            if (target.profileName === "default") {
+              try {
+                const roomSeed = await queryRoomEvents(
+                  target.dbPath,
+                  "SELECT COALESCE(MAX(rowid), 0) AS rowid, '' AS room_id FROM hosted_room_events;"
+                );
+                maxRoomRowId = Number(roomSeed[0]?.rowid || 0);
+              } catch {
+                // hosted_room_events table may not exist on fresh Hermes installs
+              }
+            }
+            states.set(target.profileName, {
+              lastMtimeMs: mtimeMs,
+              lastSeenId: Number.isFinite(maxId) ? maxId : 0,
+              lastSeenRoomRowId: Number.isFinite(maxRoomRowId) ? maxRoomRowId : 0,
+              seeded: true,
+            });
+          } catch {
+            // retry seeding on next poll tick
           }
-          states.set(target.profileName, {
-            lastMtimeMs: mtimeMs,
-            lastSeenId: Number.isFinite(maxId) ? maxId : 0,
-            lastSeenRoomRowId: Number.isFinite(maxRoomRowId) ? maxRoomRowId : 0,
-            seeded: true,
-          });
           continue;
         }
 
@@ -383,13 +407,19 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
         if (mtimeMs <= state.lastMtimeMs) {
           continue;
         }
-        state.lastMtimeMs = mtimeMs;
 
         const safeLastId = Math.max(0, Math.floor(state.lastSeenId));
-        const rows = await queryDb(
-          target.dbPath,
-          `SELECT m.id, m.session_id, m.role, m.content, m.timestamp, s.source AS session_source, s.title AS session_title, (SELECT u.content FROM messages u WHERE u.session_id = m.session_id AND u.role = 'user' AND u.id < m.id ORDER BY u.id DESC LIMIT 1) AS prev_user_content FROM messages m LEFT JOIN sessions s ON s.id = m.session_id WHERE m.id > ${safeLastId} AND (m.role = 'assistant' OR (m.role = 'user' AND m.content LIKE 'Cronjob Response:%')) ORDER BY m.id ASC LIMIT 20;`
-        );
+        let rows: WatchedDbMessageRow[];
+        try {
+          rows = await queryDb(
+            target.dbPath,
+            `SELECT m.id, m.session_id, m.role, substr(COALESCE(m.content,''), 1, 4000) AS content, m.timestamp, s.source AS session_source, s.title AS session_title, (SELECT substr(COALESCE(u.content,''), 1, 1000) FROM messages u WHERE u.session_id = m.session_id AND u.role = 'user' AND u.id < m.id ORDER BY u.id DESC LIMIT 1) AS prev_user_content FROM messages m LEFT JOIN sessions s ON s.id = m.session_id WHERE m.id > ${safeLastId} AND (m.role = 'assistant' OR (m.role = 'user' AND m.content LIKE 'Cronjob Response:%')) ORDER BY m.id ASC LIMIT 20;`
+          );
+        } catch {
+          // Do not advance lastMtimeMs on transient SQLite errors so the next poll retries
+          continue;
+        }
+        let hasMoreRows = rows.length >= 20;
         if (rows.length > 0) {
           let maxId = state.lastSeenId;
           const candidates: WatchedDbMessageRow[] = [];
@@ -435,42 +465,55 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
         // Also check hosted group room events on the authority DB ("default")
         if (target.profileName === "default") {
           const safeRoomRowId = Math.max(0, Math.floor(state.lastSeenRoomRowId));
-          const roomRows = await queryRoomEvents(
-            target.dbPath,
-            `SELECT e.rowid AS rowid, e.room_id AS room_id, r.name AS room_name, e.kind AS kind, e.actor_json AS actor_json, e.payload_json AS payload_json FROM hosted_room_events e LEFT JOIN hosted_rooms r ON r.room_id = e.room_id WHERE e.rowid > ${safeRoomRowId} ORDER BY e.rowid ASC LIMIT 20;`
-          );
+          let roomRows: WatchedRoomEventRow[] = [];
+          try {
+            roomRows = await queryRoomEvents(
+              target.dbPath,
+              `SELECT e.rowid AS rowid, e.room_id AS room_id, r.name AS room_name, e.kind AS kind, e.actor_json AS actor_json, e.payload_json AS payload_json FROM hosted_room_events e LEFT JOIN hosted_rooms r ON r.room_id = e.room_id WHERE e.rowid > ${safeRoomRowId} ORDER BY e.rowid ASC LIMIT 20;`
+            );
+          } catch {
+            // Room table may not exist or be momentarily locked; retry if rows remain
+            roomRows = [];
+          }
+          if (roomRows.length >= 20) hasMoreRows = true;
           if (roomRows.length > 0) {
             let maxRoomRow = state.lastSeenRoomRowId;
-            let latestGroupNotif: ReturnType<typeof extractGroupEventNotification> = null;
+            const latestByRoom = new Map<string, NonNullable<ReturnType<typeof extractGroupEventNotification>>>();
             for (const rRow of roomRows) {
               const rid = Number(rRow.rowid || 0);
               if (rid > maxRoomRow) maxRoomRow = rid;
               const extracted = extractGroupEventNotification(rRow);
-              if (extracted) latestGroupNotif = extracted;
+              if (extracted) latestByRoom.set(extracted.roomId, extracted);
             }
             state.lastSeenRoomRowId = maxRoomRow;
 
-            if (
-              latestGroupNotif &&
-              hasActivePushSubscriptions() &&
-              !isClientCurrentlyForeground() &&
-              !wasBotPushedRecently(`group:${latestGroupNotif.roomId}`, 10_000)
-            ) {
-              const stats = await dispatch({
-                title: latestGroupNotif.roomName,
-                body: `${latestGroupNotif.senderLabel}: ${latestGroupNotif.preview}`,
-                tag: `hermes-group-${latestGroupNotif.roomId}`,
-                url: `/?tab=groups&room=${encodeURIComponent(latestGroupNotif.roomId)}`,
-              });
-              if (stats.sent > 0) {
-                recordBotPushSent(`group:${latestGroupNotif.roomId}`);
-                pushedCount += 1;
-                console.log(
-                  `[hermes-pocket] Push watcher dispatched group notification for ${latestGroupNotif.roomId} (sent=${stats.sent})`
-                );
+            for (const notif of latestByRoom.values()) {
+              if (
+                hasActivePushSubscriptions() &&
+                !isClientCurrentlyForeground() &&
+                !wasBotPushedRecently(`group:${notif.roomId}`, 10_000)
+              ) {
+                const stats = await dispatch({
+                  title: notif.roomName,
+                  body: `${notif.senderLabel}: ${notif.preview}`,
+                  tag: `hermes-group-${notif.roomId}`,
+                  url: `/?tab=groups&room=${encodeURIComponent(notif.roomId)}`,
+                });
+                if (stats.sent > 0) {
+                  recordBotPushSent(`group:${notif.roomId}`);
+                  pushedCount += 1;
+                  console.log(
+                    `[hermes-pocket] Push watcher dispatched group notification for ${notif.roomId} (sent=${stats.sent})`
+                  );
+                }
               }
             }
           }
+        }
+
+        // Only advance lastMtimeMs once all pending batches (< 20 rows) have been processed
+        if (!hasMoreRows) {
+          state.lastMtimeMs = mtimeMs;
         }
       }
     } catch (err) {

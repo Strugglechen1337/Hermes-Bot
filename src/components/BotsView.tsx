@@ -91,10 +91,12 @@ interface BotsViewProps {
   selectedBotName: string | null;
   layoutMode?: "mobile" | "list-only" | "chat-only";
   draftPrefill?: { botName: string; text: string; id: number; autoSend?: boolean } | null;
-  pushTargetSession?: { botName: string; sessionId: string | null; nonce: number } | null;
+  pushTargetSession?: { botName: string; sessionId: string | null; title?: string | null; nonce: number } | null;
   openCreateTrigger?: number;
   createAsPrivate?: boolean;
   onSelectBot: (name: string | null) => void;
+  onOpenBotSession?: (target: { botName: string; sessionId: string; title?: string | null }) => void;
+  onConsumePushTargetSession?: () => void;
   onForwardToBot?: (targetBotName: string, text: string) => void;
   onConsumeDraftPrefill?: () => void;
   onMarkBotRead?: (
@@ -154,6 +156,8 @@ export const BotsView: React.FC<BotsViewProps> = ({
   openCreateTrigger = 0,
   createAsPrivate = false,
   onSelectBot,
+  onOpenBotSession,
+  onConsumePushTargetSession,
   onForwardToBot,
   onConsumeDraftPrefill,
   onMarkBotRead,
@@ -249,8 +253,21 @@ export const BotsView: React.FC<BotsViewProps> = ({
   }, [profiles, hiddenProfiles, privateSet]);
 
   const botActivity = useBotActivity(
-    useMemo(() => publicProfiles.map((p) => p.name), [publicProfiles])
+    useMemo(() => publicProfiles.map((p) => p.name), [publicProfiles]),
+    6000,
+    layoutMode !== "chat-only"
   );
+
+  // Pull-to-refresh & draft badges — declared unconditionally before any early returns (Rules of Hooks)
+  const [pullDistance, setPullDistance] = useState(0);
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const pullStartYRef = useRef<number | null>(null);
+
+  const botDrafts = useMemo(() => {
+    void selectedBotName;
+    void profiles.length;
+    return loadAllBotDrafts();
+  }, [selectedBotName, profiles.length]);
 
   const chiefBotName = useMemo(
     () => resolveChiefBotName(publicProfiles, localChiefBot),
@@ -654,6 +671,8 @@ export const BotsView: React.FC<BotsViewProps> = ({
       : selectedProfile.name;
     const resolvedInitialSessionId =
       matchingPush?.sessionId || matchingTargetSession?.sessionId || null;
+    const resolvedInitialSessionTitle =
+      matchingPush?.title || matchingTargetSession?.title || null;
 
     return (
       <>
@@ -667,14 +686,18 @@ export const BotsView: React.FC<BotsViewProps> = ({
           draftPrefill={matchingDraft}
           onConsumeDraftPrefill={onConsumeDraftPrefill}
           onForwardToBot={onForwardToBot}
-          onOpenBot={(name) => onSelectBot(name)}
+          onOpenBot={(name) => {
+            onConsumePushTargetSession?.();
+            onSelectBot(name);
+          }}
           initialSessionId={resolvedInitialSessionId}
-          initialSessionTitle={matchingTargetSession?.title || null}
+          initialSessionTitle={resolvedInitialSessionTitle}
           avatarUrl={avatars[selectedProfile.name] || null}
           otherUnreadCount={otherUnreadCount}
           wsState={wsState}
           onBack={() => {
             setOpenTargetSession(null);
+            onConsumePushTargetSession?.();
             onSelectBot(null);
           }}
           onMarkBotRead={onMarkBotRead}
@@ -804,21 +827,11 @@ export const BotsView: React.FC<BotsViewProps> = ({
     );
   }
 
-  const [pullDistance, setPullDistance] = useState(0);
-  const [pullRefreshing, setPullRefreshing] = useState(false);
-  const pullStartYRef = useRef<number | null>(null);
-
-  const botDrafts = useMemo(() => {
-    void selectedBotName;
-    void profiles.length;
-    return loadAllBotDrafts();
-  }, [selectedBotName, profiles.length]);
-
   return (
     <div
       onTouchStart={(e) => {
         if (e.touches.length !== 1) return;
-        const scrollParent = (e.currentTarget as HTMLElement).closest(".app-main");
+        const scrollParent = (e.currentTarget as HTMLElement).closest(".main-scroll, .desktop-sidebar-scroll");
         const top = scrollParent ? scrollParent.scrollTop : window.scrollY;
         if (top <= 2) {
           pullStartYRef.current = e.touches[0].clientY;
@@ -1101,12 +1114,17 @@ export const BotsView: React.FC<BotsViewProps> = ({
                     type="button"
                     className="search-hit-card"
                     onClick={() => {
-                      setOpenTargetSession({
+                      const target = {
                         botName: hit.profile,
                         sessionId: hit.session_id,
                         title: hit.title,
-                      });
-                      onSelectBot(hit.profile);
+                      };
+                      if (onOpenBotSession) {
+                        onOpenBotSession(target);
+                      } else {
+                        setOpenTargetSession(target);
+                        onSelectBot(hit.profile);
+                      }
                     }}
                   >
                     <BotAvatar visual={vis} imageUrl={avatars[hit.profile]} size="sm" />
@@ -1288,6 +1306,10 @@ export const BotsView: React.FC<BotsViewProps> = ({
             setModelPickerProfile(target);
           }}
           onSave={handleSaveBotDetails}
+          onReloadSoul={() => {
+            const target = manageProfile;
+            void fetchProfileSoul(target.name).then(setEditSoul).catch(() => undefined);
+          }}
           onRequestDelete={() => setConfirmDeleteBot(manageProfile)}
           isPrivate={privateSet.has(manageProfile.name)}
           isChief={chiefBotName === manageProfile.name}
@@ -1298,6 +1320,14 @@ export const BotsView: React.FC<BotsViewProps> = ({
             !pushPreferences.disabledBots.includes(manageProfile.name)
           }
           pushGlobalEnabled={pushPreferences.globalEnabled}
+          browserKind={manageBrowser}
+          ownBrowserLabel={manageOwnBrowser}
+          onChangeBrowserKind={(kind) => {
+            const target = manageProfile;
+            const previous = manageBrowser;
+            setManageBrowser(kind);
+            void assignBrowser(target.name, kind).catch(() => setManageBrowser(previous));
+          }}
           onTogglePush={
             !privateSet.has(manageProfile.name) && onToggleBotPush
               ? () => {

@@ -235,9 +235,20 @@ export function buildAutoAssignPlan(
   return plan;
 }
 
+function isOpenAiFamilyBot(prof: BotRoutingProfileInput): boolean {
+  const provider = (prof.provider || "").trim().toLowerCase();
+  if (provider) {
+    return provider === "openai" || provider === "openai-codex";
+  }
+  const model = (prof.model || "").trim().toLowerCase();
+  if (!model) return false;
+  return /\bgpt\b|^o[134](?:-|$)|codex/i.test(model);
+}
+
 /**
  * Finds bots that would benefit from a genuinely newer model version in the live
- * provider catalog (never churns bots already on the latest or manually higher version).
+ * provider catalog (never churns bots already on the latest or manually higher version,
+ * and never overwrites non-OpenAI bots like Anthropic/Gemini/DeepSeek/Grok/Ollama).
  */
 export function detectBotModelUpgrades(
   profiles: BotRoutingProfileInput[],
@@ -245,6 +256,7 @@ export function detectBotModelUpgrades(
 ): BotModelUpgrade[] {
   const upgrades: BotModelUpgrade[] = [];
   for (const prof of profiles) {
+    if (!isOpenAiFamilyBot(prof)) continue;
     const rec = recommendGptModelForBot(prof, providers);
     if (!rec) continue;
     const current = (prof.model || "").trim();

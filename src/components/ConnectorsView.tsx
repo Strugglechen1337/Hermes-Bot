@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -121,7 +121,11 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
     }
   }, [defaultProfile, profiles, selectedProfile]);
 
+  const hostedLoadSeqRef = useRef(0);
+  const mcpLoadSeqRef = useRef(0);
+
   const loadHostedConnectors = useCallback(async () => {
+    const seq = ++hostedLoadSeqRef.current;
     if (wsState !== "connected") {
       setLoadingHosted(false);
       return;
@@ -147,21 +151,23 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
           })
           .catch(() => null),
       ]);
-
+      if (hostedLoadSeqRef.current !== seq) return;
       setHostedAvailable(listRes ? Boolean(listRes.available) : Boolean(catRes?.connectors?.length));
       setConnectorRows(Array.isArray(listRes?.connectors) ? listRes.connectors : []);
       setCatalog(Array.isArray(catRes?.connectors) ? catRes.connectors : []);
       setAccounts(Array.isArray(accRes?.accounts) ? accRes.accounts : []);
     } catch (err) {
+      if (hostedLoadSeqRef.current !== seq) return;
       setHostedError(
         err instanceof Error ? err.message : "Hermes-Connectoren konnten nicht geladen werden."
       );
     } finally {
-      setLoadingHosted(false);
+      if (hostedLoadSeqRef.current === seq) setLoadingHosted(false);
     }
   }, [selectedProfile, wsState]);
 
   const loadMcp = useCallback(async () => {
+    const seq = ++mcpLoadSeqRef.current;
     setLoadingMcp(true);
     setMcpError(null);
     try {
@@ -169,12 +175,14 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
         fetchMcpServers(selectedProfile),
         fetchMcpCatalog(selectedProfile).catch(() => []),
       ]);
+      if (mcpLoadSeqRef.current !== seq) return;
       setMcpServers(servers);
       setMcpCatalog(cat);
     } catch (err) {
+      if (mcpLoadSeqRef.current !== seq) return;
       setMcpError(err instanceof Error ? err.message : "MCP-Server konnten nicht geladen werden.");
     } finally {
-      setLoadingMcp(false);
+      if (mcpLoadSeqRef.current === seq) setLoadingMcp(false);
     }
   }, [selectedProfile]);
 
@@ -292,14 +300,16 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
         .then((snap) => {
           if (cancelled) return;
           const url = snap.authorization_url || snap.auth_url || snap.authorize_url || snap.url;
-          if (url && pendingLink && !pendingLink.url) {
-            setPendingLink((prev) => (prev ? { ...prev, url } : prev));
+          if (url) {
+            setPendingLink((prev) => (prev && !prev.url ? { ...prev, url } : prev));
           }
           if (snap.status === "connected" || snap.status === "completed" || snap.status === "done") {
-            setPendingLink(null);
-            setMcpNotice({
-              ok: true,
-              text: `${snap.server_name || pendingLink?.slug || "Dienst"} erfolgreich per OAuth verbunden!`,
+            setPendingLink((prev) => {
+              setMcpNotice({
+                ok: true,
+                text: `${snap.server_name || prev?.slug || "Dienst"} erfolgreich per OAuth verbunden!`,
+              });
+              return null;
             });
             void loadMcp();
           } else if (snap.status === "error" || snap.status === "failed" || snap.status === "cancelled") {
@@ -1057,6 +1067,12 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
                               Im Bot-Chat einrichten
                             </button>
                           </div>
+                        </div>
+                      )}
+
+                      {hassFeedback && !showHassForm && (
+                        <div className={`notice ${hassFeedback.ok ? "ok" : "err"}`} style={{ marginTop: 10 }}>
+                          <span>{hassFeedback.text}</span>
                         </div>
                       )}
 

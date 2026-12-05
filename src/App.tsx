@@ -229,7 +229,8 @@ export const App: React.FC = () => {
   const [showPackages, setShowPackages] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
   const [showBgGen, setShowBgGen] = useState(false);
-  const chatBgVersion = useGroupAvatars([CHAT_BG_ID])[CHAT_BG_ID];
+  const chatBgIds = useMemo(() => (user ? [CHAT_BG_ID] : []), [user]);
+  const chatBgVersion = useGroupAvatars(chatBgIds)[CHAT_BG_ID];
   const [hidePushPreview, setHidePushPreview] = useState(false);
   const [backupInfo, setBackupInfo] = useState<BackupStatusDto | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -251,19 +252,20 @@ export const App: React.FC = () => {
   const [pushTargetSession, setPushTargetSession] = useState<{
     botName: string;
     sessionId: string | null;
+    title?: string | null;
     nonce: number;
   } | null>(null);
   const [isWideLayout, setIsWideLayout] = useState<boolean>(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(min-width: 740px)").matches
+      ? window.matchMedia("(min-width: 740px), (horizontal-viewport-segments: 2)").matches
       : false
   );
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(min-width: 740px)");
+    const mq = window.matchMedia("(min-width: 740px), (horizontal-viewport-segments: 2)");
     const syncWide = () => setIsWideLayout(mq.matches || window.innerWidth >= 740);
-    const onChange = (ev: MediaQueryListEvent) => setIsWideLayout(ev.matches);
+    const onChange = (ev: MediaQueryListEvent) => setIsWideLayout(ev.matches || window.innerWidth >= 740);
     syncWide();
     mq.addEventListener("change", onChange);
     window.addEventListener("resize", syncWide);
@@ -347,6 +349,7 @@ export const App: React.FC = () => {
   const sessionListCacheRef = useRef<Map<string, HermesSessionSummary[]>>(new Map());
   const checkedStateRef = useRef<Map<string, string>>(new Map());
   const pollInitializedRef = useRef(false);
+  const pollInFlightRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
 
   const tabRef = useRef<TabKey>(tab);
@@ -354,12 +357,30 @@ export const App: React.FC = () => {
   const selectedRoomIdRef = useRef<string | null>(selectedRoomId);
   const profilesRef = useRef<HermesProfile[]>(profiles);
   const hiddenProfilesRef = useRef<string[]>(hiddenProfiles);
+  const recentByProfileRef = useRef<Record<string, HermesSessionSummary>>(recentByProfile);
+  const unreadByBotRef = useRef<Record<string, BotUnreadInfo>>(unreadByBot);
 
   tabRef.current = tab;
   selectedBotNameRef.current = selectedBotName;
   selectedRoomIdRef.current = selectedRoomId;
   profilesRef.current = profiles;
   hiddenProfilesRef.current = hiddenProfiles;
+  recentByProfileRef.current = recentByProfile;
+  unreadByBotRef.current = unreadByBot;
+
+  const closeAllOverlays = useCallback(() => {
+    setShowAccountSheet(false);
+    setShowCredentialVault(false);
+    setShowPagesArchive(false);
+    setShowBookmarks(false);
+    setShowSharedFiles(false);
+    setShowTasks(false);
+    setShowPackages(false);
+    setShowUsage(false);
+    setShowBgGen(false);
+    setShowAiProviders(false);
+    setShowVaultSheet(false);
+  }, []);
 
   const dismissNewMsgToast = useCallback(() => {
     if (toastTimerRef.current !== null) {
@@ -431,7 +452,7 @@ export const App: React.FC = () => {
       setNewMsgToast((cur) => (cur && cur.botName === profileName ? null : cur));
 
       const existing = botReadCursorsRef.current[profileName];
-      const recent = recentByProfile[profileName];
+      const recent = recentByProfileRef.current[profileName];
       const recentMetrics = recent ? extractSessionMetrics(recent) : null;
       let latestMs = Math.max(
         existing?.lastActiveMs ?? 0,
@@ -467,7 +488,7 @@ export const App: React.FC = () => {
       };
       saveBotReadCursors(botReadCursorsRef.current);
     },
-    [recentByProfile]
+    []
   );
 
   const markGroupRead = useCallback((roomId: string, latestSeq?: number, updatedAtMs?: number) => {
@@ -509,17 +530,22 @@ export const App: React.FC = () => {
       if (isViewingBot) return;
 
       const ts = opts.timestampMs ?? Date.now();
-      let shouldToast = false;
+      // Evaluate shouldToast synchronously from unreadByBotRef (React 18 defers setState updaters)
+      const prevEntry = unreadByBotRef.current[profileName];
+      const expectedNextCount = opts.increment
+        ? (prevEntry?.count ?? 0) + (opts.count ?? 1)
+        : Math.max(prevEntry?.count ?? 0, opts.count ?? 1);
+      const shouldToast = Boolean(
+        opts.allowToast &&
+          (!prevEntry || ts > prevEntry.latestTimestampMs + 500 || expectedNextCount > prevEntry.count)
+      );
+
       setUnreadByBot((prev) => {
         const cur = prev[profileName];
         const nextCount = opts.increment
           ? (cur?.count ?? 0) + (opts.count ?? 1)
           : Math.max(cur?.count ?? 0, opts.count ?? 1);
-        const isNewer = !cur || ts > cur.latestTimestampMs + 500 || nextCount > cur.count;
-        if (opts.allowToast && isNewer) {
-          shouldToast = true;
-        }
-        return {
+        const updated = {
           ...prev,
           [profileName]: {
             count: Math.max(1, nextCount),
@@ -529,6 +555,8 @@ export const App: React.FC = () => {
             source: opts.source,
           },
         };
+        unreadByBotRef.current = updated;
+        return updated;
       });
 
       if (shouldToast) {
@@ -554,12 +582,7 @@ export const App: React.FC = () => {
     const openBotFromPush = (botName: string, sessionId?: string | null) => {
       const clean = botName.trim();
       if (!clean) return;
-      setShowAccountSheet(false);
-      setShowCredentialVault(false);
-      setShowPagesArchive(false);
-      setShowBookmarks(false);
-      setShowTasks(false);
-      setShowAiProviders(false);
+      closeAllOverlays();
       setTab("bots");
       setSelectedBotName(clean);
       setPushTargetSession({
@@ -573,10 +596,7 @@ export const App: React.FC = () => {
     const openRoomFromPush = (roomId: string) => {
       const clean = roomId.trim();
       if (!clean) return;
-      setShowAccountSheet(false);
-      setShowCredentialVault(false);
-      setShowPagesArchive(false);
-      setShowAiProviders(false);
+      closeAllOverlays();
       setTab("groups");
       setSelectedRoomId(clean);
       markGroupRead(clean);
@@ -689,18 +709,20 @@ export const App: React.FC = () => {
     setApplyingModelUpgrades(true);
     setModelUpgradeNote(null);
     let updated = 0;
+    const failed: BotModelUpgrade[] = [];
     for (const u of upgrades) {
       try {
         await updateProfileModel(u.profileName, u.recommendation.provider, u.recommendation.model);
         updated += 1;
       } catch {
-        // continue with remaining bots
+        failed.push(u);
       }
     }
     setApplyingModelUpgrades(false);
+    setModelUpgrades(failed);
     if (updated > 0) {
-      setModelUpgrades([]);
       setModelUpgradeNote(`${updated} Bot${updated === 1 ? "" : "s"} auf neue Modelle aktualisiert.`);
+      void fetchProfiles().then(setProfiles).catch(() => undefined);
     }
   }, []);
 
@@ -813,12 +835,18 @@ export const App: React.FC = () => {
         profiles.map(async (p) => [p.name, await fetchBotAvatar(p.name)] as const)
       );
       if (cancelled) return;
-      const map: Record<string, string> = {};
-      for (const [name, dataUrl] of results) {
-        if (dataUrl) map[name] = dataUrl;
-      }
-      setAvatars(map);
-      saveCachedAvatars(map);
+      setAvatars((prev) => {
+        const merged: Record<string, string> = { ...prev };
+        let changed = false;
+        for (const [name, dataUrl] of results) {
+          if (dataUrl && merged[name] !== dataUrl) {
+            merged[name] = dataUrl;
+            changed = true;
+          }
+        }
+        if (changed) saveCachedAvatars(merged);
+        return changed ? merged : prev;
+      });
     })();
     return () => {
       cancelled = true;
@@ -833,6 +861,7 @@ export const App: React.FC = () => {
       } else {
         delete next[profileName];
       }
+      saveCachedAvatars(next);
       return next;
     });
   }, []);
@@ -859,13 +888,14 @@ export const App: React.FC = () => {
     [markBotRead]
   );
 
-  // Approvals: loaded on start, when the app comes back to the front (e.g. from the push) and every 30 s.
+  // Approvals: loaded on start (once authenticated), when the app comes back to the front and every 30 s.
   const loadApprovals = useCallback(() => {
     void fetchApprovals()
       .then(setApprovals)
       .catch(() => undefined);
   }, []);
   useEffect(() => {
+    if (!user) return;
     loadApprovals();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") loadApprovals();
@@ -878,7 +908,7 @@ export const App: React.FC = () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [loadApprovals]);
+  }, [loadApprovals, user]);
 
   const openApprovals = pendingApprovals(approvals);
   const currentApproval = openApprovals[0] ?? null;
@@ -1122,7 +1152,9 @@ export const App: React.FC = () => {
   const pollBotSessions = useCallback(
     async (allowToast: boolean) => {
       const currentProfiles = profilesRef.current;
-      if (currentProfiles.length === 0) return;
+      if (currentProfiles.length === 0 || pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
+      try {
 
       const privateList = loadLocalPrivateProfiles();
       // The session lists only feed the session→bot map (and the fallback when the store has no main chat):
@@ -1248,7 +1280,24 @@ export const App: React.FC = () => {
       }
 
       if (Object.keys(nextRecent).length > 0) {
-        setRecentByProfile((prev) => ({ ...prev, ...nextRecent }));
+        setRecentByProfile((prev) => {
+          let changed = false;
+          for (const [k, v] of Object.entries(nextRecent)) {
+            const cur = prev[k];
+            if (
+              !cur ||
+              cur.id !== v.id ||
+              cur.title !== v.title ||
+              cur.last_active !== v.last_active ||
+              cur.message_count !== v.message_count ||
+              cur.preview !== v.preview
+            ) {
+              changed = true;
+              break;
+            }
+          }
+          return changed ? { ...prev, ...nextRecent } : prev;
+        });
       }
       if (cursorsDirty) {
         saveBotReadCursors(botReadCursorsRef.current);
@@ -1259,6 +1308,9 @@ export const App: React.FC = () => {
         } catch {
           // ignore
         }
+      }
+      } finally {
+        pollInFlightRef.current = false;
       }
     },
     [markBotUnread]
@@ -1349,7 +1401,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      if (ev.type !== "message.complete" && ev.type !== "approval.requested") {
+      if (ev.type !== "message.complete" && ev.type !== "approval.requested" && ev.type !== "approval.request") {
         return;
       }
 
@@ -1423,7 +1475,7 @@ export const App: React.FC = () => {
           source: "ws",
           allowToast: document.visibilityState === "visible",
         });
-      } else if (ev.type === "approval.requested") {
+      } else if (ev.type === "approval.requested" || ev.type === "approval.request") {
         markBotUnread(resolvedProfile, {
           preview: "Freigabe im Chat erforderlich",
           timestampMs: Date.now(),
@@ -1664,7 +1716,7 @@ export const App: React.FC = () => {
         }
         onClick={() => {
           setTab("groups");
-          setSelectedRoomId(null);
+          if (!isWideLayout) setSelectedRoomId(null);
         }}
       >
         <span className="tabbar-icon-wrap">
@@ -1728,6 +1780,7 @@ export const App: React.FC = () => {
             onClick={() => {
               const target = newMsgToast.botName;
               dismissNewMsgToast();
+              closeAllOverlays();
               setTab("bots");
               handleSelectBot(target);
             }}
@@ -1823,6 +1876,10 @@ export const App: React.FC = () => {
                 openCreateTrigger={createBotTrigger}
                 createAsPrivate={createPrivateMode}
                 onSelectBot={handleSelectBot}
+                onOpenBotSession={(target) => {
+                  setPushTargetSession({ ...target, nonce: Date.now() });
+                  handleSelectBot(target.botName);
+                }}
                 onMarkBotRead={markBotRead}
                 onRegisterSession={registerBotSession}
                 onToggleBotPush={handleToggleBotPush}
@@ -1854,6 +1911,7 @@ export const App: React.FC = () => {
               layoutMode="chat-only"
               draftPrefill={draftPrefill}
               pushTargetSession={pushTargetSession}
+              onConsumePushTargetSession={() => setPushTargetSession(null)}
               onConsumeDraftPrefill={() => setDraftPrefill(null)}
               onForwardToBot={handleForwardToBot}
               onSelectBot={handleSelectBot}
@@ -1890,11 +1948,17 @@ export const App: React.FC = () => {
                 wsState={wsState}
                 selectedBotName={selectedBotName}
                 draftPrefill={draftPrefill}
+                pushTargetSession={pushTargetSession}
+                onConsumePushTargetSession={() => setPushTargetSession(null)}
                 onConsumeDraftPrefill={() => setDraftPrefill(null)}
                 onForwardToBot={handleForwardToBot}
                 openCreateTrigger={createBotTrigger}
                 createAsPrivate={createPrivateMode}
                 onSelectBot={handleSelectBot}
+                onOpenBotSession={(target) => {
+                  setPushTargetSession({ ...target, nonce: Date.now() });
+                  handleSelectBot(target.botName);
+                }}
                 onMarkBotRead={markBotRead}
                 onRegisterSession={registerBotSession}
                 onToggleBotPush={handleToggleBotPush}
@@ -1939,6 +2003,8 @@ export const App: React.FC = () => {
                   wsState={wsState}
                   selectedBotName={selectedBotName}
                   draftPrefill={draftPrefill}
+                  pushTargetSession={pushTargetSession}
+                  onConsumePushTargetSession={() => setPushTargetSession(null)}
                   onConsumeDraftPrefill={() => setDraftPrefill(null)}
                   onForwardToBot={handleForwardToBot}
                   openCreateTrigger={createBotTrigger}
@@ -2305,14 +2371,20 @@ export const App: React.FC = () => {
               </button>
             </div>
           ))}
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <input
+              className="input"
               value={ruleText}
               onChange={(e) => setRuleText(e.target.value)}
               placeholder="Suchtext, z. B. docker ps"
-              style={{ flex: 1, minWidth: 0, fontSize: 16 }}
+              style={{ flex: "1 1 160px", minWidth: 0, fontSize: 16 }}
             />
-            <select value={ruleProfile} onChange={(e) => setRuleProfile(e.target.value)} style={{ fontSize: 16, maxWidth: 110 }}>
+            <select
+              className="select"
+              value={ruleProfile}
+              onChange={(e) => setRuleProfile(e.target.value)}
+              style={{ flex: "1 1 110px", minWidth: 0, fontSize: 16 }}
+            >
               <option value="">Alle Bots</option>
               {profiles.map((p) => (
                 <option key={p.name} value={p.name}>
@@ -2321,9 +2393,10 @@ export const App: React.FC = () => {
               ))}
             </select>
             <select
+              className="select"
               value={ruleAction}
               onChange={(e) => setRuleAction(e.target.value as ApprovalRule["action"])}
-              style={{ fontSize: 16 }}
+              style={{ flex: "0 1 auto", fontSize: 16 }}
             >
               <option value="allow">Erlauben</option>
               <option value="ask">Fragen</option>
@@ -2331,6 +2404,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="btn sm primary"
+              style={{ flexShrink: 0 }}
               disabled={!ruleText.trim()}
               onClick={() => {
                 updateApprovalRules([
@@ -2411,7 +2485,9 @@ export const App: React.FC = () => {
                 setAutoHandoverStatus((prev) => (prev ? { ...prev, enabled: next } : null));
                 void setAutoHandoverEnabled(next)
                   .then(setAutoHandoverStatus)
-                  .catch(() => undefined);
+                  .catch(() => {
+                    setAutoHandoverStatus((prev) => (prev ? { ...prev, enabled: !next } : null));
+                  });
               }}
             />
           </label>
@@ -2650,6 +2726,7 @@ export const App: React.FC = () => {
                 } catch {
                   // ignore
                 }
+                void updateServerUiPreferences({ hiddenProfiles: [] }).catch(() => undefined);
               }}
             />
           )}

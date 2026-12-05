@@ -284,46 +284,62 @@ const PdfPage: React.FC<{
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          if (e.isIntersecting) setNear(true);
+          setNear(e.isIntersecting);
         }
       },
-      { root: root.current, rootMargin: "600px 0px" }
+      { root: root.current, rootMargin: "900px 0px" }
     );
     io.observe(el);
     return () => io.disconnect();
   }, [pageNumber, root]);
 
   useEffect(() => {
-    if (!near) return;
+    if (!near) {
+      // Release GPU/RAM backing store for far-offscreen pages so 20+ page PDFs never Jetsam-crash iOS Safari
+      const canvas = canvasRef.current;
+      if (canvas && (canvas.width > 0 || canvas.height > 0)) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      return;
+    }
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
     // A short pause so a pinch that ends in several steps redraws once.
     const timer = window.setTimeout(async () => {
-      const page = await doc.getPage(pageNumber);
-      if (cancelled) return;
-      const base = page.getViewport({ scale: 1 });
-      setRatio(base.height / base.width);
-      const cssWidth = wrapRef.current?.clientWidth || (root.current?.clientWidth || window.innerWidth) * zoom - 16;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      let scale = (cssWidth / base.width) * dpr;
-      const pixels = base.width * base.height * scale * scale;
-      if (pixels > MAX_CANVAS_PIXELS) scale *= Math.sqrt(MAX_CANVAS_PIXELS / pixels);
-      const viewport = page.getViewport({ scale });
-      if (!canvasRef.current || cancelled) return;
-      // Drawn off screen and copied in one step, so the old picture stays until the sharp one is ready.
-      const off = document.createElement("canvas");
-      off.width = Math.floor(viewport.width);
-      off.height = Math.floor(viewport.height);
-      const t = page.render({ canvas: off, viewport });
-      task = t;
-      const ok = await t.promise.then(() => true).catch(() => false);
-      const canvas = canvasRef.current;
-      if (!ok || cancelled || !canvas) return;
-      canvas.width = off.width;
-      canvas.height = off.height;
-      canvas.getContext("2d")?.drawImage(off, 0, 0);
-      off.width = 0;
-      off.height = 0;
+      try {
+        const page = await doc.getPage(pageNumber);
+        if (cancelled) return;
+        const base = page.getViewport({ scale: 1 });
+        setRatio(base.height / base.width);
+        const cssWidth = wrapRef.current?.clientWidth || (root.current?.clientWidth || window.innerWidth) * zoom - 16;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        let scale = (cssWidth / base.width) * dpr;
+        const pixels = base.width * base.height * scale * scale;
+        if (pixels > MAX_CANVAS_PIXELS) scale *= Math.sqrt(MAX_CANVAS_PIXELS / pixels);
+        const viewport = page.getViewport({ scale });
+        if (!canvasRef.current || cancelled) return;
+        // Drawn off screen and copied in one step, so the old picture stays until the sharp one is ready.
+        const off = document.createElement("canvas");
+        off.width = Math.floor(viewport.width);
+        off.height = Math.floor(viewport.height);
+        const t = page.render({ canvas: off, viewport });
+        task = t;
+        const ok = await t.promise.then(() => true).catch(() => false);
+        const canvas = canvasRef.current;
+        if (!ok || cancelled || !canvas) {
+          off.width = 0;
+          off.height = 0;
+          return;
+        }
+        canvas.width = off.width;
+        canvas.height = off.height;
+        canvas.getContext("2d")?.drawImage(off, 0, 0);
+        off.width = 0;
+        off.height = 0;
+      } catch {
+        // Document closed or page cancelled mid-render
+      }
     }, 60);
     return () => {
       cancelled = true;

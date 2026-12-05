@@ -740,8 +740,25 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
   }, [inChatSearchQuery, inChatMatchIndices.length, jumpToSearchMatch]);
 
+  const mountedProfileRef = useRef(profile.name);
+  const isMountedRef = useRef(true);
+  const handoverTimerRef = useRef<number | null>(null);
+  const historyLoadSeqRef = useRef(0);
+  const olderServerOffsetRef = useRef<{ sid: string; offset: number }>({ sid: "", offset: 0 });
+  const createdBlobUrlsRef = useRef<Set<string>>(new Set());
+  const activeModelOverrideRef = useRef(activeModelOverride);
+  activeModelOverrideRef.current = activeModelOverride;
+
   useEffect(() => {
+    mountedProfileRef.current = profile.name;
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
+      if (handoverTimerRef.current !== null) {
+        window.clearTimeout(handoverTimerRef.current);
+        handoverTimerRef.current = null;
+      }
+      handoverPendingRef.current = false;
       try {
         if (mediaRecRef.current && mediaRecRef.current.state !== "inactive") {
           mediaRecRef.current.onstop = null;
@@ -752,6 +769,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         // ignore
       }
       mediaRecRef.current = null;
+      for (const url of createdBlobUrlsRef.current) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      }
+      createdBlobUrlsRef.current.clear();
     };
   }, [profile.name]);
 
@@ -776,8 +801,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       return;
     }
 
+    const startedForProfile = profile.name;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!isMountedRef.current || mountedProfileRef.current !== startedForProfile) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const mimeType = MediaRecorder.isTypeSupported("audio/mp4")
         ? "audio/mp4"
         : MediaRecorder.isTypeSupported("audio/webm")
@@ -794,13 +824,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         const blob = new Blob(audioChunksRef.current, { type: rec.mimeType || "audio/mp4" });
         const asVoiceMessage = sendVoiceRef.current;
         sendVoiceRef.current = false;
-        if (blob.size < 200) {
-          setVoiceActive("idle");
+        if (blob.size < 200 || !isMountedRef.current || mountedProfileRef.current !== startedForProfile) {
+          if (isMountedRef.current) setVoiceActive("idle");
           return;
         }
         setVoiceActive("transcribing");
-        void transcribeAudioBlob(blob, profile.name)
+        void transcribeAudioBlob(blob, startedForProfile)
           .then(({ transcript }) => {
+            if (!isMountedRef.current || mountedProfileRef.current !== startedForProfile) return;
             if (transcript && asVoiceMessage) {
               void handleSendRef.current(voiceMessageText(transcript));
             } else if (asVoiceMessage) {
@@ -813,21 +844,26 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             }
           })
           .catch((err) => {
+            if (!isMountedRef.current || mountedProfileRef.current !== startedForProfile) return;
             setChatError(
               err instanceof Error
                 ? err.message
                 : "Spracherkennung fehlgeschlagen."
             );
           })
-          .finally(() => setVoiceActive("idle"));
+          .finally(() => {
+            if (isMountedRef.current) setVoiceActive("idle");
+          });
       };
       mediaRecRef.current = rec;
       sendVoiceRef.current = false;
       setVoiceActive("recording");
       rec.start(250);
     } catch {
-      setChatError("Mikrofonzugriff wurde nicht erlaubt.");
-      setVoiceActive("idle");
+      if (isMountedRef.current) {
+        setChatError("Mikrofonzugriff wurde nicht erlaubt.");
+        setVoiceActive("idle");
+      }
     }
   }, [profile.name, voiceActive]);
 
@@ -863,8 +899,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
     handoverPendingRef.current = true;
     setHandoverBusy(true);
+    if (handoverTimerRef.current !== null) window.clearTimeout(handoverTimerRef.current);
     // no answer within 3 minutes: start the new chat anyway, just without the summary
-    window.setTimeout(() => {
+    handoverTimerRef.current = window.setTimeout(() => {
+      handoverTimerRef.current = null;
       if (!handoverPendingRef.current) return;
       handoverPendingRef.current = false;
       setHandoverSummary("");
@@ -1216,6 +1254,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   const loadSessionHistory = useCallback(
     async (sessionId: string, titleHint?: string | null) => {
+      const seq = ++historyLoadSeqRef.current;
       const sameAsShown =
         cachedShownSidRef.current === sessionId || activeSessionRef.current === sessionId;
       cachedShownSidRef.current = null;
@@ -1232,6 +1271,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       setIsStreaming(false);
       setLiveStatus(null);
       setActiveTool(null);
+      setLivePage(null);
       setPendingApproval(null);
       setPendingConnection(null);
       setPendingClarify(null);
@@ -1256,6 +1296,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             session_id: sessionId,
             profile: profile.name,
           });
+          if (historyLoadSeqRef.current !== seq) return;
           const resolvedSid = snapshot?.session_id || sessionId;
           if (snapshot?.session_id) {
             setActiveSessionId(snapshot.session_id);
@@ -1267,6 +1308,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           let loaded = normalizeMessages(snapshot?.messages || []);
           if (loaded.length === 0 && resolvedSid) {
             const restLoaded = await fetchSessionMessages(resolvedSid, profile.name).catch(() => []);
+            if (historyLoadSeqRef.current !== seq) return;
             if (restLoaded.length > 0) loaded = restLoaded;
           }
           if (snapshot?.inflight?.assistant) {
@@ -1294,22 +1336,28 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           void refreshAccountUsage(resolvedSid);
         } else {
           const loaded = await fetchSessionMessages(sessionId, profile.name);
+          if (historyLoadSeqRef.current !== seq) return;
           applyLoadedHistory(() => loaded, sameAsShown);
           onRegisterSession?.(profile.name, sessionId);
           onMarkBotRead?.(profile.name, { sessionId, messages: loaded });
         }
         scrollToBottom();
       } catch (err) {
+        if (historyLoadSeqRef.current !== seq) return;
         try {
           const loaded = await fetchSessionMessages(sessionId, profile.name);
+          if (historyLoadSeqRef.current !== seq) return;
           setMessages(loaded);
         } catch {
+          if (historyLoadSeqRef.current !== seq) return;
           setChatError(
             err instanceof Error ? err.message : "Chatverlauf konnte nicht geladen werden."
           );
         }
       } finally {
-        setLoadingChat(false);
+        if (historyLoadSeqRef.current === seq) {
+          setLoadingChat(false);
+        }
       }
     },
     [profile.name, scrollToBottom, wsState]
@@ -1516,6 +1564,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE_MESSAGES);
+    olderServerOffsetRef.current = { sid: activeSessionId || "", offset: 0 };
   }, [profile.name, activeSessionId]);
   // Hermes hands a chat out in pages of up to 500 messages, the newest first: this fetches the page before the
   // oldest message shown (counting back from the newest) and puts it in front, keeping the scroll position.
@@ -1523,11 +1572,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     const sid = activeSessionId;
     if (!sid) return;
     setOlderLoad({ sid, busy: true, done: false });
-    let offset = messages.length;
+    let offset =
+      olderServerOffsetRef.current.sid === sid && olderServerOffsetRef.current.offset > messages.length
+        ? olderServerOffsetRef.current.offset
+        : messages.length;
     try {
       for (let attempt = 0; attempt < 5; attempt++) {
         const page = await fetchOlderMessages(sid, profile.name, offset, 200);
         if (activeSessionRef.current !== sid) return;
+        offset += page.returned;
+        olderServerOffsetRef.current = { sid, offset };
         if (page.returned === 0) {
           setOlderLoad({ sid, busy: false, done: true });
           return;
@@ -1543,8 +1597,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           setOlderLoad({ sid, busy: false, done: page.returned < 200 });
           return;
         }
-        // the page overlapped what is shown (the app's list leaves out tool steps): go further back
-        offset += page.returned;
       }
       setOlderLoad({ sid, busy: false, done: false });
     } catch {
@@ -1635,20 +1687,45 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
     return Array.from(names);
   }, [latestHistoryHandoffIdx, messages, shownLiveHandoffs, allProfiles, profile.name]);
+  const activityProfilesKey = activityProfiles.join(",");
   useEffect(() => {
     setLiveHandoffs([]);
     setBotActivity({});
   }, [profile.name, activeSessionId]);
   useEffect(() => {
-    if (activityProfiles.length === 0) return;
+    if (!activityProfilesKey) return;
+    const names = activityProfilesKey.split(",");
     let cancelled = false;
+    let inFlight = false;
     const tick = () => {
-      if (document.visibilityState === "hidden") return;
-      void fetchBotActivity(activityProfiles)
+      if (inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
+      void fetchBotActivity(names)
         .then((m) => {
-          if (!cancelled) setBotActivity(m);
+          if (!cancelled) {
+            setBotActivity((prev) => {
+              const prevKeys = Object.keys(prev);
+              const nextKeys = Object.keys(m);
+              if (
+                prevKeys.length === nextKeys.length &&
+                prevKeys.every(
+                  (k) =>
+                    m[k] &&
+                    prev[k].working === m[k].working &&
+                    prev[k].lastMs === m[k].lastMs &&
+                    prev[k].kind === m[k].kind
+                )
+              ) {
+                return prev;
+              }
+              return m;
+            });
+          }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
     };
     tick();
     const timer = window.setInterval(tick, 4000);
@@ -1656,7 +1733,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activityProfiles]);
+  }, [activityProfilesKey]);
   const workingLabels = activityProfiles
     .filter((n) => botActivity[n]?.working)
     .map((n) => resolveHandoffTarget(n, allProfiles).label);
@@ -1710,7 +1787,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       attachedOnWsRef.current = false;
       return;
     }
-    if (loadingChatRef.current) return;
+    if (loadingChat || loadingChatRef.current) return;
     if (!attachedOnWsRef.current) {
       if (activeSessionId && (activeTitle !== canonicalTitle || activeSessionId === mainChatId)) {
         // Resume exactly the chat that is shown (never let a create call pick another one).
@@ -1721,13 +1798,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     } else {
       void refreshAccountUsage(activeSessionId);
     }
-  }, [wsState]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wsState, loadingChat]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Handle server -> client requests (clarify, approval, secret, sudo, vault.*)
   useEffect(() => {
     return hermesWs.onServerRequest((req) => {
       const reqSid = typeof req.params.session_id === "string" ? req.params.session_id : null;
-      if (reqSid && activeSessionRef.current && reqSid !== activeSessionRef.current) {
+      if (reqSid && (!activeSessionRef.current || reqSid !== activeSessionRef.current)) {
         hermesWs.sendErrorResponse(req.id, 4404, "Session not shown");
         return;
       }
@@ -1785,7 +1862,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   useEffect(() => {
     const unsubscribe = hermesWs.onEvent((ev) => {
       const currentSid = activeSessionRef.current;
-      if (ev.sessionId && currentSid && ev.sessionId !== currentSid) {
+      if (ev.sessionId && (!currentSid || ev.sessionId !== currentSid)) {
         return;
       }
 
@@ -1929,8 +2006,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         setIsStreaming(false);
         setActiveTool(null);
         setLiveStatus(null);
+        setLivePage(null);
         if (handoverPendingRef.current) {
           handoverPendingRef.current = false;
+          if (handoverTimerRef.current !== null) {
+            window.clearTimeout(handoverTimerRef.current);
+            handoverTimerRef.current = null;
+          }
           setHandoverSummary(errMsg ? "" : finalText.trim());
         } else if (!errMsg && finalText.trim() && !/^(?:\[SILENT\]|NO_REPLY)$/i.test(finalText.trim())) {
           if (shouldSpeakReply(getVoiceReplySettings(profile.name), lastSentVoiceRef.current)) {
@@ -2195,14 +2277,26 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     const added: QueuedAttachment[] = [];
     for (const file of Array.from(fileList).slice(0, 6)) {
       const isImage = forceImage || file.type.startsWith("image/");
+      const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
+      if (previewUrl) createdBlobUrlsRef.current.add(previewUrl);
       added.push({
         id: randomClientId("att"),
         file,
         isImage,
-        previewUrl: isImage ? URL.createObjectURL(file) : undefined,
+        previewUrl,
       });
     }
-    setAttachments((prev) => [...prev, ...added].slice(0, 8));
+    setAttachments((prev) => {
+      const combined = [...prev, ...added];
+      const kept = combined.slice(0, 8);
+      for (const dropped of combined.slice(8)) {
+        if (dropped.previewUrl) {
+          URL.revokeObjectURL(dropped.previewUrl);
+          createdBlobUrlsRef.current.delete(dropped.previewUrl);
+        }
+      }
+      return kept;
+    });
   }
 
   useEffect(() => {
@@ -2348,25 +2442,31 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   async function handleSend(overrideText?: string) {
     stopActiveDictation();
+    const isProgrammatic = overrideText !== undefined;
     const rawText = (overrideText ?? textareaRef.current?.value ?? input).trim();
-    const pendingFiles = [...attachments];
+    const pendingFiles = isProgrammatic ? [] : [...attachments];
     if (!rawText && pendingFiles.length === 0) return;
 
-    const quotePrefix = replyTo
-      ? `> ${replyTo.author}: ${replyTo.excerpt}\n\n`
+    const activeReply = isProgrammatic ? null : replyTo;
+    const quotePrefix = activeReply
+      ? `> ${activeReply.author}: ${activeReply.excerpt}\n\n`
       : "";
     const text = quotePrefix ? `${quotePrefix}${rawText}` : rawText;
 
     // Handle /model, /provider, /new, /help directly in chat
-    if (pendingFiles.length === 0 && !replyTo && rawText.startsWith("/")) {
-      setInput("");
-      saveBotDraft(profile.name, "");
-      if (textareaRef.current) {
-        textareaRef.current.value = "";
-        textareaRef.current.style.height = "auto";
-      }
+    if (pendingFiles.length === 0 && !activeReply && rawText.startsWith("/")) {
       const handled = await tryHandleSlashCommand(rawText);
-      if (handled) return;
+      if (handled) {
+        if (!isProgrammatic) {
+          setInput("");
+          saveBotDraft(profile.name, "");
+          if (textareaRef.current) {
+            textareaRef.current.value = "";
+            textareaRef.current.style.height = "auto";
+          }
+        }
+        return;
+      }
       // Unknown slash command falls through as normal text
     }
 
@@ -2379,22 +2479,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     playSendSound();
     lastSentVoiceRef.current = isVoiceMessage(rawText);
     if (shouldSpeakReply(getVoiceReplySettings(profile.name), lastSentVoiceRef.current)) primeAudio();
-    setInput("");
-    saveBotDraft(profile.name, "");
-    setReplyTo(null);
-    setAttachments([]);
-    if (textareaRef.current) {
-      textareaRef.current.value = "";
-      textareaRef.current.style.height = "auto";
-    }
-    // Guard against late iOS keyboard dictation commits arriving right after send
-    window.setTimeout(() => {
-      setInput((cur) => (cur.trim() === rawText ? "" : cur));
-      if (textareaRef.current && textareaRef.current.value.trim() === rawText) {
+    if (!isProgrammatic) {
+      setInput("");
+      saveBotDraft(profile.name, "");
+      setReplyTo(null);
+      setAttachments([]);
+      if (textareaRef.current) {
         textareaRef.current.value = "";
         textareaRef.current.style.height = "auto";
       }
-    }, 90);
+      // Guard against late iOS keyboard dictation commits arriving right after send
+      window.setTimeout(() => {
+        setInput((cur) => (cur.trim() === rawText ? "" : cur));
+        if (textareaRef.current && textareaRef.current.value.trim() === rawText) {
+          textareaRef.current.value = "";
+          textareaRef.current.style.height = "auto";
+        }
+      }, 90);
+    }
 
     let sid = activeSessionId;
     const optimisticId = `u-${Date.now()}`;
@@ -2647,6 +2749,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               }
               return;
             } catch {
+              setIsStreaming(false);
               if (answeredKey) answeredClarifyKeys.delete(answeredKey);
               setPendingClarify(asked);
               setChatError(
@@ -2770,32 +2873,47 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     handleBuyDeal({ shop, title: item.title.replace(/\*\*|__/g, ""), price: item.price || "dem angezeigten Preis", url: item.href });
   }
 
+  const newestAnswerIdx = useMemo(() => {
+    for (let idx = messages.length - 1; idx >= 0; idx--) {
+      const m = messages[idx];
+      if (m.role === "assistant" && !m.streaming && m.content.trim()) return idx;
+    }
+    return -1;
+  }, [messages]);
+
   function handleBuyDeal(picked: DetectedDealCard) {
       const sid = activeSessionRef.current;
       if (!sid || wsState !== "connected" || isStreaming) return;
       const buyText = picked.url
         ? `Bitte bestelle ${picked.title} bei ${picked.shop} für ${picked.price} (${picked.url}) und bereite alles bis zur finalen Bestellübersicht vor.`
         : `Bitte bestelle ${picked.title} bei ${picked.shop} für ${picked.price} und bereite alles bis zur finalen Bestellübersicht vor.`;
+      const optimisticBuyId = `u-buy-${Date.now()}`;
       setMessages((prev) => [
         ...prev,
         {
-          id: `u-buy-${Date.now()}`,
+          id: optimisticBuyId,
           role: "user",
           content: buyText,
           timestamp: Date.now(),
         },
       ]);
       setIsStreaming(true);
+      setChatError(null);
       scrollToBottomWithSettle(true);
+      const modelOverride = activeModelOverrideRef.current;
       void hermesWs
         .call("prompt.submit", {
           session_id: sid,
           profile: profile.name,
           submission_id: randomClientId("sub"),
           text: buyText,
-          ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
+          ...(modelOverride ? { model_override: modelOverride } : {}),
         })
-        .catch(() => setIsStreaming(false));
+        .catch((err) => {
+          setIsStreaming(false);
+          setMessages((prev) => prev.filter((m) => m.id !== optimisticBuyId));
+          setChatError(err instanceof Error ? err.message : "Bestellanfrage konnte nicht gesendet werden.");
+        });
   }
 
   return (
@@ -2897,26 +3015,28 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           </button>
         </div>
 
-        <button
-          type="button"
-          className="glass-circle-btn"
-          aria-label="Verlauf neu laden"
-          title="Verlauf neu laden"
-          onClick={() => window.dispatchEvent(new Event("hp:chat-sync-force"))}
-        >
-          <RefreshCw size={18} />
-        </button>
-        <button
-          type="button"
-          className="glass-circle-btn"
-          aria-label="Chat-Optionen"
-          onClick={() => {
-            setActionsMode("all");
-            setShowActionsSheet(true);
-          }}
-        >
-          <MoreHorizontal size={20} />
-        </button>
+        <div className="chat-header-right">
+          <button
+            type="button"
+            className="glass-circle-btn"
+            aria-label="Verlauf neu laden"
+            title="Verlauf neu laden"
+            onClick={() => window.dispatchEvent(new Event("hp:chat-sync-force"))}
+          >
+            <RefreshCw size={18} />
+          </button>
+          <button
+            type="button"
+            className="glass-circle-btn"
+            aria-label="Chat-Optionen"
+            onClick={() => {
+              setActionsMode("all");
+              setShowActionsSheet(true);
+            }}
+          >
+            <MoreHorizontal size={20} />
+          </button>
+        </div>
       </header>
 
       {inChatSearchOpen && (
@@ -3078,11 +3198,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           </div>
         ) : (
           messages.map((msg, i, all) => {
-            // The quick buttons sit under the newest answer only; every message has them on a long press.
-            const isNewestAnswer =
-              msg.role === "assistant" &&
-              !all.slice(i + 1).some((m) => m.role === "assistant" && !m.streaming && m.content.trim());
             if (i < renderFrom) return null;
+            // The quick buttons sit under the newest answer only; every message has them on a long press.
+            const isNewestAnswer = i === newestAnswerIdx;
             const curMs = toTimestampMs(msg.timestamp);
             const prevMs = i > 0 ? toTimestampMs(messages[i - 1].timestamp) : null;
             const showDivider =
@@ -3570,6 +3688,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
         {pendingClarify && (
           <ClarifyPromptCard
+            key={String(pendingClarify.id ?? pendingClarify.params?.prompt_id ?? "clarify")}
             request={pendingClarify}
             botLabel={visual.label}
             onSubmit={handleClarifySubmit}
@@ -3578,6 +3697,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
         {pendingApproval && (
           <ApprovalPromptCard
+            key={String(pendingApproval.server_request_id ?? pendingApproval.prompt_id ?? pendingApproval.command ?? "approval")}
             approval={pendingApproval}
             botLabel={visual.label}
             onDecide={handleApprovalDecision}
@@ -3607,6 +3727,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
         {pendingSecret && (
           <SecretPromptCard
+            key={String(pendingSecret.id ?? pendingSecret.method ?? "secret")}
             request={pendingSecret}
             botLabel={visual.label}
             onSubmit={handleSecretSubmit}
@@ -3643,6 +3764,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
         {pendingVerify && (
           <VerifyCard
+            key={`${pendingVerify.kind}:${pendingVerify.prompt}`}
             botLabel={visual.label}
             request={pendingVerify}
             onSubmit={(text) => {
@@ -3668,6 +3790,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         )}
         {pendingVaultForm && (
           <VaultFormCard
+            key={`${pendingVaultForm.kind}:${pendingVaultForm.prompt}:${pendingVaultForm.origin ?? ""}`}
             profileName={profile.name}
             botLabel={visual.label}
             allPublicProfileNames={allProfileNames}

@@ -422,7 +422,9 @@ async function synthesizeWith(text: string, voice: VoiceDef, render: () => Promi
     .then((body) => {
       try {
         fs.mkdirSync(cdir, { recursive: true, mode: 0o700 });
-        fs.writeFileSync(file, body, { mode: 0o600 });
+        const tmp = `${file}.tmp.${process.pid}.${Date.now()}`;
+        fs.writeFileSync(tmp, body, { mode: 0o600 });
+        fs.renameSync(tmp, file);
         pruneCache(cdir);
       } catch {
         // cache is optional

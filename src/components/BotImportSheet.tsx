@@ -46,8 +46,8 @@ export const BotImportSheet: React.FC<BotImportSheetProps> = ({
   onImported,
 }) => {
   const [rawExport, setRawExport] = useState("");
-  const [nameOverride, setNameOverride] = useState("");
-  const [descOverride, setDescOverride] = useState("");
+  const [nameOverride, setNameOverride] = useState<string | null>(null);
+  const [descOverride, setDescOverride] = useState<string | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -57,9 +57,11 @@ export const BotImportSheet: React.FC<BotImportSheetProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const parsed = useMemo(() => parseBotImportText(rawExport), [rawExport]);
-  const effectiveName = nameOverride.trim() || parsed?.name || "";
+  const displayedName = nameOverride ?? parsed?.name ?? "";
+  const displayedDesc = descOverride ?? parsed?.description ?? "";
+  const effectiveName = displayedName.trim();
   const effectiveSlug = slugifyBotName(effectiveName);
-  const effectiveDesc = descOverride.trim() || parsed?.description || "";
+  const effectiveDesc = displayedDesc.trim();
 
   async function handleCopyPrompt() {
     try {
@@ -271,7 +273,7 @@ export const BotImportSheet: React.FC<BotImportSheetProps> = ({
               <input
                 id="imp-name"
                 className="input"
-                value={nameOverride || parsed.name}
+                value={displayedName}
                 onChange={(e) => setNameOverride(e.target.value)}
               />
             </div>
@@ -281,7 +283,7 @@ export const BotImportSheet: React.FC<BotImportSheetProps> = ({
               <input
                 id="imp-desc"
                 className="input"
-                value={descOverride || parsed.description}
+                value={displayedDesc}
                 onChange={(e) => setDescOverride(e.target.value)}
                 placeholder="Rolle des Bots"
               />

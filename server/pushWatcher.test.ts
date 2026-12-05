@@ -50,6 +50,31 @@ describe("pushWatcher", () => {
     });
     expect(
       extractGroupEventNotification({
+        rowid: 3,
+        room_id: "room-team",
+        room_name: "Team",
+        kind: "message.member",
+        actor_json: JSON.stringify({ kind: "member", display_name: "Mia" }),
+        payload_json: JSON.stringify({ text: "Neuer Fund!" }),
+      })
+    ).toEqual({
+      roomId: "room-team",
+      roomName: "Team",
+      senderLabel: "Mia",
+      preview: "Neuer Fund!",
+    });
+    expect(
+      extractGroupEventNotification({
+        rowid: 4,
+        room_id: "room-team",
+        room_name: "Team",
+        kind: "message.member",
+        actor_json: JSON.stringify({ kind: "member", display_name: "Mia" }),
+        payload_json: JSON.stringify({ text: "[REACT: 👍]" }),
+      })
+    ).toBeNull();
+    expect(
+      extractGroupEventNotification({
         rowid: 2,
         room_id: "room-team",
         room_name: "Team",
@@ -114,6 +139,15 @@ describe("pushWatcher", () => {
         content: "Mia, ich habe keine Maße gefunden.",
         session_source: "local",
         prev_user_content: "Message from 🤖 Mia (@mia-einkauf): Hallo Nina, kannst du nach Maßen suchen?",
+      })
+    ).toBe(true);
+    expect(
+      isNonNotifiableAssistantMessage({
+        id: 7,
+        role: "assistant",
+        content: "Verstanden, ich habe den aktuellen Stand für diesen neuen Chat übernommen.",
+        session_source: "local",
+        prev_user_content: "📋 Automatische Übergabe aus dem letzten Chat:\n\n- Punkt 1",
       })
     ).toBe(true);
     expect(

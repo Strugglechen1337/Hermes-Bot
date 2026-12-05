@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CalendarClock,
@@ -70,15 +70,26 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
   const [detailJob, setDetailJob] = useState<HermesCronJob | null>(null);
   const [runs, setRuns] = useState<HermesCronRun[]>([]);
   const [loadingRuns, setLoadingRuns] = useState(false);
+  const detailReqSeqRef = useRef(0);
   // last week's runs and tokens per bot and routine name (read by the server from the session store)
   const [usage, setUsage] = useState<RoutineUsageByBot>({});
+
+  // Only show routines for visible/allowed profiles (never leak PIN-locked Private Vault or hidden bots)
+  const allowedProfileSet = useMemo(() => {
+    if (profiles.length === 0) return null;
+    return new Set(profiles.map((p) => p.name));
+  }, [profiles]);
 
   const loadJobs = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const list = await fetchCronJobs("all");
+      const rawList = await fetchCronJobs("all");
+      const list = allowedProfileSet
+        ? rawList.filter((j) => allowedProfileSet.has(jobProfileName(j)))
+        : rawList;
       setJobs(list);
+      setDetailJob((prev) => (prev ? list.find((j) => j.id === prev.id) ?? prev : null));
       const bots = Array.from(new Set(list.map(jobProfileName)));
       if (bots.length > 0) {
         void fetch(`/api/pocket/routine-usage?profiles=${encodeURIComponent(bots.join(","))}`, { credentials: "same-origin" })
@@ -87,13 +98,15 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
             if (d?.usage && typeof d.usage === "object") setUsage(d.usage);
           })
           .catch(() => undefined);
+      } else {
+        setUsage({});
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Routinen konnten nicht geladen werden.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [allowedProfileSet]);
 
   useEffect(() => {
     void loadJobs();
@@ -130,16 +143,17 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
   }, [jobs, profiles]);
 
   async function openDetail(job: HermesCronJob) {
+    const seq = ++detailReqSeqRef.current;
     setDetailJob(job);
     setRuns([]);
     setLoadingRuns(true);
     try {
       const history = await fetchCronJobRuns(job.id, jobProfileName(job), 15);
-      setRuns(history);
+      if (detailReqSeqRef.current === seq) setRuns(history);
     } catch {
-      setRuns([]);
+      if (detailReqSeqRef.current === seq) setRuns([]);
     } finally {
-      setLoadingRuns(false);
+      if (detailReqSeqRef.current === seq) setLoadingRuns(false);
     }
   }
 

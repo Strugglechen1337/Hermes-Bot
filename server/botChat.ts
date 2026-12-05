@@ -33,12 +33,57 @@ async function queryCanonicalId(dbPath: string, title: string): Promise<string |
     "AND COALESCE((SELECT substr(f.content,1,13) FROM messages f WHERE f.session_id = s.id AND f.role = 'user' ORDER BY f.id LIMIT 1),'') <> 'Message from ')) " +
     "ORDER BY COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at) DESC LIMIT 1";
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", dbPath, sql], {
+    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-cmd", ".timeout 2000", dbPath, sql], {
       timeout: 3000,
       maxBuffer: 4096,
     });
     const id = (stdout || "").trim();
     return SESSION_ID_RE.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Single-query lookup returning both canonical session ID and info (halves sqlite3 subprocess spawns on polling). */
+async function queryCanonicalWithInfo(
+  dbPath: string,
+  title: string
+): Promise<{ sessionId: string; info: CanonicalChatInfo } | null> {
+  const sql =
+    "SELECT s.id, COALESCE(s.title,''), " +
+    "COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at, 0), " +
+    "(SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id), " +
+    "COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), " +
+    "replace(replace(COALESCE((SELECT substr(p.content,1,600) FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') " +
+    "FROM sessions s WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
+    "AND (s.title = '" +
+    title +
+    "' OR (EXISTS (SELECT 1 FROM messages u WHERE u.session_id = s.id AND u.role = 'user') " +
+    "AND COALESCE((SELECT substr(f.content,1,13) FROM messages f WHERE f.session_id = s.id AND f.role = 'user' ORDER BY f.id LIMIT 1),'') <> 'Message from ')) " +
+    "ORDER BY COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at) DESC LIMIT 1";
+  try {
+    const { stdout } = await execFileAsync(
+      "sqlite3",
+      ["-readonly", "-cmd", ".timeout 2000", "-separator", "\u001f", dbPath, sql],
+      {
+        timeout: 3000,
+        maxBuffer: 65536,
+      }
+    );
+    const line = (stdout || "").replace(/\r?\n$/, "");
+    if (!line) return null;
+    const [sessionId = "", chatTitle = "", last = "0", count = "0", role = "", content = ""] = line.split("\u001f");
+    if (!SESSION_ID_RE.test(sessionId)) return null;
+    if (!chatTitle && last === "0") return null;
+    return {
+      sessionId,
+      info: {
+        title: chatTitle,
+        lastActive: Number(last) || 0,
+        messageCount: Number(count) || 0,
+        preview: previewLine(role, content),
+      },
+    };
   } catch {
     return null;
   }
@@ -80,10 +125,14 @@ async function queryChatInfo(dbPath: string, sessionId: string): Promise<Canonic
     sessionId +
     "' LIMIT 1";
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-separator", "\u001f", dbPath, sql], {
-      timeout: 3000,
-      maxBuffer: 65536,
-    });
+    const { stdout } = await execFileAsync(
+      "sqlite3",
+      ["-readonly", "-cmd", ".timeout 2000", "-separator", "\u001f", dbPath, sql],
+      {
+        timeout: 3000,
+        maxBuffer: 65536,
+      }
+    );
     const [title = "", last = "0", count = "0", role = "", content = ""] = (stdout || "").replace(/\r?\n$/, "").split("\u001f");
     if (!title && last === "0") return null;
     return { title, lastActive: Number(last) || 0, messageCount: Number(count) || 0, preview: previewLine(role, content) };
@@ -124,10 +173,14 @@ export async function readChatTail(
   if (!SAFE_PROFILE_NAME_RE.test(profile) || !SESSION_ID_RE.test(sessionId)) return null;
   const hermesHome = opts.hermesHome || process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", dbPathForProfile(hermesHome, profile), chatTailSql(sessionId, limit)], {
-      timeout: 3000,
-      maxBuffer: 2 * 1024 * 1024,
-    });
+    const { stdout } = await execFileAsync(
+      "sqlite3",
+      ["-readonly", "-cmd", ".timeout 2000", dbPathForProfile(hermesHome, profile), chatTailSql(sessionId, limit)],
+      {
+        timeout: 3000,
+        maxBuffer: 2 * 1024 * 1024,
+      }
+    );
     const parsed = JSON.parse((stdout || "").trim() || "[]") as ChatTailMessage[];
     return Array.isArray(parsed) ? parsed.sort((a, b) => a.id - b.id) : null;
   } catch {
@@ -154,6 +207,17 @@ export async function readCanonicalChatId(
   if (!(BOT_CHAT_TITLES as readonly string[]).includes(title)) return null;
   const hermesHome = opts.hermesHome || process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
   return (opts.query ?? queryCanonicalId)(dbPathForProfile(hermesHome, profile), title);
+}
+
+export async function readCanonicalChatWithInfo(
+  profile: string,
+  title: string,
+  opts: { hermesHome?: string } = {}
+): Promise<{ sessionId: string; info: CanonicalChatInfo } | null> {
+  if (!SAFE_PROFILE_NAME_RE.test(profile)) return null;
+  if (!(BOT_CHAT_TITLES as readonly string[]).includes(title)) return null;
+  const hermesHome = opts.hermesHome || process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
+  return queryCanonicalWithInfo(dbPathForProfile(hermesHome, profile), title);
 }
 
 export async function handlePocketBotChatRoute(
@@ -183,9 +247,7 @@ export async function handlePocketBotChatRoute(
     const chats: Record<string, { sessionId: string; info: CanonicalChatInfo } | null> = {};
     await Promise.all(
       names.map(async (name) => {
-        const id = await readCanonicalChatId(name, privateSet.has(name) ? "Privater Chat" : "Bot Chat");
-        const info = id ? await readCanonicalChatInfo(name, id) : null;
-        chats[name] = id && info ? { sessionId: id, info } : null;
+        chats[name] = await readCanonicalChatWithInfo(name, privateSet.has(name) ? "Privater Chat" : "Bot Chat");
       })
     );
     send(200, { ok: true, chats });
@@ -208,9 +270,12 @@ export async function handlePocketBotChatRoute(
     return true;
   }
   const title = parsedUrl.searchParams.get("title") || "Bot Chat";
+  if (parsedUrl.searchParams.get("info") === "1") {
+    const combined = await readCanonicalChatWithInfo(profile, title);
+    send(200, { ok: true, sessionId: combined?.sessionId ?? null, ...(combined?.info ? { info: combined.info } : {}) });
+    return true;
+  }
   const sessionId = await readCanonicalChatId(profile, title);
-  // `info=1`: also title, newest message time and count, for the bot list and the unread check
-  const info = sessionId && parsedUrl.searchParams.get("info") === "1" ? await readCanonicalChatInfo(profile, sessionId) : null;
-  send(200, { ok: true, sessionId, ...(info ? { info } : {}) });
+  send(200, { ok: true, sessionId });
   return true;
 }
