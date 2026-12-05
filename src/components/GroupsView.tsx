@@ -50,6 +50,7 @@ import {
   type DetectedPocketPage,
 } from "../lib/secretDetection";
 import { buildReactionNotice, isReactionNotice } from "../lib/reactionNotice";
+import { isContextCompactionMessage } from "../lib/unreadStore";
 import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
 import { fetchSessionReactions, toggleSessionReaction } from "../lib/hermesApi";
 import type { GroupUnreadInfo } from "../lib/unreadStore";
@@ -976,10 +977,17 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const visibleEvents = useMemo(
     () =>
       events.filter((ev) => {
-        if (ev.kind === "message.user") return !isReactionNotice(eventText(ev));
+        if (ev.kind === "message.user") {
+          const t = eventText(ev);
+          return !isReactionNotice(t) && !isContextCompactionMessage(t);
+        }
         if (ev.kind === "message.member") {
           const t = eventText(ev).trim();
-          return !/^(?:\[SILENT\]|NO_REPLY)$/i.test(t) && !/^(?:\[REACT:\s*[^\]]+\]\s*)+$/i.test(t);
+          return (
+            !isContextCompactionMessage(t) &&
+            !/^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(t) &&
+            !/^(?:\[REACT:\s*[^\]]+\]\s*)+$/i.test(t)
+          );
         }
         return ev.kind === "room.context_set" || ev.kind === "turn.failed" || ev.kind === "member.unavailable";
       }),

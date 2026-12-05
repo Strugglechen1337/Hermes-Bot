@@ -73,7 +73,7 @@ import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
 import { useBotActivity } from "../lib/useBotActivity";
 import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
-import { formatBadgeCount, isInternalBotNoiseMessage } from "../lib/unreadStore";
+import { formatBadgeCount, isContextCompactionMessage, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import { repeatedPackageCards } from "../lib/packageDedupe";
 import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
 import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/reactionNotice";
@@ -3112,7 +3112,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               msg.role === "assistant" &&
               !msg.streaming &&
               !msg.error &&
-              /^(?:\[SILENT\]|NO_REPLY)$/i.test(msg.content.trim());
+              /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(msg.content.trim());
             if (isSilentAck) return null;
 
             // Internal cronjob handovers (e.g. Lea's 05:00 news delivery to Nova) that the bot
@@ -3126,8 +3126,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               nextMsg?.role === "assistant" &&
               !nextMsg.streaming &&
               !nextMsg.error &&
-              /^(?:\[SILENT\]|NO_REPLY)$/i.test(nextMsg.content.trim());
+              /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(nextMsg.content.trim());
             if (isSilencedCronHandover) return null;
+
+            if (!msg.streaming && isContextCompactionMessage(msg.content)) return null;
 
             const isInternalNoise =
               !msg.streaming &&

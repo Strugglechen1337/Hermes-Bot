@@ -54,7 +54,13 @@ export function previewsFromRows(rows: RoomEventRow[]): Record<string, GroupPrev
     const payload = parse(row.payload_json);
     const raw = [payload.text, payload.body, payload.content].find((v) => typeof v === "string") as string | undefined;
     const text = (raw || "").trim();
-    if (!text || /^(?:\[SILENT\]|NO_REPLY)$/i.test(text) || /^\[REAKTION\]/.test(text)) continue;
+    if (
+      !text ||
+      /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(text) ||
+      /^\[REAKTION\]/.test(text) ||
+      /^\[(?:CONTEXT COMPACTION|PRIOR CONTEXT)\b/i.test(text) ||
+      /---\s*END OF CONTEXT SUMMARY\s*[—–-]/i.test(text)
+    ) continue;
     if (!text.replace(/\[REACT:[^\]]*\]/gi, "").trim()) continue;
     const actor = parse(row.actor_json);
     const kind = String(actor.kind || actor.type || actor.role || "").toLowerCase();

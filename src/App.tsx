@@ -161,6 +161,7 @@ import {
   formatBadgeCount,
   formatUnreadPreview,
   hasSessionNewActivity,
+  isContextCompactionMessage,
   isSilentBotAck,
   loadBotReadCursors,
   loadGroupReadCursors,
@@ -1363,7 +1364,7 @@ export const App: React.FC = () => {
 
       if (ev.type === "message.complete") {
         const finalText = typeof ev.payload.text === "string" ? ev.payload.text.trim() : "";
-        if (!finalText || isSilentBotAck(finalText)) return;
+        if (!finalText || isSilentBotAck(finalText) || isContextCompactionMessage(finalText)) return;
         const now = Date.now();
         const sid = ev.sessionId;
         // Only chats the app shows count: a reply in the bot's Telegram chat or a helper session would

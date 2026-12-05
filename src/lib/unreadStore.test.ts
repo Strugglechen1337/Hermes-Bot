@@ -221,4 +221,23 @@ describe("unreadStore", () => {
     expect(detected).not.toBeNull();
     expect(detected?.preview).toContain("Nina hat nachgeschaut");
   });
+
+  it("hides Hermes internal [CONTEXT COMPACTION], [PRIOR CONTEXT], and [NO_REPLY] messages", async () => {
+    const { isContextCompactionMessage, isInternalBotNoiseMessage, isSilentBotAck } = await import("./unreadStore");
+    const compactionMsg = {
+      role: "user" as const,
+      content:
+        "[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted...\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---\n\nOkay dann prüfe es im Hintergrund",
+    };
+    const priorCtxMsg = {
+      role: "assistant" as const,
+      content: "[PRIOR CONTEXT — for reference only; not a new message]\nAlte Zusammenfassung",
+    };
+    expect(isContextCompactionMessage(compactionMsg.content)).toBe(true);
+    expect(isInternalBotNoiseMessage(compactionMsg)).toBe(true);
+    expect(isContextCompactionMessage(priorCtxMsg.content)).toBe(true);
+    expect(isInternalBotNoiseMessage(priorCtxMsg)).toBe(true);
+    expect(isSilentBotAck("[NO_REPLY]")).toBe(true);
+    expect(isContextCompactionMessage("Normale Nachricht im Chat")).toBe(false);
+  });
 });
