@@ -152,16 +152,32 @@ export async function runBackup(
   const roots = [dataDir, sharedDir].filter((p) => fs.existsSync(p));
   const file = `hermes-pocket-data-${stamp(now)}.tgz`;
   const out = path.join(dir, file);
-  const args = ["czf", out, "--exclude=.papierkorb", "--exclude=*.tmp"];
+  const args = [
+    ...(process.platform === "linux" ? ["--ignore-failed-read", "--warning=no-file-changed"] : []),
+    "czf",
+    out,
+    "--exclude=.papierkorb",
+    "--exclude=*.tmp",
+    "--exclude=tts-cache",
+  ];
   for (const r of roots) args.push("-C", path.dirname(r), path.basename(r));
   try {
     if (roots.length === 0) throw new Error("nothing to back up");
     try {
       await execFileAsync("tar", args, { timeout: 120_000, maxBuffer: 1024 * 1024 });
     } catch (first) {
-      // GNU tar on Windows reads "C:\\..." as a remote host; --force-local fixes that (other tars ignore this path)
-      if (process.platform !== "win32") throw first;
-      await execFileAsync("tar", ["--force-local", ...args], { timeout: 120_000, maxBuffer: 1024 * 1024 });
+      // GNU tar returns exit code 1 for non-fatal warnings ("file changed as we read it" or
+      // skipped unreadable files under --ignore-failed-read) while still writing a valid archive.
+      const exitCode =
+        first && typeof first === "object" && "code" in first ? Number((first as { code?: unknown }).code) : NaN;
+      if (process.platform === "linux" && exitCode === 1 && fs.existsSync(out) && fs.statSync(out).size > 0) {
+        // valid archive written despite non-fatal warning
+      } else if (process.platform === "win32") {
+        // GNU tar on Windows reads "C:\\..." as a remote host; --force-local fixes that
+        await execFileAsync("tar", ["--force-local", ...args], { timeout: 120_000, maxBuffer: 1024 * 1024 });
+      } else {
+        throw first;
+      }
     }
     fs.chmodSync(out, 0o600);
     await runConfigBackup(
@@ -178,12 +194,17 @@ export async function runBackup(
     return status;
   } catch (err) {
     fs.rmSync(out, { force: true });
+    const stderr =
+      err && typeof err === "object" && "stderr" in err && typeof (err as { stderr?: unknown }).stderr === "string"
+        ? (err as { stderr: string }).stderr.trim()
+        : "";
+    const msg = (stderr || (err instanceof Error ? err.message : String(err))).replace(/\s+/g, " ").trim();
     const status: BackupStatus = {
       at: now,
       file: null,
       bytes: null,
       ok: false,
-      error: (err instanceof Error ? err.message : String(err)).slice(0, 160),
+      error: msg.slice(0, 180),
       count: listArchives(dir).length,
     };
     fs.writeFileSync(statePath(dir), JSON.stringify(status), { mode: 0o600 });
