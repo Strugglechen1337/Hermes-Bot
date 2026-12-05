@@ -1,4 +1,19 @@
 import type { HermesChatMessage } from "../../shared/types";
+import { isContextCompactionMessage, isInternalBotNoiseMessage } from "./unreadStore";
+
+/** True when a stored message actually renders as a visible bubble (skips tool rows, [SILENT], internal cron noise). */
+export function isVisibleHistoryMessage(m: HermesChatMessage): boolean {
+  if (m.role === "tool") return false;
+  if (m.streaming || m.error) return true;
+  if (m.handoffs?.length || m.attachments?.length) return true;
+  const trimmed = (m.content || "").trim();
+  if (!trimmed) return false;
+  if (m.role === "assistant" && /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(trimmed)) return false;
+  if (m.display_kind === "internal_notification") return false;
+  if (isContextCompactionMessage(trimmed)) return false;
+  if (isInternalBotNoiseMessage(m) && !/\[(?:POCKET_PAGE|PACKAGE_CARD):/i.test(trimmed)) return false;
+  return true;
+}
 
 /**
  * The last chat shown per bot, kept on the device so reopening a chat shows it at once while the fresh history
@@ -43,7 +58,7 @@ export function loadCachedChat(profile: string): CachedChat | null {
 /** Trims a chat down to what is worth showing at once. */
 export function compactForCache(messages: HermesChatMessage[]): HermesChatMessage[] {
   return messages
-    .filter((m) => !m.streaming && (m.role === "user" || m.role === "assistant" || m.role === "system"))
+    .filter((m) => !m.streaming && (m.role === "user" || m.role === "assistant" || m.role === "system") && isVisibleHistoryMessage(m))
     .slice(-MAX_MESSAGES)
     .map((m) => {
       let content = m.content;

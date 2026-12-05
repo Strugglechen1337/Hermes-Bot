@@ -77,7 +77,7 @@ import { formatBadgeCount, isContextCompactionMessage, isInternalBotNoiseMessage
 import { repeatedPackageCards } from "../lib/packageDedupe";
 import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
 import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/reactionNotice";
-import { areMessageListsEquivalent, computeStableMessageKeys, loadCachedChat, saveCachedChat } from "../lib/chatCache";
+import { areMessageListsEquivalent, computeStableMessageKeys, isVisibleHistoryMessage, loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
 import {
   formatChatDividerTime,
@@ -1606,7 +1606,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }
 
   // Searching needs every message in the DOM so a hit can be scrolled to.
-  // Count only non-tool messages (tool rows are never rendered), matching chatCache's 30-message window 1:1.
+  // Count only actually visible bubbles (ignoring tool rows, [SILENT], and hidden cron notifications)
+  // so busy routine bots like Mika never lose their visible chat window to invisible cron turns.
   const { renderFrom, hiddenOlderCount } = useMemo(() => {
     if (inChatSearchOpen || messages.length === 0) {
       return { renderFrom: 0, hiddenOlderCount: 0 };
@@ -1614,7 +1615,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     let kept = 0;
     let startIdx = 0;
     for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role !== "tool") {
+      if (isVisibleHistoryMessage(messages[i])) {
         kept++;
         if (kept === visibleCount) {
           startIdx = i;
@@ -1625,7 +1626,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     if (kept < visibleCount) return { renderFrom: 0, hiddenOlderCount: 0 };
     let hidden = 0;
     for (let i = 0; i < startIdx; i++) {
-      if (messages[i].role !== "tool") hidden++;
+      if (isVisibleHistoryMessage(messages[i])) hidden++;
     }
     return { renderFrom: startIdx, hiddenOlderCount: hidden };
   }, [inChatSearchOpen, messages, visibleCount]);

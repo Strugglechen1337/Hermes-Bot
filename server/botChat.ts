@@ -74,6 +74,12 @@ async function queryCanonicalId(dbPath: string, title: string): Promise<string |
   }
 }
 
+const VISIBLE_PREVIEW_FILTER =
+  "p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' " +
+  "AND COALESCE(p.display_kind,'') <> 'internal_notification' " +
+  "AND UPPER(TRIM(p.content)) NOT IN ('[SILENT]', 'NO_REPLY', '[NO_REPLY]') " +
+  "AND p.content NOT LIKE '%[CONTEXT COMPACTION%'";
+
 /** Single-query lookup returning both canonical session ID and info (halves sqlite3 subprocess spawns on polling). */
 async function queryCanonicalWithInfo(
   dbPath: string,
@@ -89,8 +95,8 @@ async function queryCanonicalWithInfo(
     "SELECT s.id, COALESCE(s.title,''), " +
     "COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at, 0), " +
     "(SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id), " +
-    "COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), " +
-    "replace(replace(COALESCE((SELECT substr(p.content,1,600) FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') " +
+    `COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND ${VISIBLE_PREVIEW_FILTER} ORDER BY p.id DESC LIMIT 1),''), ` +
+    `replace(replace(COALESCE((SELECT substr(p.content,1,600) FROM messages p WHERE p.session_id = s.id AND ${VISIBLE_PREVIEW_FILTER} ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') ` +
     "FROM sessions s WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
     "AND (s.title = '" +
     title +
@@ -163,8 +169,8 @@ async function queryChatInfo(dbPath: string, sessionId: string): Promise<Canonic
     "SELECT COALESCE(s.title,''), COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at, 0), " +
     // all rows, like the session list's message_count the read cursors were built from
     "(SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id), " +
-    "COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), " +
-    "replace(replace(COALESCE((SELECT substr(p.content,1,600) FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') " +
+    `COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND ${VISIBLE_PREVIEW_FILTER} ORDER BY p.id DESC LIMIT 1),''), ` +
+    `replace(replace(COALESCE((SELECT substr(p.content,1,600) FROM messages p WHERE p.session_id = s.id AND ${VISIBLE_PREVIEW_FILTER} ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') ` +
     "FROM sessions s WHERE s.id = '" +
     sessionId +
     "' LIMIT 1";

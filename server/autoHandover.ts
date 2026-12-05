@@ -183,9 +183,9 @@ async function inspectMainChat(bot: string): Promise<{
   const sql =
     "SELECT s.id, " +
     "(SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id), " +
-    "COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at, 0), " +
-    "COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), " +
-    "replace(replace(COALESCE((SELECT substr(p.content, -400) FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') " +
+    "COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id AND m.role IN ('user','assistant') AND TRIM(COALESCE(m.content,'')) <> '' AND COALESCE(m.display_kind,'') <> 'internal_notification' AND UPPER(TRIM(m.content)) NOT IN ('[SILENT]', 'NO_REPLY', '[NO_REPLY]')), (SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at, 0), " +
+    "COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' AND COALESCE(p.display_kind,'') <> 'internal_notification' AND UPPER(TRIM(p.content)) NOT IN ('[SILENT]', 'NO_REPLY', '[NO_REPLY]') ORDER BY p.id DESC LIMIT 1),''), " +
+    "replace(replace(COALESCE((SELECT substr(p.content, -400) FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' AND COALESCE(p.display_kind,'') <> 'internal_notification' AND UPPER(TRIM(p.content)) NOT IN ('[SILENT]', 'NO_REPLY', '[NO_REPLY]') ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') " +
     "FROM sessions s WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
     "AND (s.title = 'Bot Chat' OR (EXISTS (SELECT 1 FROM messages u WHERE u.session_id = s.id AND u.role = 'user') " +
     "AND COALESCE((SELECT substr(f.content,1,13) FROM messages f WHERE f.session_id = s.id AND f.role = 'user' ORDER BY f.id LIMIT 1),'') <> 'Message from ')) " +

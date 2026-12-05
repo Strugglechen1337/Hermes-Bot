@@ -372,9 +372,9 @@ export async function fetchSessionMessages(
   sessionId: string,
   profile?: string
 ): Promise<HermesChatMessage[]> {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ include_compacted: "true" });
   if (profile) params.set("profile", profile);
-  const query = params.toString() ? `?${params.toString()}` : "";
+  const query = `?${params.toString()}`;
   const data = await requestJson<{ messages?: unknown[] } | unknown[]>(
     `/api/sessions/${encodeURIComponent(sessionId)}/messages${query}`
   );
@@ -392,7 +392,13 @@ export async function fetchOlderMessages(
   offset: number,
   limit = 200
 ): Promise<{ messages: HermesChatMessage[]; returned: number }> {
-  const params = new URLSearchParams({ profile, order: "latest", offset: String(offset), limit: String(limit) });
+  const params = new URLSearchParams({
+    profile,
+    order: "latest",
+    offset: String(offset),
+    limit: String(limit),
+    include_compacted: "true",
+  });
   const data = await requestJson<{ messages?: unknown[] }>(
     `/api/sessions/${encodeURIComponent(sessionId)}/messages?${params.toString()}`
   );
