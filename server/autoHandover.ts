@@ -218,6 +218,9 @@ async function runHermesChat(bot: string, args: string[]): Promise<string> {
   const env: NodeJS.ProcessEnv = { ...process.env };
   if (bot && bot !== "default") {
     env.HERMES_PROFILE = bot;
+    env.HERMES_HOME = path.join(hermesHome(), "profiles", bot);
+  } else {
+    env.HERMES_HOME = hermesHome();
   }
   const { stdout } = await execFileAsync(bin, args, {
     timeout: 120_000,
@@ -294,18 +297,23 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
       events.push(ev);
       console.log(`[hermes-pocket] auto-handover ok for ${bot} (${info.messageCount} msgs)`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const stderr =
+        err && typeof err === "object" && "stderr" in err && typeof (err as { stderr?: unknown }).stderr === "string"
+          ? (err as { stderr: string }).stderr.trim()
+          : "";
+      const rawMsg = stderr || (err instanceof Error ? err.message : String(err));
+      const msg = rawMsg.replace(/\s+/g, " ").trim();
       const ev: AutoHandoverEvent = {
         at: Date.now(),
         bot,
         oldSessionId: info.sessionId,
         messageCount: info.messageCount,
         ok: false,
-        error: msg.slice(0, 160),
+        error: msg.slice(0, 180),
       };
       state.history.push(ev);
       events.push(ev);
-      console.warn(`[hermes-pocket] auto-handover failed for ${bot}: ${msg.slice(0, 160)}`);
+      console.warn(`[hermes-pocket] auto-handover failed for ${bot}: ${msg.slice(0, 180)}`);
     }
   }
 
