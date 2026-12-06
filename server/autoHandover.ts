@@ -270,9 +270,7 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
 
     executed += 1;
     try {
-      // Omit creation overrides like --max-turns on --resume: newer Hermes rejects them
-      // because resumed sessions retain their original gateway session policy.
-      const summary = await runHermesChat(bot, [
+      const rawSummary = await runHermesChat(bot, [
         "chat",
         "--resume",
         info.sessionId,
@@ -280,18 +278,21 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
         AUTO_HANDOVER_REQUEST,
         "-Q",
       ]);
+      const summary = rawSummary
+        .replace(/^↪\s*restored workspace dir:[^\r\n]*\r?\n?/i, "")
+        .trim();
       if (!summary || summary.length < 20) {
         throw new Error("empty_summary");
       }
+      // Use --source gui (accepted by Hermes session.create and picked up by botChat.ts)
+      // and omit --max-turns so the fresh chat does not freeze a 1-turn limit on future replies.
       await runHermesChat(bot, [
         "chat",
         "-q",
         buildAutoHandoverMessage(summary),
         "-Q",
-        "--max-turns",
-        "1",
         "--source",
-        "local",
+        "gui",
       ]);
       state.handedOverSessionIds.push(info.sessionId);
       const ev: AutoHandoverEvent = {
