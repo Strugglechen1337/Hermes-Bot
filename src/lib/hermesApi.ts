@@ -8,6 +8,7 @@ import type {
   HermesMcpCatalogEntry,
   HermesMcpServer,
   HermesMessagingPlatform,
+  HermesModelOptionProvider,
   HermesModelOptionsResponse,
   HermesProfile,
   HermesSessionSearchHit,
@@ -157,15 +158,65 @@ export async function updateProfileDescription(name: string, description: string
   });
 }
 
+function mergeProviderCatalogs(
+  profileProviders: HermesModelOptionProvider[],
+  defaultProviders: HermesModelOptionProvider[]
+): HermesModelOptionProvider[] {
+  if (defaultProviders.length === 0) return profileProviders;
+  if (profileProviders.length === 0) return defaultProviders;
+  const defBySlug = new Map(defaultProviders.map((p) => [p.slug.toLowerCase(), p]));
+  const seen = new Set<string>();
+  const merged: HermesModelOptionProvider[] = profileProviders.map((prof) => {
+    const key = prof.slug.toLowerCase();
+    seen.add(key);
+    const def = defBySlug.get(key);
+    if (!def) return prof;
+    const featured = Array.from(
+      new Set([...(def.featured_models || []), ...(prof.featured_models || [])].filter(Boolean))
+    );
+    const models = Array.from(
+      new Set([...(def.models || []), ...(prof.models || [])].filter(Boolean))
+    );
+    return {
+      ...prof,
+      featured_models: featured,
+      models,
+    };
+  });
+  for (const def of defaultProviders) {
+    const key = def.slug.toLowerCase();
+    if (!seen.has(key)) {
+      merged.push({ ...def, is_current: false });
+    }
+  }
+  return merged;
+}
+
 export async function fetchModelOptions(
   profile?: string,
   refresh = false
 ): Promise<HermesModelOptionsResponse> {
-  const params = new URLSearchParams();
-  if (profile) params.set("profile", profile);
-  if (refresh) params.set("refresh", "true");
-  const query = params.toString() ? `?${params.toString()}` : "";
-  return requestJson<HermesModelOptionsResponse>(`/api/model/options${query}`);
+  const buildUrl = (prof?: string) => {
+    const params = new URLSearchParams();
+    if (prof) params.set("profile", prof);
+    if (refresh) params.set("refresh", "true");
+    const query = params.toString() ? `?${params.toString()}` : "";
+    return `/api/model/options${query}`;
+  };
+  if (!profile || profile === "default") {
+    return requestJson<HermesModelOptionsResponse>(buildUrl(profile));
+  }
+  // Sub-profiles can hold an older cached model catalog than `default` (e.g. gpt-6-sol vs gpt-6.2-astra).
+  // Merge the live `default` catalog in parallel so `/model` and the account view always show the exact same models.
+  const [profRes, defRes] = await Promise.all([
+    requestJson<HermesModelOptionsResponse>(buildUrl(profile)),
+    requestJson<HermesModelOptionsResponse>(buildUrl()).catch(() => null),
+  ]);
+  if (!defRes?.providers?.length) return profRes;
+  return {
+    ...profRes,
+    providers: mergeProviderCatalogs(profRes.providers || [], defRes.providers),
+  };
 }
 
 export async function updateProfileModel(
