@@ -373,10 +373,21 @@ export function attachHermesWsBridge(
           }
           const params = frame && typeof frame.params === "object" ? (frame.params as Record<string, unknown> | null) : null;
           const eventType = frame && frame.method === "event" && params ? params.type : undefined;
+          const eventPayload =
+            params && params.payload && typeof params.payload === "object"
+              ? (params.payload as Record<string, unknown>)
+              : null;
           if (eventType === "message.complete" || eventType === "error") {
             bridge.busySince = null;
           }
-          // Prune expired or externally settled server requests so stale dialogs never replay on reconnect
+          // Prune expired, cancelled, or externally settled server requests so stale dialogs never replay on reconnect
+          if (eventType === "request.cancel") {
+            const cancelledId =
+              eventPayload?.id ?? eventPayload?.request_id ?? params?.id ?? params?.request_id;
+            if (cancelledId !== undefined && cancelledId !== null) {
+              bridge.pendingRequests.delete(String(cancelledId));
+            }
+          }
           if (
             eventType === "approval.settled" ||
             eventType === "clarify.settled" ||
@@ -384,7 +395,14 @@ export function attachHermesWsBridge(
           ) {
             const prefix = String(eventType).split(".")[0];
             const settledId =
-              params && (params.id ?? params.prompt_id ?? params.request_id ?? params.approval_id);
+              eventPayload?.id ??
+              eventPayload?.prompt_id ??
+              eventPayload?.request_id ??
+              eventPayload?.approval_id ??
+              params?.id ??
+              params?.prompt_id ??
+              params?.request_id ??
+              params?.approval_id;
             for (const [reqId, raw] of bridge.pendingRequests.entries()) {
               if (
                 (settledId !== undefined && settledId !== null && raw.includes(String(settledId))) ||

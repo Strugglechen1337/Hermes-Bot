@@ -32,6 +32,7 @@ export class HermesWsClient {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private nextId = 1;
   private pending = new Map<string, PendingRpc>();
+  private queuedResponses: { payload: string; queuedAt: number }[] = [];
   private eventListeners = new Set<EventListener>();
   private stateListeners = new Set<StateListener>();
   private serverRequestListeners = new Set<ServerRequestListener>();
@@ -136,6 +137,7 @@ export class HermesWsClient {
   disconnect(): void {
     this.shouldReconnect = false;
     this.clearTimers();
+    this.queuedResponses = [];
     this.rejectAllPending("Verbindung getrennt");
     if (this.ws) {
       try {
@@ -190,6 +192,16 @@ export class HermesWsClient {
       this.call("client.capabilities", { server_requests: true }, 10_000).catch(() => {
         // Optional on older servers
       });
+      // Flush any server-request answers (e.g. ClarifyCard taps) queued during a brief reconnect
+      if (this.queuedResponses.length > 0) {
+        const now = Date.now();
+        const toSend = this.queuedResponses.splice(0);
+        for (const item of toSend) {
+          if (now - item.queuedAt <= 30_000 && this.ws?.readyState === WebSocket.OPEN) {
+            this.ws.send(item.payload);
+          }
+        }
+      }
     };
 
     ws.onmessage = (ev) => {
@@ -306,8 +318,18 @@ export class HermesWsClient {
   }
 
   sendResponse(id: string | number, result: Record<string, unknown>): void {
-    if (this.ws?.readyState !== WebSocket.OPEN) return;
-    this.ws.send(JSON.stringify({ jsonrpc: "2.0", id, result }));
+    const payload = JSON.stringify({ jsonrpc: "2.0", id, result });
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(payload);
+      return;
+    }
+    // Never silently drop a user's Clarify/Approval answer during a brief mobile WS reconnect:
+    // queue it to flush immediately on open and kick a reconnect if needed.
+    if (this.queuedResponses.length >= 10) this.queuedResponses.shift();
+    this.queuedResponses.push({ payload, queuedAt: Date.now() });
+    if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+      this.connect();
+    }
   }
 
   sendErrorResponse(id: string | number, code: number, message: string): void {

@@ -1982,8 +1982,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             : ev.payload;
         setUsage((prev) => mergeUsagePayload(prev, usageObj));
       } else if (ev.type === "request.cancel") {
-        const cancelledId = ev.payload.request_id;
-        if (cancelledId !== undefined) {
+        // Hermes gateway sends `{ id, method, reason }` on request.cancel (older builds used `request_id`).
+        const cancelledId = ev.payload.id ?? ev.payload.request_id;
+        if (cancelledId !== undefined && cancelledId !== null) {
           setPendingClarify((cur) => (cur && String(cur.id) === String(cancelledId) ? null : cur));
           setPendingSecret((cur) => (cur && String(cur.id) === String(cancelledId) ? null : cur));
           setPendingApproval((cur) =>
@@ -1995,6 +1996,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           );
         }
       } else if (ev.type === "message.complete") {
+        setPendingClarify(null);
         const finalText = typeof ev.payload.text === "string" ? ev.payload.text : "";
         const finalReasoning =
           typeof ev.payload.reasoning === "string" ? ev.payload.reasoning : undefined;
@@ -2798,6 +2800,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       hermesWs.sendResponse(pendingClarify.id, { outcome: "cancelled" });
     } else {
       hermesWs.sendResponse(pendingClarify.id, { answers, outcome: "submitted" });
+      setIsStreaming(true);
     }
     setPendingClarify(null);
   }
