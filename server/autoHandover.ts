@@ -270,6 +270,8 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
 
     executed += 1;
     try {
+      // Omit creation overrides like --max-turns on --resume: newer Hermes rejects them
+      // because resumed sessions retain their original gateway session policy.
       const summary = await runHermesChat(bot, [
         "chat",
         "--resume",
@@ -277,8 +279,6 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
         "-q",
         AUTO_HANDOVER_REQUEST,
         "-Q",
-        "--max-turns",
-        "1",
       ]);
       if (!summary || summary.length < 20) {
         throw new Error("empty_summary");
