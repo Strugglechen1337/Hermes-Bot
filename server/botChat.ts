@@ -24,6 +24,7 @@ const SESSION_ID_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
 
 type IdQuery = (dbPath: string, title: string) => Promise<string | null>;
 
+const canonicalIdCache = new Map<string, { fp: string; value: string | null }>();
 const canonicalInfoCache = new Map<string, { fp: string; value: { sessionId: string; info: CanonicalChatInfo } | null }>();
 const chatInfoCache = new Map<string, { fp: string; value: CanonicalChatInfo | null }>();
 
@@ -54,6 +55,12 @@ function setBoundedCache<T>(map: Map<string, T>, key: string, value: T, maxSize 
 }
 
 async function queryCanonicalId(dbPath: string, title: string): Promise<string | null> {
+  const fp = dbFingerprint(dbPath);
+  const cacheKey = `${dbPath}\0${title}`;
+  if (fp) {
+    const cached = canonicalIdCache.get(cacheKey);
+    if (cached && cached.fp === fp) return cached.value;
+  }
   // `title` is one of BOT_CHAT_TITLES (validated by the caller), so it is safe to inline.
   const sql =
     "SELECT s.id FROM sessions s WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
@@ -68,7 +75,9 @@ async function queryCanonicalId(dbPath: string, title: string): Promise<string |
       maxBuffer: 4096,
     });
     const id = (stdout || "").trim();
-    return SESSION_ID_RE.test(id) ? id : null;
+    const result = SESSION_ID_RE.test(id) ? id : null;
+    if (fp) setBoundedCache(canonicalIdCache, cacheKey, { fp, value: result });
+    return result;
   } catch {
     return null;
   }

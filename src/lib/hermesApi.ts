@@ -421,9 +421,14 @@ export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
 
 export async function fetchSessionMessages(
   sessionId: string,
-  profile?: string
+  profile?: string,
+  limit = 180
 ): Promise<HermesChatMessage[]> {
-  const params = new URLSearchParams({ include_compacted: "true" });
+  const params = new URLSearchParams({
+    order: "latest",
+    limit: String(limit),
+    include_compacted: "true",
+  });
   if (profile) params.set("profile", profile);
   const query = `?${params.toString()}`;
   const data = await requestJson<{ messages?: unknown[] } | unknown[]>(

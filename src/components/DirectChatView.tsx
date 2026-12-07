@@ -1380,11 +1380,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
       try {
         if (wsState === "connected") {
-          // Load full DISPLAY history (include_compacted=true) in parallel with WS session.resume.
-          // session.resume only returns ACTIVE (post-compaction) rows, which previously shrank long
-          // chats (Mika, Clara, Nova) on open and then expanded them back 800ms later (double jump).
+          // Fetch only the newest 180 DISPLAY rows via REST in parallel with a lightweight
+          // `session.resume` (`omit_messages: true`) — avoids serializing and transferring the
+          // entire history twice over both WebSocket and HTTP.
           const restHistoryPromise = fetchSessionMessages(sessionId, profile.name).catch(() => null);
-          const stampPromise = fetchChatStamp(profile.name, sessionId).catch(() => null);
+          void fetchChatStamp(profile.name, sessionId)
+            .then((snapStamp) => {
+              if (snapStamp && activeSessionRef.current === sessionId) {
+                lastChatStampRef.current = { sid: sessionId, stamp: snapStamp };
+              }
+            })
+            .catch(() => null);
           const snapshot = await hermesWs.call<{
             session_id?: string;
             messages?: unknown[];
@@ -1399,6 +1405,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           }>("session.resume", {
             session_id: sessionId,
             profile: profile.name,
+            omit_messages: true,
           });
           if (historyLoadSeqRef.current !== seq) return;
           const resolvedSid = snapshot?.session_id || sessionId;
@@ -1414,10 +1421,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               ? await restHistoryPromise
               : await fetchSessionMessages(resolvedSid, profile.name).catch(() => null);
           if (historyLoadSeqRef.current !== seq) return;
-          const snapStamp = resolvedSid === sessionId ? await stampPromise : null;
-          if (snapStamp && resolvedSid === sessionId) {
-            lastChatStampRef.current = { sid: resolvedSid, stamp: snapStamp };
-          }
           const wsLoaded = normalizeMessages(snapshot?.messages || []);
           let loaded = restLoaded && restLoaded.length > 0 ? restLoaded : wsLoaded;
           if (snapshot?.inflight?.assistant) {
@@ -1577,64 +1580,76 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     async (autoOpenFirst = false) => {
       const myGen = autoOpenFirst ? ++sessionLoadGenRef.current : sessionLoadGenRef.current;
       try {
-        // The list and the main chat are independent: ask for both at once.
-        const mainIdPromise = autoOpenFirst ? fetchBotChatId(profile.name, canonicalTitle).catch(() => null) : null;
-        const list = await fetchSessions(profile.name, 30, { excludeBackground: true });
-        if (autoOpenFirst && sessionLoadGenRef.current !== myGen) return;
-        setSessions(list);
-        if (autoOpenFirst) {
-          // The main chat straight from the store (the list API can order/filter differently).
-          const mainId = await mainIdPromise;
-          if (sessionLoadGenRef.current !== myGen) return;
-          setMainChatId(mainId);
-          if (initialSessionId) {
-            const known = list.find((x) => x.id === initialSessionId);
-            await loadSessionHistory(
-              initialSessionId,
-              initialSessionTitle || known?.title || "Unterhaltung"
-            );
-            return;
-          }
-          // Always attach directly to the bot's existing most-recent interactive session
-          // (including canonical "Bot Chat") instead of calling `session.create`, which
-          // could spawn a blank session when the existing session has a different source.
-          if (mainId) {
-            const realTitle = (list.find((x) => x.id === mainId)?.title || "").trim();
-            // A private bot's older chat that still holds the canonical name would block the next "new chat".
-            if (isPrivateBot) {
-              const stale = list.find((x) => (x.title || "").trim() === canonicalTitle && x.id !== mainId);
-              if (stale) {
-                const d = new Date(toTimestampMs(stale.last_active ?? stale.started_at) ?? Date.now());
-                void renameSession(
-                  stale.id,
-                  `Chat ${d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`,
-                  profile.name
-                ).catch(() => null);
-              }
-            }
-            await loadSessionHistory(mainId, realTitle || canonicalTitle);
-            return;
-          }
-          const preferred = pickPreferredBotSession(list, canonicalTitle);
-          if (preferred) {
-            await loadSessionHistory(preferred.id, preferred.title || canonicalTitle);
-            return;
-          }
-          if (wsState === "connected") {
-            await openCanonicalBotChat(list, false);
-            if (sessionLoadGenRef.current !== myGen) return;
-            const refreshed = await fetchSessions(profile.name, 30, { excludeBackground: true }).catch(() => list);
-            if (sessionLoadGenRef.current === myGen) {
-              setSessions(refreshed);
-            }
-            return;
-          }
-          setActiveSessionId(null);
-          setActiveTitle(canonicalTitle);
-          setMessages([]);
-          attachedOnWsRef.current = false;
-          setLoadingChat(false);
+        // Start loading the session list in the background — do NOT block opening the main chat
+        // on `fetchSessions(30)` when we already know the target session ID (~1-5ms via botChat cache).
+        const sessionsListPromise = fetchSessions(profile.name, 30, { excludeBackground: true });
+
+        if (!autoOpenFirst) {
+          const list = await sessionsListPromise;
+          setSessions(list);
+          return;
         }
+
+        const fastMainId = initialSessionId
+          ? null
+          : await fetchBotChatId(profile.name, canonicalTitle).catch(() => null);
+        if (sessionLoadGenRef.current !== myGen) return;
+        if (fastMainId) setMainChatId(fastMainId);
+
+        const immediateTargetId = initialSessionId || fastMainId;
+        if (immediateTargetId) {
+          // Hydrate session list & real title asynchronously while messages load immediately
+          void sessionsListPromise
+            .then((list) => {
+              if (sessionLoadGenRef.current !== myGen) return;
+              setSessions(list);
+              const match = list.find((x) => x.id === immediateTargetId);
+              const realTitle = (match?.title || "").trim();
+              if (realTitle && activeSessionRef.current === immediateTargetId) {
+                setActiveTitle(realTitle);
+              }
+              if (isPrivateBot && fastMainId) {
+                const stale = list.find((x) => (x.title || "").trim() === canonicalTitle && x.id !== fastMainId);
+                if (stale) {
+                  const d = new Date(toTimestampMs(stale.last_active ?? stale.started_at) ?? Date.now());
+                  void renameSession(
+                    stale.id,
+                    `Chat ${d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`,
+                    profile.name
+                  ).catch(() => null);
+                }
+              }
+            })
+            .catch(() => null);
+          await loadSessionHistory(
+            immediateTargetId,
+            initialSessionId ? initialSessionTitle || "Unterhaltung" : canonicalTitle
+          );
+          return;
+        }
+
+        const list = await sessionsListPromise;
+        if (sessionLoadGenRef.current !== myGen) return;
+        setSessions(list);
+        const preferred = pickPreferredBotSession(list, canonicalTitle);
+        if (preferred) {
+          await loadSessionHistory(preferred.id, preferred.title || canonicalTitle);
+          return;
+        }
+        if (wsState === "connected") {
+          await openCanonicalBotChat(list, false);
+          if (sessionLoadGenRef.current !== myGen) return;
+          const refreshed = await fetchSessions(profile.name, 30, { excludeBackground: true }).catch(() => list);
+          if (sessionLoadGenRef.current === myGen) {
+            setSessions(refreshed);
+          }
+          return;
+        }
+        setActiveSessionId(null);
+        setActiveTitle(canonicalTitle);
+        setMessages([]);
+        attachedOnWsRef.current = false;
+        setLoadingChat(false);
       } catch (err) {
         if (autoOpenFirst && sessionLoadGenRef.current !== myGen) return;
         setChatError(err instanceof Error ? err.message : "Sessions konnten nicht geladen werden.");
