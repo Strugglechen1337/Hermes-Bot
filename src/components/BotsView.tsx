@@ -34,6 +34,7 @@ import {
   savePinnedBots,
 } from "../lib/botPinStore";
 import { getBotVisual } from "../lib/botTheme";
+import { prefetchBotChat } from "../lib/chatPrefetch";
 import { loadAllBotDrafts } from "../lib/draftStore";
 import {
   formatBadgeCount,
@@ -314,6 +315,23 @@ export const BotsView: React.FC<BotsViewProps> = ({
     () => new Set(showcaseProfiles.map((p) => p.name)),
     [showcaseProfiles]
   );
+
+  // Silent background prewarm for the highest-priority unread bot (throttled per bot)
+  const lastPrewarmRef = useRef<Map<string, number>>(new Map());
+  useEffect(() => {
+    if (layoutMode === "chat-only") return;
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+    const candidate =
+      showcaseProfiles.find((p) => unreadByBot[p.name]) ||
+      publicProfiles.find((p) => unreadByBot[p.name]);
+    if (!candidate) return;
+    const now = Date.now();
+    const prev = lastPrewarmRef.current.get(candidate.name) ?? 0;
+    if (now - prev < 30_000) return;
+    lastPrewarmRef.current.set(candidate.name, now);
+    const title = privateSet.has(candidate.name) ? "Privater Chat" : "Bot Chat";
+    void prefetchBotChat(candidate.name, title, recentByProfile[candidate.name]?.id);
+  }, [layoutMode, showcaseProfiles, publicProfiles, unreadByBot, privateSet, recentByProfile]);
 
   const handleToggleChiefBot = useCallback(
     async (profile: HermesProfile) => {
@@ -1008,6 +1026,10 @@ export const BotsView: React.FC<BotsViewProps> = ({
                           ? `${visual.label}${isChief ? " (Chef)" : ""} – ${unread.count} neue ${unread.count === 1 ? "Nachricht" : "Nachrichten"}`
                           : `${visual.label}${isChief ? " (Chef)" : ""}`
                       }
+                      onPointerDown={() => {
+                        const title = privateSet.has(profile.name) ? "Privater Chat" : "Bot Chat";
+                        void prefetchBotChat(profile.name, title, recentByProfile[profile.name]?.id);
+                      }}
                       onClick={() => onSelectBot(profile.name)}
                     >
                       <span className="bot-showcase-avatar-wrap">
@@ -1067,6 +1089,10 @@ export const BotsView: React.FC<BotsViewProps> = ({
                     <button
                       type="button"
                       className="bot-list-main"
+                      onPointerDown={() => {
+                        const title = privateSet.has(profile.name) ? "Privater Chat" : "Bot Chat";
+                        void prefetchBotChat(profile.name, title, recentByProfile[profile.name]?.id);
+                      }}
                       onClick={() => onSelectBot(profile.name)}
                     >
                       <BotAvatar

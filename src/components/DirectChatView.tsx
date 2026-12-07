@@ -8,10 +8,7 @@ import {
   Bookmark,
   CalendarClock,
   Check,
-  ChevronDown,
-  ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Copy,
   Cpu,
   Monitor,
@@ -25,12 +22,10 @@ import {
   MessageSquarePlus,
   ClipboardList,
   Mic,
-  MoreHorizontal,
   Paperclip,
   Pin,
   Plug,
   Plus,
-  RefreshCw,
   Reply,
   Search,
   Settings2,
@@ -39,7 +34,6 @@ import {
   Square,
   Trash2,
   Volume2,
-  WifiOff,
   X,
 } from "lucide-react";
 import type {
@@ -75,11 +69,14 @@ import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
 import { useBotActivity } from "../lib/useBotActivity";
 import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
-import { formatBadgeCount, isContextCompactionMessage, isInternalBotNoiseMessage } from "../lib/unreadStore";
+import { isContextCompactionMessage, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import { repeatedPackageCards } from "../lib/packageDedupe";
 import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
 import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/reactionNotice";
 import { areMessageListsEquivalent, computeStableMessageKeys, isVisibleHistoryMessage, loadCachedChat, saveCachedChat } from "../lib/chatCache";
+import { consumePrefetchedChat } from "../lib/chatPrefetch";
+import { ChatHeaderBar } from "./ChatHeaderBar";
+import { ChatLiveStatusBar, OfflineQueueStack } from "./ChatLiveStatusBar";
 import {
   isTransientNetworkError,
   loadOfflineQueue,
@@ -666,6 +663,86 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     },
     [cancelLongPress]
   );
+
+  // Swipe-to-Reply on any message bubble (only for touches starting past 28px so iOS edge-swipe-back never conflicts)
+  const swipeReplyRef = useRef<{
+    msgKey: string;
+    author: string;
+    text: string;
+    startX: number;
+    startY: number;
+    locked: boolean;
+    triggered: boolean;
+  } | null>(null);
+  const [swipeReplyState, setSwipeReplyState] = useState<{ msgKey: string; dx: number } | null>(null);
+
+  const startBubbleSwipe = useCallback(
+    (e: React.TouchEvent, msgKey: string, author: string, text: string) => {
+      if (e.touches.length !== 1 || !text.trim()) return;
+      const t = e.touches[0];
+      if (t.clientX <= 28) return; // keep iOS left-edge back swipe untouched
+      swipeReplyRef.current = {
+        msgKey,
+        author,
+        text,
+        startX: t.clientX,
+        startY: t.clientY,
+        locked: false,
+        triggered: false,
+      };
+    },
+    []
+  );
+
+  const moveBubbleSwipe = useCallback(
+    (e: React.TouchEvent) => {
+      const s = swipeReplyRef.current;
+      if (!s || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - s.startX;
+      const dy = t.clientY - s.startY;
+      if (!s.locked) {
+        if (Math.abs(dy) > 14 || dx < -10) {
+          swipeReplyRef.current = null;
+          setSwipeReplyState(null);
+          return;
+        }
+        if (dx > 12 && dx > Math.abs(dy) * 1.5) {
+          s.locked = true;
+          cancelLongPress();
+        } else {
+          return;
+        }
+      }
+      const clamped = Math.max(0, Math.min(68, Math.round(dx * 0.65)));
+      setSwipeReplyState({ msgKey: s.msgKey, dx: clamped });
+      if (dx >= 48 && !s.triggered) {
+        s.triggered = true;
+        try {
+          navigator.vibrate?.(10);
+        } catch {
+          // ignore
+        }
+      } else if (dx < 40 && s.triggered) {
+        s.triggered = false;
+      }
+    },
+    [cancelLongPress]
+  );
+
+  const endBubbleSwipe = useCallback(() => {
+    const s = swipeReplyRef.current;
+    swipeReplyRef.current = null;
+    setSwipeReplyState(null);
+    if (!s || !s.triggered) return;
+    const clean = s.text.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    setReplyTo({
+      author: s.author,
+      excerpt: clean.length > 140 ? `${clean.slice(0, 140)}…` : clean,
+    });
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, []);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
   const [showBotRoutines, setShowBotRoutines] = useState(false);
   const [inChatSearchOpen, setInChatSearchOpen] = useState(false);
@@ -1383,7 +1460,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           // Fetch only the newest 180 DISPLAY rows via REST in parallel with a lightweight
           // `session.resume` (`omit_messages: true`) — avoids serializing and transferring the
           // entire history twice over both WebSocket and HTTP.
-          const restHistoryPromise = fetchSessionMessages(sessionId, profile.name).catch(() => null);
+          const restHistoryPromise = (
+            consumePrefetchedChat(profile.name, sessionId) ??
+            fetchSessionMessages(sessionId, profile.name)
+          ).catch(() => null);
           void fetchChatStamp(profile.name, sessionId)
             .then((snapStamp) => {
               if (snapStamp && activeSessionRef.current === sessionId) {
@@ -1450,7 +1530,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           }
           void refreshAccountUsage(resolvedSid);
         } else {
-          const loaded = await fetchSessionMessages(sessionId, profile.name);
+          const prefetched = await (consumePrefetchedChat(profile.name, sessionId) ?? Promise.resolve(null));
+          const loaded = prefetched ?? (await fetchSessionMessages(sessionId, profile.name));
           if (historyLoadSeqRef.current !== seq) return;
           applyLoadedHistory(() => loaded, sameAsShown);
           onRegisterSession?.(profile.name, sessionId);
@@ -3117,197 +3198,57 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       }}
     >
       <ChatBackground />
-      <header className="chat-floating-header">
-        {!hideBackButton ? (
-          <button
-            type="button"
-            className="glass-circle-btn"
-            aria-label={
-              otherUnreadCount > 0
-                ? `Zurück zu Bots (${otherUnreadCount} neue ${otherUnreadCount === 1 ? "Nachricht" : "Nachrichten"})`
-                : "Zurück zu Bots"
-            }
-            onClick={onBack}
-          >
-            <ChevronLeft size={22} />
-            {otherUnreadCount > 0 && (
-              <span className="back-unread-badge" aria-hidden="true">
-                {formatBadgeCount(otherUnreadCount)}
-              </span>
-            )}
-          </button>
-        ) : (
-          <div style={{ width: 42, height: 42, flexShrink: 0 }} aria-hidden="true" />
-        )}
-
-        <div className="glass-title-pill-group">
-          <button
-            type="button"
-            className="glass-avatar-trigger"
-            aria-label={`Profilbild von ${visual.label} groß anzeigen`}
-            onClick={() => setShowAvatarLightbox(true)}
-          >
-            <BotAvatar
-              visual={visual}
-              imageUrl={avatarUrl}
-              size="sm"
-              working={isStreaming || Boolean(ownActivity[profile.name]?.working)}
-              workKind={isStreaming ? "user" : ownActivity[profile.name]?.kind}
-            />
-          </button>
-          <button
-            type="button"
-            className="glass-title-trigger"
-            onClick={onOpenBotSettings}
-          >
-            {isPrivateBot && (
-              <Lock size={12} style={{ color: "var(--status-ok)", flexShrink: 0 }} />
-            )}
-            <span className="glass-title-pill-label">{visual.label}</span>
-          </button>
-        </div>
-
-        <div className="chat-header-right">
-          <button
-            type="button"
-            className="glass-circle-btn"
-            aria-label="Verlauf neu laden"
-            title="Verlauf neu laden"
-            onClick={() => window.dispatchEvent(new Event("hp:chat-sync-force"))}
-          >
-            <RefreshCw size={18} />
-          </button>
-          <button
-            type="button"
-            className="glass-circle-btn"
-            aria-label="Chat-Optionen"
-            onClick={() => {
-              setActionsMode("all");
-              setShowActionsSheet(true);
-            }}
-          >
-            <MoreHorizontal size={20} />
-          </button>
-        </div>
-      </header>
-
-      {inChatSearchOpen && (
-        <div className="in-chat-search-bar" role="search" aria-label="Im Chat suchen">
-          <div className="in-chat-search-row">
-            <Search size={15} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
-            <input
-              ref={searchInputRef}
-              type="search"
-              className="in-chat-search-input"
-              value={inChatSearchQuery}
-              onChange={(e) => setInChatSearchQuery(e.target.value)}
-              placeholder="Im Chat suchen…"
-            />
-            {inChatSearchQuery.trim() && (
-              <span className="in-chat-search-count">
-                {inChatMatchIndices.length > 0
-                  ? `${Math.min(activeMatchPos + 1, inChatMatchIndices.length)}/${inChatMatchIndices.length}`
-                  : "0"}
-              </span>
-            )}
-            <button
-              type="button"
-              className="icon-btn ghost"
-              aria-label="Vorheriger Treffer"
-              disabled={inChatMatchIndices.length === 0}
-              onClick={() => jumpToSearchMatch(activeMatchPos - 1, inChatMatchIndices)}
-            >
-              <ChevronUp size={16} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn ghost"
-              aria-label="Nächster Treffer"
-              disabled={inChatMatchIndices.length === 0}
-              onClick={() => jumpToSearchMatch(activeMatchPos + 1, inChatMatchIndices)}
-            >
-              <ChevronDown size={16} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn ghost"
-              aria-label="Suche schließen"
-              onClick={() => {
-                setInChatSearchOpen(false);
-                setInChatSearchQuery("");
-                setChatQuickFilter("all");
-              }}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="in-chat-filter-pills" role="group" aria-label="Nachrichten filtern">
-            {(
-              [
-                { id: "all", label: "Alle" },
-                { id: "links", label: "Links" },
-                { id: "media", label: "Medien" },
-                { id: "pinned", label: pinnedMessages.length > 0 ? `Gepinnt (${pinnedMessages.length})` : "Gepinnt" },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                className={`chat-filter-pill${chatQuickFilter === f.id ? " active" : ""}`}
-                onClick={() => setChatQuickFilter(f.id)}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {!inChatSearchOpen && pinnedMessages.length > 0 && (() => {
-        const currentPin = pinnedMessages[activePinCursor % pinnedMessages.length];
-        return (
-          <div className="chat-pin-bar" role="region" aria-label="Angepinnte Nachricht">
-            <button
-              type="button"
-              className="chat-pin-bar-main"
-              onClick={() => {
-                const targetIdx = stableMessageKeys.findIndex((k) => k === currentPin.msgKey);
-                if (targetIdx >= 0) {
-                  setVisibleCount((c) => Math.max(c, messages.length));
-                  requestAnimationFrame(() => {
-                    const el = scrollRef.current?.querySelector(`[data-msg-idx="${targetIdx}"]`);
-                    if (el && typeof el.scrollIntoView === "function") {
-                      el.scrollIntoView({ behavior: "smooth", block: "center" });
-                    }
-                  });
-                }
-                if (pinnedMessages.length > 1) {
-                  setActivePinCursor((n) => (n + 1) % pinnedMessages.length);
-                }
-              }}
-            >
-              <Pin size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
-              <span className="chat-pin-bar-text">
-                <strong>{currentPin.author}:</strong> {currentPin.excerpt}
-              </span>
-              {pinnedMessages.length > 1 && (
-                <span className="chat-pin-bar-count">
-                  {(activePinCursor % pinnedMessages.length) + 1}/{pinnedMessages.length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              className="icon-btn ghost"
-              style={{ minWidth: 28, minHeight: 28, padding: 4 }}
-              aria-label="Pin entfernen"
-              onClick={() => handleTogglePinMessage(currentPin.msgKey, currentPin.excerpt, currentPin.author)}
-            >
-              <X size={13} />
-            </button>
-          </div>
-        );
-      })()}
+      <ChatHeaderBar
+        visual={visual}
+        avatarUrl={avatarUrl}
+        isPrivateBot={isPrivateBot}
+        hideBackButton={Boolean(hideBackButton)}
+        otherUnreadCount={otherUnreadCount}
+        working={isStreaming || Boolean(ownActivity[profile.name]?.working)}
+        workKind={isStreaming ? "user" : ownActivity[profile.name]?.kind}
+        onBack={onBack}
+        onOpenAvatarLightbox={() => setShowAvatarLightbox(true)}
+        onOpenBotSettings={onOpenBotSettings}
+        onSyncForce={() => window.dispatchEvent(new Event("hp:chat-sync-force"))}
+        onOpenOptions={() => {
+          setActionsMode("all");
+          setShowActionsSheet(true);
+        }}
+        inChatSearchOpen={inChatSearchOpen}
+        inChatSearchQuery={inChatSearchQuery}
+        searchInputRef={searchInputRef}
+        inChatMatchIndices={inChatMatchIndices}
+        activeMatchPos={activeMatchPos}
+        chatQuickFilter={chatQuickFilter}
+        pinnedMessages={pinnedMessages}
+        activePinCursor={activePinCursor}
+        onSearchQueryChange={setInChatSearchQuery}
+        onJumpToMatch={(pos) => jumpToSearchMatch(pos, inChatMatchIndices)}
+        onCloseSearch={() => {
+          setInChatSearchOpen(false);
+          setInChatSearchQuery("");
+          setChatQuickFilter("all");
+        }}
+        onFilterChange={setChatQuickFilter}
+        onJumpToPin={(currentPin) => {
+          const targetIdx = stableMessageKeys.findIndex((k) => k === currentPin.msgKey);
+          if (targetIdx >= 0) {
+            setVisibleCount((c) => Math.max(c, messages.length));
+            requestAnimationFrame(() => {
+              const el = scrollRef.current?.querySelector(`[data-msg-idx="${targetIdx}"]`);
+              if (el && typeof el.scrollIntoView === "function") {
+                el.scrollIntoView({ behavior: "smooth", block: "center" });
+              }
+            });
+          }
+          if (pinnedMessages.length > 1) {
+            setActivePinCursor((n) => (n + 1) % pinnedMessages.length);
+          }
+        }}
+        onUnpin={(currentPin) =>
+          handleTogglePinMessage(currentPin.msgKey, currentPin.excerpt, currentPin.author)
+        }
+      />
 
       <div
         ref={scrollRef}
@@ -3551,21 +3492,31 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     </div>
                   )}
                   <div
-                    className="msg-bubble"
+                    className={`msg-bubble${swipeReplyState?.msgKey === msgKey ? " is-swiping" : ""}`}
+                    style={
+                      swipeReplyState?.msgKey === msgKey
+                        ? { transform: `translateX(${swipeReplyState.dx}px)` }
+                        : undefined
+                    }
                     onTouchStart={(e) => {
                       if (msg.streaming || !msg.content.trim()) return;
                       const clean = stripSecretRequestTag(msg.content) || msg.content;
-                      startLongPress(
-                        e,
-                        msgKey,
-                        msg.role === "user" ? "Du" : visual.label,
-                        clean,
-                        msg.role
-                      );
+                      const authorLabel = msg.role === "user" ? "Du" : visual.label;
+                      startLongPress(e, msgKey, authorLabel, clean, msg.role);
+                      startBubbleSwipe(e, msgKey, authorLabel, clean);
                     }}
-                    onTouchMove={moveLongPress}
-                    onTouchEnd={cancelLongPress}
-                    onTouchCancel={cancelLongPress}
+                    onTouchMove={(e) => {
+                      moveLongPress(e);
+                      moveBubbleSwipe(e);
+                    }}
+                    onTouchEnd={() => {
+                      cancelLongPress();
+                      endBubbleSwipe();
+                    }}
+                    onTouchCancel={() => {
+                      cancelLongPress();
+                      endBubbleSwipe();
+                    }}
                     onContextMenu={(e) => {
                       if (msg.streaming || !msg.content.trim()) return;
                       e.preventDefault();
@@ -3578,6 +3529,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       });
                     }}
                   >
+                    {swipeReplyState?.msgKey === msgKey && swipeReplyState.dx > 8 && (
+                      <span
+                        className={`msg-swipe-reply-icon${swipeReplyState.dx >= 31 ? " ready" : ""}`}
+                        aria-hidden="true"
+                      >
+                        <Reply size={14} />
+                      </span>
+                    )}
                     {msg.attachments && msg.attachments.length > 0 && (
                       <div className="msg-attachments">
                         {msg.attachments.map((att, attIdx) =>
@@ -3951,39 +3910,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           />
         )}
 
-        {offlineQueue.length > 0 && (
-          <div className="offline-queue-stack" role="status" aria-label="Warteschlange bei fehlender Verbindung">
-            {offlineQueue.map((item) => (
-              <div key={item.id} className="offline-queue-card">
-                <div className="offline-queue-head">
-                  <WifiOff size={13} />
-                  <span>Wartet auf Verbindung…</span>
-                </div>
-                <div className="offline-queue-text">{item.text}</div>
-                <div className="offline-queue-actions">
-                  <button
-                    type="button"
-                    className="btn sm"
-                    disabled={wsState !== "connected"}
-                    onClick={() => {
-                      removeQueuedOffline(item.id);
-                      void handleSend(item.text);
-                    }}
-                  >
-                    <RefreshCw size={12} /> Jetzt senden
-                  </button>
-                  <button
-                    type="button"
-                    className="btn sm ghost"
-                    onClick={() => removeQueuedOffline(item.id)}
-                  >
-                    <Trash2 size={12} /> Entfernen
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <OfflineQueueStack
+          items={offlineQueue}
+          connected={wsState === "connected"}
+          onRetry={(item) => {
+            removeQueuedOffline(item.id);
+            void handleSend(item.text);
+          }}
+          onRemove={removeQueuedOffline}
+        />
 
         {pendingSecret && (
           <SecretPromptCard
@@ -4228,6 +4163,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               </button>
             </div>
           )}
+        <ChatLiveStatusBar
+          botLabel={visual.label}
+          isStreaming={isStreaming}
+          activeTool={activeTool}
+          liveStatus={liveStatus}
+          toolSteps={toolSteps}
+          canInterrupt={wsState === "connected"}
+          onInterrupt={() => void handleInterrupt()}
+        />
         {(() => {
           // Used up but the fallback keeps the chat running: a note, not an alarm.
           const usedUp = limitSummary.mode === "remaining" && limitSummary.remainingPercent === 0;

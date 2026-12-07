@@ -5353,3 +5353,99 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   gap: 6px;
   margin-top: 8px;
 }
+
+/* Compact live-status strip right above the composer */
+.composer-live-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 12px;
+  margin: 0 0 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.composer-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+  animation: composer-live-pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes composer-live-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.composer-live-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-live-text strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.composer-live-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  font-size: 0.72rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.composer-live-stop:active {
+  transform: scale(0.95);
+}
+
+/* Swipe-to-Reply visual feedback on message bubbles */
+.msg-bubble {
+  position: relative;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.msg-bubble.is-swiping {
+  transition: none;
+  will-change: transform;
+}
+
+.msg-swipe-reply-icon {
+  position: absolute;
+  left: -34px;
+  top: 50%;
+  transform: translateY(-50%) scale(0.88);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-secondary);
+  pointer-events: none;
+  transition: transform 120ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.msg-swipe-reply-icon.ready {
+  transform: translateY(-50%) scale(1.08);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b0e14;
+}
