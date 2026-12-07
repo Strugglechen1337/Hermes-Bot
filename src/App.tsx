@@ -5,6 +5,8 @@ import {
   Bookmark,
   CalendarClock,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Cpu,
   CreditCard,
@@ -281,6 +283,21 @@ export const App: React.FC = () => {
     };
   }, []);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [duoRailCollapsed, setDuoRailCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("hermes-pocket.duoRailCollapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleDuoRail = useCallback((nextCollapsed: boolean) => {
+    setDuoRailCollapsed(nextCollapsed);
+    try {
+      localStorage.setItem("hermes-pocket.duoRailCollapsed", nextCollapsed ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [pushStatus, setPushStatus] = useState<PushStatusInfo | null>(null);
   const [pushPreferences, setPushPreferences] = useState<PushPreferences>({
     globalEnabled: true,
@@ -1781,8 +1798,123 @@ export const App: React.FC = () => {
     </nav>
   );
 
+  const renderDuoSideRail = () => {
+    if (useSplitLayout) return null;
+    if (duoRailCollapsed) {
+      return (
+        <button
+          type="button"
+          className="duo-rail-reopen"
+          aria-label="Seiten-Navigation einblenden"
+          onClick={() => toggleDuoRail(false)}
+        >
+          <ChevronLeft size={15} />
+        </button>
+      );
+    }
+    return (
+      <nav className="duo-side-rail" aria-label="Schnellnavigation">
+        <div className="duo-rail-cluster">
+          {inFullscreenChat && (
+            <button
+              type="button"
+              className="duo-rail-orb"
+              aria-label="Zurück zur Übersicht"
+              onClick={() => {
+                if (tab === "bots") setSelectedBotName(null);
+                else if (tab === "groups") setSelectedRoomId(null);
+              }}
+            >
+              <ChevronLeft size={20} />
+            </button>
+          )}
+          <button
+            type="button"
+            className={`duo-rail-orb ${tab === "bots" && !inFullscreenChat ? "active" : ""}`}
+            aria-label="Bots"
+            onClick={() => {
+              setTab("bots");
+              setSelectedBotName(null);
+            }}
+          >
+            <span className="tabbar-icon-wrap">
+              <BotsLogoIcon size={20} />
+              {publicUnreadBotTotal > 0 && (
+                <span className="tabbar-badge" aria-hidden="true">
+                  {formatBadgeCount(publicUnreadBotTotal)}
+                </span>
+              )}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`duo-rail-orb ${tab === "groups" && !inFullscreenChat ? "active" : ""}`}
+            aria-label="Gruppen"
+            onClick={() => {
+              setTab("groups");
+              setSelectedRoomId(null);
+            }}
+          >
+            <span className="tabbar-icon-wrap">
+              <Users size={18} />
+              {groupUnreadRoomCount > 0 && (
+                <span className="tabbar-badge" aria-hidden="true">
+                  {formatBadgeCount(groupUnreadRoomCount)}
+                </span>
+              )}
+            </span>
+          </button>
+        </div>
+
+        <div className="duo-rail-pill">
+          <button
+            type="button"
+            className={`duo-rail-pill-btn ${tab === "routines" ? "active" : ""}`}
+            aria-label="Routinen"
+            onClick={() => {
+              setTab("routines");
+              setSelectedBotName(null);
+              setSelectedRoomId(null);
+            }}
+          >
+            <CalendarClock size={18} />
+          </button>
+          <button
+            type="button"
+            className={`duo-rail-pill-btn ${tab === "connectors" ? "active" : ""}`}
+            aria-label="Connectoren"
+            onClick={() => {
+              setTab("connectors");
+              setSelectedBotName(null);
+              setSelectedRoomId(null);
+            }}
+          >
+            <Plug size={18} />
+          </button>
+          <button
+            type="button"
+            className={`duo-rail-pill-btn ${showAccountSheet ? "active" : ""}`}
+            aria-label="Konto & Einstellungen"
+            onClick={() => setShowAccountSheet(true)}
+          >
+            <User size={18} />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="duo-rail-collapse"
+          aria-label="Seiten-Navigation ausblenden"
+          onClick={() => toggleDuoRail(true)}
+        >
+          <ChevronRight size={14} />
+        </button>
+      </nav>
+    );
+  };
+
   return (
-    <div className={`app-shell ${useSplitLayout ? "wide-split" : ""}`}>
+    <div className={`app-shell ${useSplitLayout ? "wide-split" : ""} ${!useSplitLayout && !duoRailCollapsed ? "duo-rail-on" : ""}`}>
       {currentApproval && (
         <ApprovalCard
           key={currentApproval.id}
@@ -2086,7 +2218,8 @@ export const App: React.FC = () => {
             </main>
           )}
 
-          {!inFullscreenChat && renderTabbar(false)}
+          {!inFullscreenChat && duoRailCollapsed && renderTabbar(false)}
+          {renderDuoSideRail()}
         </>
       )}
 

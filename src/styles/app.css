@@ -5190,3 +5190,150 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* ── iPhone Duo Style Floating Right-Edge Liquid-Glass Navigation Rail ── */
+
+.duo-side-rail {
+  position: fixed;
+  right: calc(var(--safe-right) + 8px);
+  top: calc(var(--safe-top) + 74px);
+  bottom: calc(var(--safe-bottom) + 96px);
+  z-index: 420;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.kb-open .duo-side-rail,
+.kb-open .duo-rail-reopen {
+  display: none !important;
+}
+
+.duo-rail-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.duo-rail-orb {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(24, 26, 33, 0.72);
+  color: rgba(245, 247, 252, 0.92);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.duo-rail-orb:active {
+  transform: scale(0.92);
+}
+
+.duo-rail-orb.active {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+}
+
+.duo-rail-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(24, 26, 33, 0.74);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  pointer-events: auto;
+}
+
+.duo-rail-pill-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: rgba(235, 239, 248, 0.85);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.duo-rail-pill-btn:active {
+  transform: scale(0.9);
+}
+
+.duo-rail-pill-btn.active {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.duo-rail-collapse {
+  width: 28px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(20, 22, 28, 0.68);
+  color: rgba(220, 226, 240, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  pointer-events: auto;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.duo-rail-reopen {
+  position: fixed;
+  right: var(--safe-right);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 420;
+  width: 22px;
+  height: 48px;
+  border-radius: 12px 0 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-right: none;
+  background: rgba(24, 26, 33, 0.72);
+  color: rgba(240, 244, 252, 0.88);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: -3px 0 14px rgba(0, 0, 0, 0.35);
+}
+
+.app-shell.duo-rail-on .main-scroll {
+  padding-bottom: calc(var(--safe-bottom) + 18px);
+}
+
+@media (min-width: 1100px) {
+  .duo-side-rail,
+  .duo-rail-reopen {
+    display: none;
+  }
+}
