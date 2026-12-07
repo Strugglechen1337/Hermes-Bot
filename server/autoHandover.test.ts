@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  buildArchiveChatTitle,
   buildAutoHandoverMessage,
   evaluateHandoverCandidate,
   loadAutoHandoverState,
@@ -77,5 +78,10 @@ describe("autoHandover guardrails", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("builds a dated German archive title for rotated Bot Chats", () => {
+    const title = buildArchiveChatTitle(new Date(2026, 11, 7, 4, 10).getTime());
+    expect(title).toBe("Archiv · Bot Chat (07.12.)");
   });
 });

@@ -27,6 +27,7 @@ import {
   Mic,
   MoreHorizontal,
   Paperclip,
+  Pin,
   Plug,
   Plus,
   RefreshCw,
@@ -38,6 +39,7 @@ import {
   Square,
   Trash2,
   Volume2,
+  WifiOff,
   X,
 } from "lucide-react";
 import type {
@@ -78,6 +80,18 @@ import { repeatedPackageCards } from "../lib/packageDedupe";
 import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
 import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/reactionNotice";
 import { areMessageListsEquivalent, computeStableMessageKeys, isVisibleHistoryMessage, loadCachedChat, saveCachedChat } from "../lib/chatCache";
+import {
+  isTransientNetworkError,
+  loadOfflineQueue,
+  loadPinnedMessages,
+  matchesChatQuickFilter,
+  saveOfflineQueue,
+  savePinnedMessages,
+  togglePinnedMessageList,
+  type ChatQuickFilter,
+  type PinnedChatMessage,
+  type QueuedOfflineMessage,
+} from "../lib/chatEnhancements";
 import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
 import {
   formatChatDividerTime,
@@ -698,6 +712,89 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     setAllQuickPrompts(nextMap);
     void updateServerUiPreferences({ quickPrompts: nextMap }).catch(() => null);
   };
+
+  const [chatQuickFilter, setChatQuickFilter] = useState<ChatQuickFilter>("all");
+  const [pinnedMessages, setPinnedMessages] = useState<PinnedChatMessage[]>([]);
+  const [activePinCursor, setActivePinCursor] = useState(0);
+  const [offlineQueue, setOfflineQueue] = useState<QueuedOfflineMessage[]>(() =>
+    loadOfflineQueue(profile.name, isPrivateBot)
+  );
+  const flushingQueueIdRef = useRef<string | null>(null);
+
+  const pinnedKeySet = useMemo(() => new Set(pinnedMessages.map((p) => p.msgKey)), [pinnedMessages]);
+
+  useEffect(() => {
+    setPinnedMessages(loadPinnedMessages(profile.name, activeSessionId, isPrivateBot));
+    setActivePinCursor(0);
+    setChatQuickFilter("all");
+  }, [profile.name, activeSessionId, isPrivateBot]);
+
+  useEffect(() => {
+    setOfflineQueue(loadOfflineQueue(profile.name, isPrivateBot));
+    flushingQueueIdRef.current = null;
+  }, [profile.name, isPrivateBot]);
+
+  const enqueueOfflineText = useCallback(
+    (textToQueue: string) => {
+      const clean = textToQueue.trim();
+      if (!clean) return;
+      const entry: QueuedOfflineMessage = {
+        id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        text: clean,
+        createdAt: Date.now(),
+      };
+      setOfflineQueue((prev) => {
+        const next = [...prev, entry];
+        saveOfflineQueue(profile.name, next, isPrivateBot);
+        return next;
+      });
+    },
+    [isPrivateBot, profile.name]
+  );
+
+  const removeQueuedOffline = useCallback(
+    (id: string) => {
+      setOfflineQueue((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        saveOfflineQueue(profile.name, next, isPrivateBot);
+        return next;
+      });
+    },
+    [isPrivateBot, profile.name]
+  );
+
+  const handleTogglePinMessage = useCallback(
+    (msgKey: string, text: string, author: string) => {
+      setPinnedMessages((prev) => {
+        const next = togglePinnedMessageList(prev, {
+          msgKey,
+          excerpt: plainPreview(text),
+          author,
+        });
+        savePinnedMessages(profile.name, activeSessionRef.current, next, isPrivateBot);
+        return next;
+      });
+    },
+    [isPrivateBot, profile.name]
+  );
+
+  // Auto-flush queued offline messages once the live gateway reconnects
+  useEffect(() => {
+    if (wsState !== "connected" || loadingChat || isStreaming || offlineQueue.length === 0) return;
+    const head = offlineQueue[0];
+    if (!head || flushingQueueIdRef.current === head.id) return;
+    flushingQueueIdRef.current = head.id;
+    const timer = window.setTimeout(() => {
+      if (flushingQueueIdRef.current !== head.id) return;
+      removeQueuedOffline(head.id);
+      void handleSendRef.current?.(head.text).finally(() => {
+        if (flushingQueueIdRef.current === head.id) {
+          flushingQueueIdRef.current = null;
+        }
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [wsState, loadingChat, isStreaming, offlineQueue, removeQueuedOffline]);
 
   const inChatMatchIndices = useMemo(() => {
     const q = inChatSearchQuery.trim().toLowerCase();
@@ -1623,7 +1720,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // Count only actually visible bubbles (ignoring tool rows, [SILENT], and hidden cron notifications)
   // so busy routine bots like Mika never lose their visible chat window to invisible cron turns.
   const { renderFrom, hiddenOlderCount } = useMemo(() => {
-    if (inChatSearchOpen || messages.length === 0) {
+    if (inChatSearchOpen || chatQuickFilter !== "all" || messages.length === 0) {
       return { renderFrom: 0, hiddenOlderCount: 0 };
     }
     let kept = 0;
@@ -1643,7 +1740,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       if (isVisibleHistoryMessage(messages[i])) hidden++;
     }
     return { renderFrom: startIdx, hiddenOlderCount: hidden };
-  }, [inChatSearchOpen, messages, visibleCount]);
+  }, [inChatSearchOpen, chatQuickFilter, messages, visibleCount]);
   useLayoutEffect(() => {
     const before = expandScrollRef.current;
     const el = scrollRef.current;
@@ -2489,7 +2586,22 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
 
     if (wsState !== "connected") {
-      setChatError("Keine Live-Verbindung zum Hermes-Gateway. Bitte kurz warten.");
+      if (pendingFiles.length === 0 && text.trim()) {
+        enqueueOfflineText(text);
+        setChatError(null);
+        if (!isProgrammatic) {
+          setInput("");
+          saveBotDraft(profile.name, "");
+          setReplyTo(null);
+          if (textareaRef.current) {
+            textareaRef.current.value = "";
+            textareaRef.current.style.height = "auto";
+          }
+        }
+        scrollToBottom(true);
+        return;
+      }
+      setChatError("Keine Live-Verbindung zum Hermes-Gateway. Dateien können erst online gesendet werden.");
       return;
     }
 
@@ -2648,11 +2760,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       if (appendedOptimistic) {
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       }
+      if (pendingFiles.length === 0 && text.trim() && isTransientNetworkError(err)) {
+        enqueueOfflineText(text);
+        setChatError(null);
+        return;
+      }
       setInput(text);
       if (pendingFiles.length > 0) setAttachments(pendingFiles);
       setChatError(err instanceof Error ? err.message : "Nachricht konnte nicht gesendet werden.");
     }
   }
+  handleSendRef.current = handleSend;
 
   async function handleInterrupt() {
     if (!activeSessionId || wsState !== "connected") return;
@@ -3060,53 +3178,121 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
       {inChatSearchOpen && (
         <div className="in-chat-search-bar" role="search" aria-label="Im Chat suchen">
-          <Search size={15} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
-          <input
-            ref={searchInputRef}
-            type="search"
-            className="in-chat-search-input"
-            value={inChatSearchQuery}
-            onChange={(e) => setInChatSearchQuery(e.target.value)}
-            placeholder="Im Chat suchen…"
-          />
-          {inChatSearchQuery.trim() && (
-            <span className="in-chat-search-count">
-              {inChatMatchIndices.length > 0
-                ? `${Math.min(activeMatchPos + 1, inChatMatchIndices.length)}/${inChatMatchIndices.length}`
-                : "0"}
-            </span>
-          )}
-          <button
-            type="button"
-            className="icon-btn ghost"
-            aria-label="Vorheriger Treffer"
-            disabled={inChatMatchIndices.length === 0}
-            onClick={() => jumpToSearchMatch(activeMatchPos - 1, inChatMatchIndices)}
-          >
-            <ChevronUp size={16} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn ghost"
-            aria-label="Nächster Treffer"
-            disabled={inChatMatchIndices.length === 0}
-            onClick={() => jumpToSearchMatch(activeMatchPos + 1, inChatMatchIndices)}
-          >
-            <ChevronDown size={16} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn ghost"
-            aria-label="Suche schließen"
-            onClick={() => {
-              setInChatSearchOpen(false);
-              setInChatSearchQuery("");
-            }}
-          >
-            <X size={16} />
-          </button>
+          <div className="in-chat-search-row">
+            <Search size={15} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+            <input
+              ref={searchInputRef}
+              type="search"
+              className="in-chat-search-input"
+              value={inChatSearchQuery}
+              onChange={(e) => setInChatSearchQuery(e.target.value)}
+              placeholder="Im Chat suchen…"
+            />
+            {inChatSearchQuery.trim() && (
+              <span className="in-chat-search-count">
+                {inChatMatchIndices.length > 0
+                  ? `${Math.min(activeMatchPos + 1, inChatMatchIndices.length)}/${inChatMatchIndices.length}`
+                  : "0"}
+              </span>
+            )}
+            <button
+              type="button"
+              className="icon-btn ghost"
+              aria-label="Vorheriger Treffer"
+              disabled={inChatMatchIndices.length === 0}
+              onClick={() => jumpToSearchMatch(activeMatchPos - 1, inChatMatchIndices)}
+            >
+              <ChevronUp size={16} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn ghost"
+              aria-label="Nächster Treffer"
+              disabled={inChatMatchIndices.length === 0}
+              onClick={() => jumpToSearchMatch(activeMatchPos + 1, inChatMatchIndices)}
+            >
+              <ChevronDown size={16} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn ghost"
+              aria-label="Suche schließen"
+              onClick={() => {
+                setInChatSearchOpen(false);
+                setInChatSearchQuery("");
+                setChatQuickFilter("all");
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div className="in-chat-filter-pills" role="group" aria-label="Nachrichten filtern">
+            {(
+              [
+                { id: "all", label: "Alle" },
+                { id: "links", label: "Links" },
+                { id: "media", label: "Medien" },
+                { id: "pinned", label: pinnedMessages.length > 0 ? `Gepinnt (${pinnedMessages.length})` : "Gepinnt" },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`chat-filter-pill${chatQuickFilter === f.id ? " active" : ""}`}
+                onClick={() => setChatQuickFilter(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
+
+      {!inChatSearchOpen && pinnedMessages.length > 0 && (() => {
+        const currentPin = pinnedMessages[activePinCursor % pinnedMessages.length];
+        return (
+          <div className="chat-pin-bar" role="region" aria-label="Angepinnte Nachricht">
+            <button
+              type="button"
+              className="chat-pin-bar-main"
+              onClick={() => {
+                const targetIdx = stableMessageKeys.findIndex((k) => k === currentPin.msgKey);
+                if (targetIdx >= 0) {
+                  setVisibleCount((c) => Math.max(c, messages.length));
+                  requestAnimationFrame(() => {
+                    const el = scrollRef.current?.querySelector(`[data-msg-idx="${targetIdx}"]`);
+                    if (el && typeof el.scrollIntoView === "function") {
+                      el.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }
+                  });
+                }
+                if (pinnedMessages.length > 1) {
+                  setActivePinCursor((n) => (n + 1) % pinnedMessages.length);
+                }
+              }}
+            >
+              <Pin size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
+              <span className="chat-pin-bar-text">
+                <strong>{currentPin.author}:</strong> {currentPin.excerpt}
+              </span>
+              {pinnedMessages.length > 1 && (
+                <span className="chat-pin-bar-count">
+                  {(activePinCursor % pinnedMessages.length) + 1}/{pinnedMessages.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="icon-btn ghost"
+              style={{ minWidth: 28, minHeight: 28, padding: 4 }}
+              aria-label="Pin entfernen"
+              onClick={() => handleTogglePinMessage(currentPin.msgKey, currentPin.excerpt, currentPin.author)}
+            >
+              <X size={13} />
+            </button>
+          </div>
+        );
+      })()}
 
       <div
         ref={scrollRef}
@@ -3226,6 +3412,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               curMs !== null && (prevMs === null || curMs - prevMs > 10 * 60 * 1000);
 
             if (msg.role === "tool") return null;
+            if (
+              chatQuickFilter !== "all" &&
+              !matchesChatQuickFilter(msg, chatQuickFilter, pinnedKeySet, stableMessageKeys[i])
+            ) {
+              return null;
+            }
 
             const handoffCards =
               msg.role === "assistant" && msg.handoffs?.length
@@ -3742,6 +3934,40 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               await updateServerUiPreferences({ approvalRules: next }).catch(() => null);
             }}
           />
+        )}
+
+        {offlineQueue.length > 0 && (
+          <div className="offline-queue-stack" role="status" aria-label="Warteschlange bei fehlender Verbindung">
+            {offlineQueue.map((item) => (
+              <div key={item.id} className="offline-queue-card">
+                <div className="offline-queue-head">
+                  <WifiOff size={13} />
+                  <span>Wartet auf Verbindung…</span>
+                </div>
+                <div className="offline-queue-text">{item.text}</div>
+                <div className="offline-queue-actions">
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={wsState !== "connected"}
+                    onClick={() => {
+                      removeQueuedOffline(item.id);
+                      void handleSend(item.text);
+                    }}
+                  >
+                    <RefreshCw size={12} /> Jetzt senden
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    onClick={() => removeQueuedOffline(item.id)}
+                  >
+                    <Trash2 size={12} /> Entfernen
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
 
         {pendingSecret && (
@@ -4336,6 +4562,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     });
                     setContextMsg(null);
                     requestAnimationFrame(() => textareaRef.current?.focus());
+                  },
+                },
+                {
+                  key: "pin",
+                  icon: <Pin size={20} />,
+                  label: pinnedKeySet.has(contextMsg.msgKey) ? "Pin lösen" : "Anpinnen",
+                  active: pinnedKeySet.has(contextMsg.msgKey),
+                  onClick: () => {
+                    handleTogglePinMessage(contextMsg.msgKey, contextMsg.text, contextMsg.author);
+                    setContextMsg(null);
                   },
                 },
                 {

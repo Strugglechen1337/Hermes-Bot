@@ -37,6 +37,7 @@ export interface AutoHandoverEvent {
   at: number;
   bot: string;
   oldSessionId: string;
+  newSessionId?: string;
   messageCount: number;
   ok: boolean;
   error?: string;
@@ -217,6 +218,33 @@ async function inspectMainChat(bot: string): Promise<{
   }
 }
 
+async function findNewestSessionAfterHandover(bot: string, oldSessionId: string): Promise<string | null> {
+  const dbPath = dbPathForProfile(hermesHome(), bot);
+  if (!dbPath || !fs.existsSync(dbPath) || !SESSION_ID_RE.test(oldSessionId)) return null;
+  const sql =
+    "SELECT s.id FROM sessions s " +
+    `WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') AND s.id <> '${oldSessionId}' ` +
+    "ORDER BY s.started_at DESC LIMIT 1";
+  try {
+    const { stdout } = await execFileAsync(
+      "sqlite3",
+      ["-readonly", "-cmd", ".timeout 2000", dbPath, sql],
+      { timeout: 3000, maxBuffer: 4096 }
+    );
+    const id = (stdout || "").trim();
+    return SESSION_ID_RE.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildArchiveChatTitle(nowMs = Date.now()): string {
+  const d = new Date(nowMs);
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  return `Archiv · Bot Chat (${dd}.${mm}.)`;
+}
+
 async function runHermesChat(bot: string, args: string[]): Promise<string> {
   const bin = resolveHermesBinary();
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -294,11 +322,34 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
         "--source",
         "gui",
       ]);
+      // Rotate the canonical "Bot Chat" title onto the new slim session so scheduled routines
+      // deliver into the new chat instead of pulling the archived giant session back to the top.
+      const newSessionId = await findNewestSessionAfterHandover(bot, info.sessionId);
+      const archiveTitle = buildArchiveChatTitle(Date.now());
+      try {
+        await runHermesChat(bot, ["sessions", "rename", info.sessionId, archiveTitle]);
+      } catch (renameErr) {
+        console.warn(
+          `[hermes-pocket] auto-handover could not rename old session for ${bot}:`,
+          renameErr instanceof Error ? renameErr.message : String(renameErr)
+        );
+      }
+      if (newSessionId) {
+        try {
+          await runHermesChat(bot, ["sessions", "rename", newSessionId, "Bot Chat"]);
+        } catch (renameErr) {
+          console.warn(
+            `[hermes-pocket] auto-handover could not promote new session for ${bot}:`,
+            renameErr instanceof Error ? renameErr.message : String(renameErr)
+          );
+        }
+      }
       state.handedOverSessionIds.push(info.sessionId);
       const ev: AutoHandoverEvent = {
         at: Date.now(),
         bot,
         oldSessionId: info.sessionId,
+        ...(newSessionId ? { newSessionId } : {}),
         messageCount: info.messageCount,
         ok: true,
       };

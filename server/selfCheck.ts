@@ -113,6 +113,57 @@ export function checkBackupAndCompat(now = Date.now()): CheckResult[] {
   return out;
 }
 
+function checkDiskAndDbs(hermesHome: string): CheckResult[] {
+  const out: CheckResult[] = [];
+  try {
+    const statfs = (fs as unknown as { statfsSync?: (p: string) => { bsize: number; bavail: number; blocks: number } }).statfsSync;
+    if (typeof statfs === "function") {
+      const s = statfs(hermesHome);
+      const freeGb = (s.bavail * s.bsize) / (1024 ** 3);
+      const totalGb = (s.blocks * s.bsize) / (1024 ** 3);
+      const usedPct = totalGb > 0 ? Math.round(((totalGb - freeGb) / totalGb) * 100) : 0;
+      const status: CheckStatus = freeGb < 5 ? "fail" : freeGb < 15 ? "warn" : "ok";
+      out.push({
+        name: "Speicherplatz",
+        status,
+        detail: `${freeGb.toFixed(1)} GB frei (${usedPct} % belegt)`,
+      });
+    }
+  } catch {
+    // statfsSync optional on some platforms
+  }
+  try {
+    const targets = discoverHermesProfileDbs(hermesHome);
+    let totalBytes = 0;
+    let largestName = "";
+    let largestBytes = 0;
+    for (const t of targets) {
+      try {
+        const size = fs.statSync(t.dbPath).size;
+        totalBytes += size;
+        if (size > largestBytes) {
+          largestBytes = size;
+          largestName = t.displayName;
+        }
+      } catch {
+        // ignore missing db
+      }
+    }
+    if (targets.length > 0) {
+      const totalMb = (totalBytes / (1024 * 1024)).toFixed(0);
+      const maxMb = (largestBytes / (1024 * 1024)).toFixed(0);
+      out.push({
+        name: "Bot-Datenbanken",
+        status: largestBytes > 512 * 1024 * 1024 ? "warn" : "ok",
+        detail: `${targets.length} DBs · ${totalMb} MB gesamt (größte: ${largestName} ${maxMb} MB)`,
+      });
+    }
+  } catch {
+    // ignore
+  }
+  return out;
+}
+
 export async function runSelfCheck(
   hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes")
 ): Promise<{ ok: boolean; checkedAt: number; checks: CheckResult[] }> {
@@ -120,6 +171,7 @@ export async function runSelfCheck(
     await checkSqliteBinary(),
     checkWritable("Datenordner", getPushDataDir()),
     checkWritable("Gemeinsamer Ordner", getSharedRoot()),
+    ...checkDiskAndDbs(hermesHome),
     await checkCdp(9223, "Einkaufs-Browser"),
     await checkCdp(9224, "Recherche-Browser"),
     ...(await Promise.all(

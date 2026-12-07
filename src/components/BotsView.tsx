@@ -1,8 +1,12 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  Bookmark,
   Camera,
+  CheckCheck,
   Download,
+  FileText,
+  FolderOpen,
   MessageSquare,
   MoreHorizontal,
   Plus,
@@ -42,15 +46,22 @@ import {
 import {
   createProfile,
   deleteProfile,
+  fetchBookmarks,
   fetchModelOptions,
+  fetchPocketPages,
   fetchProfileFallback,
   fetchProfileSoul,
   searchSessions,
+  searchSharedFiles,
+  sharedFileUrl,
   updateProfileDescription,
   updateProfileFallback,
   updateProfileModel,
   updateProfilePrivacy,
   updateProfileSoul,
+  type PocketPageSummary,
+  type SavedBookmark,
+  type SharedSearchHitDto,
 } from "../lib/hermesApi";
 import { recommendGptModelForBot } from "../lib/smartModelRouting";
 import { hermesWs, type WsConnectionState } from "../lib/hermesWs";
@@ -66,6 +77,7 @@ import { assignBrowser, fetchBrowserAssignment, type BrowserKind } from "../lib/
 import { workLabel } from "../lib/liveActivity";
 import { resolveHandoffTarget } from "../lib/botHandoff";
 import { ConfirmSheet } from "./ConfirmSheet";
+import { PocketPageViewer } from "./InChatPromptCards";
 import { Sheet } from "./Sheet";
 
 const BotImportSheet = lazy(() =>
@@ -108,6 +120,7 @@ interface BotsViewProps {
       messages?: HermesChatMessage[];
     }
   ) => void;
+  onMarkAllBotsRead?: () => void;
   onRegisterSession?: (profileName: string, sessionId: string | null) => void;
   onToggleBotPush?: (profileName: string, enabled: boolean) => Promise<void> | void;
   onRefreshProfiles: () => Promise<void> | void;
@@ -161,6 +174,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
   onForwardToBot,
   onConsumeDraftPrefill,
   onMarkBotRead,
+  onMarkAllBotsRead,
   onRegisterSession,
   onToggleBotPush,
   onRefreshProfiles,
@@ -172,6 +186,10 @@ export const BotsView: React.FC<BotsViewProps> = ({
 }) => {
   const [query, setQuery] = useState("");
   const [searchHits, setSearchHits] = useState<HermesSessionSearchHit[]>([]);
+  const [bookmarkHits, setBookmarkHits] = useState<SavedBookmark[]>([]);
+  const [pageHits, setPageHits] = useState<PocketPageSummary[]>([]);
+  const [fileHits, setFileHits] = useState<SharedSearchHitDto[]>([]);
+  const [activeSearchPage, setActiveSearchPage] = useState<PocketPageSummary | null>(null);
   const [searchingMessages, setSearchingMessages] = useState(false);
   const [openTargetSession, setOpenTargetSession] = useState<{
     botName: string;
@@ -400,28 +418,38 @@ export const BotsView: React.FC<BotsViewProps> = ({
     });
   }, [publicProfiles, query, showcaseNameSet]);
 
-  // Debounced full-text search across all non-private bot conversations
+  // Debounced full-text search across all non-private bot conversations, bookmarks, briefings, and shared files
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed.toLowerCase() === "/privat" && onOpenPrivateVault) {
       setQuery("");
       setSearchHits([]);
+      setBookmarkHits([]);
+      setPageHits([]);
+      setFileHits([]);
       onOpenPrivateVault();
       return;
     }
     if (trimmed.length < 2 || publicProfiles.length === 0) {
       setSearchHits((prev) => (prev.length === 0 ? prev : []));
+      setBookmarkHits((prev) => (prev.length === 0 ? prev : []));
+      setPageHits((prev) => (prev.length === 0 ? prev : []));
+      setFileHits((prev) => (prev.length === 0 ? prev : []));
       setSearchingMessages(false);
       return;
     }
     let cancelled = false;
     setSearchingMessages(true);
+    const qLower = trimmed.toLowerCase();
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const perBot = await Promise.all(
-            publicProfiles.map((p) => searchSessions(trimmed, p.name, 5).catch(() => []))
-          );
+          const [perBot, allBookmarks, allPages, sharedMatches] = await Promise.all([
+            Promise.all(publicProfiles.map((p) => searchSessions(trimmed, p.name, 5).catch(() => []))),
+            fetchBookmarks().catch(() => [] as SavedBookmark[]),
+            fetchPocketPages().catch(() => [] as PocketPageSummary[]),
+            searchSharedFiles(trimmed).catch(() => [] as SharedSearchHitDto[]),
+          ]);
           if (cancelled) return;
           const merged = perBot
             .flat()
@@ -432,7 +460,28 @@ export const BotsView: React.FC<BotsViewProps> = ({
               return tb - ta;
             })
             .slice(0, 20);
+          const matchedBookmarks = allBookmarks
+            .filter(
+              (b) =>
+                !privateSet.has(b.bot) &&
+                (b.text.toLowerCase().includes(qLower) ||
+                  b.author.toLowerCase().includes(qLower) ||
+                  b.bot.toLowerCase().includes(qLower))
+            )
+            .slice(0, 8);
+          const matchedPages = allPages
+            .filter(
+              (p) =>
+                !privateSet.has(p.bot) &&
+                (p.title.toLowerCase().includes(qLower) ||
+                  p.summary.toLowerCase().includes(qLower) ||
+                  p.bot.toLowerCase().includes(qLower))
+            )
+            .slice(0, 8);
           setSearchHits(merged);
+          setBookmarkHits(matchedBookmarks);
+          setPageHits(matchedPages);
+          setFileHits(sharedMatches.slice(0, 8));
         } finally {
           if (!cancelled) setSearchingMessages(false);
         }
@@ -885,9 +934,24 @@ export const BotsView: React.FC<BotsViewProps> = ({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Bots & Gespräche durchsuchen"
+          placeholder="Bots, Chats, Dateien & Briefings suchen"
         />
       </div>
+
+      {!query.trim() &&
+        onMarkAllBotsRead &&
+        publicProfiles.some((p) => Boolean(unreadByBot[p.name]?.count)) && (
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={onMarkAllBotsRead}
+              style={{ gap: 6, fontSize: "0.78rem", padding: "5px 10px" }}
+            >
+              <CheckCheck size={14} /> Alle als gelesen markieren
+            </button>
+          </div>
+        )}
 
       {error && (
         <div className="notice err" style={{ marginBottom: 12 }}>
@@ -910,7 +974,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
         <div className="empty-state">
           <p>Lade Bots…</p>
         </div>
-      ) : filteredProfiles.length === 0 && (query.trim() || showcaseProfiles.length === 0) ? (
+      ) : filteredProfiles.length === 0 && !query.trim() && showcaseProfiles.length === 0 ? (
         <div className="empty-state">
           <h3>Keine Bots gefunden</h3>
           <p>
@@ -1150,7 +1214,111 @@ export const BotsView: React.FC<BotsViewProps> = ({
               })}
             </div>
           )}
+
+          {bookmarkHits.length > 0 && (
+            <>
+              <div className="section-header" style={{ marginTop: 14 }}>
+                <span className="section-title">Lesezeichen ({bookmarkHits.length})</span>
+              </div>
+              <div className="card-stack">
+                {bookmarkHits.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className="search-hit-card"
+                    onClick={() => {
+                      if (b.sessionId && onOpenBotSession) {
+                        onOpenBotSession({ botName: b.bot, sessionId: b.sessionId });
+                      } else {
+                        onSelectBot(b.bot);
+                      }
+                    }}
+                  >
+                    <Bookmark size={16} style={{ color: "var(--accent)", flexShrink: 0, marginTop: 2 }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="bot-card-row">
+                        <span style={{ fontWeight: 700, fontSize: "0.88rem" }}>{b.author}</span>
+                        <span className="bot-list-time">{formatRelativeTime(b.createdAt)}</span>
+                      </div>
+                      <div className="search-hit-snippet">{b.text.slice(0, 140)}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {pageHits.length > 0 && (
+            <>
+              <div className="section-header" style={{ marginTop: 14 }}>
+                <span className="section-title">Briefings &amp; Seiten ({pageHits.length})</span>
+              </div>
+              <div className="card-stack">
+                {pageHits.map((pg) => (
+                  <button
+                    key={pg.id}
+                    type="button"
+                    className="search-hit-card"
+                    onClick={() => setActiveSearchPage(pg)}
+                  >
+                    <FileText size={16} style={{ color: "var(--accent-indigo)", flexShrink: 0, marginTop: 2 }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="bot-card-row">
+                        <span style={{ fontWeight: 700, fontSize: "0.88rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {pg.title}
+                        </span>
+                        <span className="bot-list-time">{formatRelativeTime(pg.createdAt)}</span>
+                      </div>
+                      {pg.summary && <div className="search-hit-snippet">{pg.summary}</div>}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {fileHits.length > 0 && (
+            <>
+              <div className="section-header" style={{ marginTop: 14 }}>
+                <span className="section-title">Geteilte Dateien ({fileHits.length})</span>
+              </div>
+              <div className="card-stack">
+                {fileHits.map((f) => (
+                  <a
+                    key={f.path}
+                    href={sharedFileUrl(f.path)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="search-hit-card"
+                    style={{ textDecoration: "none", color: "inherit" }}
+                  >
+                    <FolderOpen size={16} style={{ color: "var(--status-ok)", flexShrink: 0, marginTop: 2 }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="bot-card-row">
+                        <span style={{ fontWeight: 700, fontSize: "0.88rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {f.name}
+                        </span>
+                        <span className="bot-list-time">{formatRelativeTime(f.modified)}</span>
+                      </div>
+                      <div className="search-hit-snippet">{f.snippet || f.path}</div>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </>
+          )}
         </div>
+      )}
+
+      {activeSearchPage && (
+        <PocketPageViewer
+          page={{
+            id: activeSearchPage.id,
+            title: activeSearchPage.title,
+            summary: activeSearchPage.summary,
+          }}
+          onClose={() => setActiveSearchPage(null)}
+        />
       )}
 
       <input

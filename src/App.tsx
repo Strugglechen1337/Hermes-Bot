@@ -727,6 +727,11 @@ export const App: React.FC = () => {
       void fetchAutoHandoverStatus()
         .then(setAutoHandoverStatus)
         .catch(() => undefined);
+      setCheckBusy(true);
+      void fetchSelfCheck()
+        .then((r) => setCheckResult(r.checks))
+        .catch(() => undefined)
+        .finally(() => setCheckBusy(false));
     }
   }, [showAccountSheet]);
 
@@ -1013,6 +1018,14 @@ export const App: React.FC = () => {
     () => privateProfiles.map((p) => p.name),
     [privateProfiles]
   );
+
+  const markAllBotsRead = useCallback(() => {
+    const unreadNames = Object.keys(unreadByBotRef.current);
+    for (const name of unreadNames) {
+      if (privateProfileNames.includes(name)) continue;
+      markBotRead(name);
+    }
+  }, [markBotRead, privateProfileNames]);
 
   // Automatically re-lock private vault when app goes to background
   useEffect(() => {
@@ -1912,6 +1925,7 @@ export const App: React.FC = () => {
                   handleSelectBot(target.botName);
                 }}
                 onMarkBotRead={markBotRead}
+                onMarkAllBotsRead={markAllBotsRead}
                 onRegisterSession={registerBotSession}
                 onToggleBotPush={handleToggleBotPush}
                 onRefreshProfiles={() => loadProfiles()}
@@ -1947,6 +1961,7 @@ export const App: React.FC = () => {
               onForwardToBot={handleForwardToBot}
               onSelectBot={handleSelectBot}
               onMarkBotRead={markBotRead}
+              onMarkAllBotsRead={markAllBotsRead}
               onRegisterSession={registerBotSession}
               onToggleBotPush={handleToggleBotPush}
               onRefreshProfiles={() => loadProfiles()}
@@ -1991,6 +2006,7 @@ export const App: React.FC = () => {
                   handleSelectBot(target.botName);
                 }}
                 onMarkBotRead={markBotRead}
+                onMarkAllBotsRead={markAllBotsRead}
                 onRegisterSession={registerBotSession}
                 onToggleBotPush={handleToggleBotPush}
                 onRefreshProfiles={() => loadProfiles()}
@@ -2042,6 +2058,7 @@ export const App: React.FC = () => {
                   createAsPrivate={createPrivateMode}
                   onSelectBot={handleSelectBot}
                   onMarkBotRead={markBotRead}
+                  onMarkAllBotsRead={markAllBotsRead}
                   onRegisterSession={registerBotSession}
                   onToggleBotPush={handleToggleBotPush}
                   onRefreshProfiles={() => loadProfiles()}
@@ -2118,9 +2135,27 @@ export const App: React.FC = () => {
         <UiGroup title="Einstellungen">
         <SettingsSection
           icon={<ShieldCheck size={17} />}
-          title="Systemcheck"
-          status={checkResult ? (checkResult.every((c) => c.status === "ok") ? "Alles ok" : "Hinweise") : undefined}
-          statusTone={checkResult ? (checkResult.every((c) => c.status === "ok") ? "ok" : "warn") : ""}
+          title="System & Gesundheit"
+          status={
+            checkResult
+              ? checkResult.some((c) => c.status === "fail")
+                ? `${checkResult.filter((c) => c.status === "fail").length} Fehler`
+                : checkResult.some((c) => c.status === "warn")
+                  ? `${checkResult.filter((c) => c.status === "warn").length} Hinweis${checkResult.filter((c) => c.status === "warn").length === 1 ? "" : "e"}`
+                  : "Alles ok"
+              : checkBusy
+                ? "Prüfe…"
+                : undefined
+          }
+          statusTone={
+            checkResult
+              ? checkResult.some((c) => c.status === "fail")
+                ? "warn"
+                : checkResult.every((c) => c.status === "ok")
+                  ? "ok"
+                  : "warn"
+              : ""
+          }
         >
           <button
             type="button"
