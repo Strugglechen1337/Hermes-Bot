@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { SafeMarkdown, extractWebSearchImages } from "./SafeMarkdown";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SafeMarkdown, extractWebSearchImages, shareOrSaveLocalMedia } from "./SafeMarkdown";
 
 afterEach(() => {
   cleanup();
@@ -198,5 +198,48 @@ describe("results with the link under each bullet", () => {
     const { container } = render(<SafeMarkdown text={text} />);
     expect(container.querySelectorAll(".md-product-card")).toHaveLength(2);
     expect(container.textContent).toContain("Preise zzgl. Versand.");
+  });
+});
+
+describe("shareOrSaveLocalMedia iOS gesture recovery", () => {
+  it("caches downloaded video on NotAllowedError instead of opening raw URL, then shares immediately on retry", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(["fake-mp4"], { type: "application/octet-stream" }),
+    });
+    const shareMock = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("User gesture expired", "NotAllowedError"))
+      .mockResolvedValueOnce(undefined);
+    const canShareMock = vi.fn().mockReturnValue(true);
+    const openMock = vi.fn();
+
+    const origFetch = globalThis.fetch;
+    const origShare = navigator.share;
+    const origCanShare = navigator.canShare;
+    const origOpen = window.open;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    Object.defineProperty(navigator, "share", { value: shareMock, configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: canShareMock, configurable: true });
+    window.open = openMock;
+
+    try {
+      const first = await shareOrSaveLocalMedia("/api/pocket/media?path=test-yt.mp4", "youtube-clip.mp4");
+      expect(first).toBe("needs_tap");
+      expect(openMock).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      const second = await shareOrSaveLocalMedia("/api/pocket/media?path=test-yt.mp4", "youtube-clip.mp4");
+      expect(second).toBe("shared");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(shareMock).toHaveBeenCalledTimes(2);
+      const sharedArg = shareMock.mock.calls[1][0] as { files: File[] };
+      expect(sharedArg.files[0].type).toBe("video/mp4");
+    } finally {
+      globalThis.fetch = origFetch;
+      Object.defineProperty(navigator, "share", { value: origShare, configurable: true });
+      Object.defineProperty(navigator, "canShare", { value: origCanShare, configurable: true });
+      window.open = origOpen;
+    }
   });
 });

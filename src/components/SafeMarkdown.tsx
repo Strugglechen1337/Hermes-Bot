@@ -414,32 +414,111 @@ const WebImageCard: React.FC<{
   );
 };
 
+const PREPARED_SHARE_TTL_MS = 120_000;
+const preparedShareFiles = new Map<string, { file: File; at: number }>();
+
+function inferMediaMime(filename: string, rawMime: string): string {
+  if (rawMime && rawMime !== "application/octet-stream") return rawMime;
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".mp4")) return "video/mp4";
+  if (lower.endsWith(".mov")) return "video/quicktime";
+  if (lower.endsWith(".webm")) return "video/webm";
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
+  if (lower.endsWith(".m4a")) return "audio/mp4";
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  return rawMime || "application/octet-stream";
+}
+
+function getPreparedShareFile(src: string): File | null {
+  const entry = preparedShareFiles.get(src);
+  if (!entry) return null;
+  if (Date.now() - entry.at > PREPARED_SHARE_TTL_MS) {
+    preparedShareFiles.delete(src);
+    return null;
+  }
+  return entry.file;
+}
+
+function setPreparedShareFile(src: string, file: File): void {
+  preparedShareFiles.delete(src);
+  preparedShareFiles.set(src, { file, at: Date.now() });
+  while (preparedShareFiles.size > 4) {
+    const oldest = preparedShareFiles.keys().next().value;
+    if (oldest !== undefined) preparedShareFiles.delete(oldest);
+    else break;
+  }
+}
+
+export type ShareLocalMediaResult = "shared" | "needs_tap" | "fallback";
+
 /**
  * Opens the native iOS/mobile Share Sheet with the actual File (giving direct
- * "Bild sichern" into Photos gallery, AirDrop, WhatsApp, etc. without leaving
- * the standalone PWA). Falls back to a Blob download on desktop browsers.
+ * "Video/Bild sichern" into Photos gallery, AirDrop, WhatsApp, etc. without leaving
+ * the standalone PWA).
+ *
+ * On iOS Safari, downloading a large video takes >1-2s, which expires the tap's user
+ * gesture before `navigator.share` can run and throws `NotAllowedError`. When that
+ * happens, we keep the downloaded File cached in memory and return `"needs_tap"` so
+ * the button switches to "Bereit · Jetzt teilen" — the follow-up tap invokes
+ * `navigator.share` synchronously inside a fresh user gesture instead of opening
+ * the raw video URL.
  */
-export async function shareOrSaveLocalMedia(src: string, filename: string): Promise<void> {
+export async function shareOrSaveLocalMedia(src: string, filename: string): Promise<ShareLocalMediaResult> {
+  const canUseWebShare =
+    typeof File !== "undefined" && typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  // Fast path: File was already downloaded on the first tap -> invoke navigator.share synchronously
+  // inside the fresh user gesture (no `await fetch` in front of it!).
+  if (canUseWebShare) {
+    const cached = getPreparedShareFile(src);
+    if (cached) {
+      const canShareCached =
+        typeof navigator.canShare === "function" ? navigator.canShare({ files: [cached] }) : true;
+      if (canShareCached) {
+        try {
+          await navigator.share({ files: [cached] });
+          preparedShareFiles.delete(src);
+          return "shared";
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") {
+            return "shared";
+          }
+          preparedShareFiles.delete(src);
+        }
+      }
+    }
+  }
+
   const res = await fetch(src, { credentials: "same-origin" });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
   const blob = await res.blob();
-  const mime = blob.type || "application/octet-stream";
+  const mime = inferMediaMime(filename, blob.type);
 
-  if (typeof File !== "undefined" && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+  if (canUseWebShare) {
     const file = new File([blob], filename, { type: mime });
     const canShareFiles =
       typeof navigator.canShare === "function" ? navigator.canShare({ files: [file] }) : true;
     if (canShareFiles) {
       try {
         // Omit `title` / `text` so iOS Share Sheet "Kopieren" copies the actual
-        // image/file binary instead of falling back to the filename text.
+        // image/video/file binary instead of falling back to the filename text.
         await navigator.share({ files: [file] });
-        return;
+        return "shared";
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
-          return;
+          return "shared";
+        }
+        if (err instanceof DOMException && err.name === "NotAllowedError") {
+          // User gesture expired while fetching a larger video/file on iOS Safari.
+          // Cache the File in RAM so the follow-up tap opens the native Share Sheet immediately.
+          setPreparedShareFile(src, file);
+          return "needs_tap";
         }
       }
     }
@@ -451,7 +530,7 @@ export async function shareOrSaveLocalMedia(src: string, filename: string): Prom
     (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
   if (iosLike) {
     window.open(src, "_blank", "noopener");
-    return;
+    return "fallback";
   }
 
   // Desktop / fallback: trigger in-memory Blob download without navigating away
@@ -467,6 +546,7 @@ export async function shareOrSaveLocalMedia(src: string, filename: string): Prom
   } finally {
     setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
   }
+  return "fallback";
 }
 
 /** Text file reader inside the app: formatted for .md, with copy and share. */
@@ -709,8 +789,9 @@ const VideoMediaPlayer: React.FC<{
   src: string;
   filename: string;
   shareBusy: boolean;
+  shareReady?: boolean;
   onShare: () => void;
-}> = ({ src, filename, shareBusy, onShare }) => {
+}> = ({ src, filename, shareBusy, shareReady, onShare }) => {
   const [resolvedSrc, setResolvedSrc] = useState(src);
   const [fallbackTried, setFallbackTried] = useState(false);
   const blobUrlRef = useRef<string | null>(null);
@@ -796,12 +877,12 @@ const VideoMediaPlayer: React.FC<{
         </span>
         <button
           type="button"
-          className="btn sm"
+          className={`btn sm${shareReady ? " primary" : ""}`}
           style={{ flexShrink: 0, whiteSpace: "nowrap" }}
           disabled={shareBusy}
           onClick={onShare}
         >
-          <Share2 size={13} /> {shareBusy ? "Lädt…" : "Teilen / Sichern"}
+          <Share2 size={13} /> {shareBusy ? "Lädt…" : shareReady ? "Bereit · Jetzt teilen" : "Teilen / Sichern"}
         </button>
       </div>
     </div>
@@ -814,6 +895,7 @@ const LocalMediaBlock: React.FC<{
 }> = ({ item, onZoom }) => {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [shareReady, setShareReady] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [viewerText, setViewerText] = useState<string | null>(null);
   const [pdfOpen, setPdfOpen] = useState(false);
@@ -834,7 +916,8 @@ const LocalMediaBlock: React.FC<{
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         setViewerText(await res.text());
       } else {
-        await shareOrSaveLocalMedia(item.src, item.filename);
+        const result = await shareOrSaveLocalMedia(item.src, item.filename);
+        setShareReady(result === "needs_tap");
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
@@ -911,6 +994,7 @@ const LocalMediaBlock: React.FC<{
         src={item.src}
         filename={item.filename}
         shareBusy={busy}
+        shareReady={shareReady}
         onShare={() => void handleAction()}
       />
     );
