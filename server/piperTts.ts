@@ -4,6 +4,7 @@ import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
+import WebSocket from "ws";
 import { loadDotEnv, type ServerConfig } from "./config.js";
 import { getPushDataDir, verifyHermesSession } from "./push.js";
 import { isSameOriginRequest } from "./security.js";
@@ -116,12 +117,230 @@ async function checkOpenAiKey(key: string): Promise<string | null> {
   }
 }
 
+export const DEFAULT_OPENAI_TTS_MODEL = "gpt-realtime-2.1-mini";
+const LEGACY_SPEECH_MODEL_RE = /^(tts-1(-hd)?|gpt-4o-mini-tts)/i;
+
+export function getOpenAiTtsModel(): string {
+  return process.env.HERMES_POCKET_OPENAI_TTS_MODEL?.trim() || DEFAULT_OPENAI_TTS_MODEL;
+}
+
+/** Wraps raw 16-bit mono PCM into a standard RIFF WAV container (used as fallback if ffmpeg is absent). */
+export function pcmToWav(pcm: Buffer, sampleRateHz = 24_000): Buffer {
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16); // PCM chunk size
+  header.writeUInt16LE(1, 20); // PCM format
+  header.writeUInt16LE(1, 22); // mono
+  header.writeUInt32LE(sampleRateHz, 24);
+  header.writeUInt32LE(sampleRateHz * 2, 28); // byte rate
+  header.writeUInt16LE(2, 32); // block align
+  header.writeUInt16LE(16, 34); // bits per sample
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+function pcmToMp3(pcm: Buffer, sampleRateHz = 24_000): Promise<Buffer> {
+  return new Promise((resolve) => {
+    const ffmpeg = spawn(
+      "ffmpeg",
+      ["-hide_banner", "-loglevel", "error", "-f", "s16le", "-ar", String(sampleRateHz), "-ac", "1", "-i", "pipe:0", "-b:a", "64k", "-f", "mp3", "pipe:1"],
+      { stdio: ["pipe", "pipe", "ignore"] }
+    );
+    const chunks: Buffer[] = [];
+    let settled = false;
+    const finish = (buf: Buffer) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(buf);
+    };
+    const timer = setTimeout(() => {
+      ffmpeg.kill("SIGKILL");
+      finish(pcmToWav(pcm, sampleRateHz));
+    }, 30_000);
+    ffmpeg.on("error", () => finish(pcmToWav(pcm, sampleRateHz)));
+    ffmpeg.stdin.on("error", () => undefined);
+    ffmpeg.stdout.on("data", (c: Buffer) => chunks.push(c));
+    ffmpeg.on("close", (code) => {
+      const out = Buffer.concat(chunks);
+      finish(code === 0 && out.length > 0 ? out : pcmToWav(pcm, sampleRateHz));
+    });
+    ffmpeg.stdin.end(pcm);
+  });
+}
+
+export interface RealtimeTtsOptions {
+  endpointUrl?: string;
+  timeoutMs?: number;
+  encodePcm?: (pcm: Buffer, rate: number) => Promise<Buffer>;
+}
+
+/**
+ * Generates read-aloud audio via OpenAI's Realtime WebSocket API (`gpt-realtime-2.1-mini`),
+ * replacing the deprecated `/v1/audio/speech` models (`tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`).
+ */
+export async function runOpenAiRealtime(
+  text: string,
+  voice: VoiceDef,
+  key: string,
+  model = getOpenAiTtsModel(),
+  opts: RealtimeTtsOptions = {}
+): Promise<Buffer> {
+  const url = opts.endpointUrl || `wss://api.openai.com/v1/realtime?model=${encodeURIComponent(model)}`;
+  const timeoutMs = opts.timeoutMs ?? 60_000;
+  const encodePcm = opts.encodePcm ?? pcmToMp3;
+
+  const pcm = await new Promise<Buffer>((resolve, reject) => {
+    const ws = new WebSocket(url, {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    const audioChunks: Buffer[] = [];
+    let settled = false;
+    let responseSent = false;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      try {
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
+        }
+      } catch {
+        // ignore
+      }
+    };
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+    const succeed = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      const body = Buffer.concat(audioChunks);
+      if (body.length === 0) reject(new Error("OpenAI hat kein Audio geliefert."));
+      else resolve(body);
+    };
+
+    const timer = setTimeout(() => fail(new Error("Vorlesen über OpenAI dauert zu lange.")), timeoutMs);
+
+    const sendResponseCreate = () => {
+      if (responseSent) return;
+      responseSent = true;
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          response: {
+            conversation: "none",
+            output_modalities: ["audio"],
+            instructions:
+              "Du bist eine reine Vorlesestimme. Lies den Text des Nutzers exakt und wortwörtlich auf Deutsch in ruhigem, natürlichem Tempo vor. Füge nichts hinzu, kommentiere nichts, fasse nichts zusammen und antworte nicht auf den Inhalt.",
+            input: [
+              {
+                type: "message",
+                role: "user",
+                content: [{ type: "input_text", text }],
+              },
+            ],
+          },
+        })
+      );
+    };
+
+    ws.on("unexpected-response", (_req, res) => {
+      const code = res.statusCode || 500;
+      fail(
+        new Error(
+          code === 401
+            ? "OpenAI-Schlüssel ungültig."
+            : code === 429
+              ? "OpenAI-Guthaben oder Limit erreicht."
+              : `OpenAI Realtime antwortet mit Fehler ${code}.`
+        )
+      );
+    });
+
+    ws.on("open", () => {
+      ws.send(
+        JSON.stringify({
+          type: "session.update",
+          session: {
+            type: "realtime",
+            output_modalities: ["audio"],
+            audio: {
+              output: {
+                format: { type: "audio/pcm", rate: 24_000 },
+                voice: voice.openaiVoice || "marin",
+              },
+            },
+          },
+        })
+      );
+    });
+
+    ws.on("message", (raw) => {
+      let ev: Record<string, unknown>;
+      try {
+        ev = JSON.parse(typeof raw === "string" ? raw : Buffer.from(raw as Buffer).toString("utf8")) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      const type = typeof ev.type === "string" ? ev.type : "";
+      if (type === "session.updated") {
+        sendResponseCreate();
+        return;
+      }
+      if ((type === "response.output_audio.delta" || type === "response.audio.delta") && typeof ev.delta === "string" && ev.delta) {
+        audioChunks.push(Buffer.from(ev.delta, "base64"));
+        return;
+      }
+      if (type === "response.done") {
+        const resp = ev.response as { status?: string; status_details?: { error?: { message?: string; code?: string } } } | undefined;
+        if (resp?.status === "failed") {
+          const msg = resp.status_details?.error?.message || "OpenAI konnte kein Audio erzeugen.";
+          fail(new Error(msg));
+          return;
+        }
+        succeed();
+        return;
+      }
+      if (type === "error") {
+        const errObj = ev.error as { message?: string; code?: string } | undefined;
+        const msg = errObj?.message || "OpenAI-Realtime-Fehler beim Vorlesen.";
+        fail(new Error(msg));
+      }
+    });
+
+    ws.on("error", (err) => {
+      fail(new Error(err instanceof Error && err.message ? err.message : "OpenAI Realtime ist gerade nicht erreichbar."));
+    });
+
+    ws.on("close", (code) => {
+      if (!settled) {
+        if (audioChunks.length > 0) succeed();
+        else fail(new Error(`OpenAI Realtime getrennt (Code ${code}).`));
+      }
+    });
+  });
+
+  return encodePcm(pcm, 24_000);
+}
+
 async function runOpenAi(text: string, voice: VoiceDef, key: string): Promise<Buffer> {
+  const model = getOpenAiTtsModel();
+  if (!LEGACY_SPEECH_MODEL_RE.test(model)) {
+    return runOpenAiRealtime(text, voice, key, model);
+  }
   const res = await fetch("https://api.openai.com/v1/audio/speech", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.HERMES_POCKET_OPENAI_TTS_MODEL?.trim() || "gpt-4o-mini-tts",
+      model,
       voice: voice.openaiVoice,
       input: text,
       response_format: "mp3",
@@ -405,7 +624,8 @@ export async function synthesize(text: string, voiceId: string, opts: { dir?: st
 async function synthesizeWith(text: string, voice: VoiceDef, render: () => Promise<Buffer>, dataDir?: string): Promise<Buffer> {
   const clean = cleanSpeechText(text);
   if (!clean) throw new Error("Kein Text zum Vorlesen.");
-  const key = crypto.createHash("sha1").update(`${voice.id}\n${clean}`).digest("hex");
+  const cacheTag = voice.engine === "openai" ? `${voice.id}\n${getOpenAiTtsModel()}` : voice.id;
+  const key = crypto.createHash("sha1").update(`${cacheTag}\n${clean}`).digest("hex");
   const cdir = cacheDir(dataDir);
   const file = path.join(cdir, `${key}.mp3`);
   try {
@@ -559,7 +779,12 @@ export async function handlePocketTtsRoute(req: IncomingMessage, res: ServerResp
   if (!voice) voice = availableVoices()[0]?.id ?? "";
   try {
     const audio = await synthesize(text, voice, { fallbackId });
-    res.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": String(audio.length), "Cache-Control": "private, max-age=86400" });
+    const isWav = audio.length >= 4 && audio.subarray(0, 4).toString("ascii") === "RIFF";
+    res.writeHead(200, {
+      "Content-Type": isWav ? "audio/wav" : "audio/mpeg",
+      "Content-Length": String(audio.length),
+      "Cache-Control": "private, max-age=86400",
+    });
     res.end(audio);
   } catch (err) {
     sendJson(res, 503, { error: "tts_failed", detail: err instanceof Error ? err.message : "Vorlesen fehlgeschlagen." });

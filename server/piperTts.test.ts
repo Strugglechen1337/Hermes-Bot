@@ -2,7 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { WebSocketServer } from "ws";
 import {
+  DEFAULT_OPENAI_TTS_MODEL,
   LOCAL_CHOICE,
   OPENAI_VOICES,
   VOICES,
@@ -14,10 +16,13 @@ import {
   currentChatGptAssignments,
   effectiveAssignments,
   getOpenAiKey,
+  getOpenAiTtsModel,
   isValidOpenAiKeyFormat,
   listBots,
   loadAssignments,
   loadChatGptAssignments,
+  pcmToWav,
+  runOpenAiRealtime,
   saveOpenAiKey,
   selectableVoices,
 } from "./piperTts.js";
@@ -115,5 +120,62 @@ describe("piper voices", () => {
   it("cleans and caps the text", () => {
     expect(cleanSpeechText("  Hallo\n\n Welt\u0007 ")).toBe("Hallo Welt");
     expect(cleanSpeechText("a".repeat(5000))).toHaveLength(1500);
+  });
+
+  it("defaults OpenAI TTS to gpt-realtime-2.1-mini and wraps PCM into a valid WAV header", () => {
+    expect(DEFAULT_OPENAI_TTS_MODEL).toBe("gpt-realtime-2.1-mini");
+    expect(getOpenAiTtsModel()).toBe("gpt-realtime-2.1-mini");
+    const pcm = Buffer.from([1, 2, 3, 4]);
+    const wav = pcmToWav(pcm, 24_000);
+    expect(wav.subarray(0, 4).toString("ascii")).toBe("RIFF");
+    expect(wav.subarray(8, 12).toString("ascii")).toBe("WAVE");
+    expect(wav.readUInt32LE(24)).toBe(24_000);
+    expect(wav.readUInt32LE(40)).toBe(4);
+    expect(wav.subarray(44)).toEqual(pcm);
+  });
+
+  it("streams audio chunks over OpenAI Realtime WebSocket and assembles them", async () => {
+    const wss = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+    await new Promise<void>((r) => wss.once("listening", () => r()));
+    const received: Array<Record<string, unknown>> = [];
+    let authHeader = "";
+
+    wss.on("connection", (ws, req) => {
+      authHeader = String(req.headers.authorization || "");
+      ws.send(JSON.stringify({ type: "session.created" }));
+      ws.on("message", (raw) => {
+        const msg = JSON.parse(String(raw)) as Record<string, unknown>;
+        received.push(msg);
+        if (msg.type === "session.update") {
+          ws.send(JSON.stringify({ type: "session.updated" }));
+        } else if (msg.type === "response.create") {
+          ws.send(JSON.stringify({ type: "response.output_audio.delta", delta: Buffer.from([10, 20]).toString("base64") }));
+          ws.send(JSON.stringify({ type: "response.output_audio.delta", delta: Buffer.from([30, 40]).toString("base64") }));
+          ws.send(JSON.stringify({ type: "response.done", response: { status: "completed" } }));
+        }
+      });
+    });
+
+    try {
+      const addr = wss.address();
+      const port = typeof addr === "object" && addr ? addr.port : 0;
+      const out = await runOpenAiRealtime(
+        "Hallo Welt",
+        OPENAI_VOICES[0],
+        "sk-test-key-12345678901234567890",
+        "gpt-realtime-2.1-mini",
+        {
+          endpointUrl: `ws://127.0.0.1:${port}`,
+          encodePcm: async (pcm) => pcm,
+        }
+      );
+      expect(authHeader).toBe("Bearer sk-test-key-12345678901234567890");
+      expect(out).toEqual(Buffer.from([10, 20, 30, 40]));
+      expect(received.map((m) => m.type)).toEqual(["session.update", "response.create"]);
+      const sessionUpdate = received[0].session as { audio?: { output?: { voice?: string } } };
+      expect(sessionUpdate?.audio?.output?.voice).toBe("marin");
+    } finally {
+      await new Promise<void>((r) => wss.close(() => r()));
+    }
   });
 });
