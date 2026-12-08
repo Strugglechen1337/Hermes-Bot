@@ -114,6 +114,19 @@ export function extractLocalMediaAttachments(text: string): {
       }
     );
 
+    // 3b. Hermes web-upload `--- Attached Context ---` boilerplate footer + `@file:/abs/path` refs
+    out = out.replace(/\n*---\s*Attached Context\s*---[\s\S]*$/i, (block) => {
+      const fileRefs = block.matchAll(/@file:(\/[^\s`<>()[\]"']+)/gi);
+      for (const m of fileRefs) {
+        if (m[1]) pushMedia(m[1]);
+      }
+      return "";
+    });
+    out = out.replace(/@file:(\/[^\s`<>()[\]"']+)/gi, (_m, filePath: string) => {
+      pushMedia(filePath);
+      return "";
+    });
+
     // 4. Bare local Hermes media paths (e.g. `/home/.../.hermes/.../video.mp4`)
     //    so downloaded videos, images, audio, and PDFs render inline with player/save button
     out = out.replace(

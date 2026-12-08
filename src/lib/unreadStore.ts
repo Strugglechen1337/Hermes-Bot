@@ -204,8 +204,11 @@ export function hasSessionNewActivity(
 export function formatUnreadPreview(rawText: string, maxLen = 110): string {
   const hasMedia =
     /(?:^|\s)MEDIA:\s*\/[^\s\r\n]+/i.test(rawText || "") ||
-    /\[(?:Image|File|Document|Audio|Video)\s+attached\s+at:\s*\/[^\]]+\]/i.test(rawText || "");
+    /\[(?:Image|File|Document|Audio|Video)\s+attached\s+at:\s*\/[^\]]+\]/i.test(rawText || "") ||
+    /@file:\/[^\s\r\n]+/i.test(rawText || "");
   const cleaned = stripSecretRequestTag(rawText || "")
+    .replace(/\n*---\s*Attached Context\s*---[\s\S]*$/i, " ")
+    .replace(/@file:\/[^\s`<>()[\]"']+/gi, " ")
     .replace(/`?MEDIA:\s*\/[^\s`<>()[\]"']+`?/gi, " ")
     .replace(/\[(?:Image|File|Document|Audio|Video)\s+attached\s+at:\s*\/[^\]]+\](?:\s*\[(?:screenshot|image|photo|bild)\])?/gi, " ")
     .replace(/\[(?:CHECKLIST|REACT):[^\]]*\]/gi, " ")

@@ -159,6 +159,21 @@ describe("SafeMarkdown", () => {
     expect(video?.getAttribute("src")).toContain("threads-video.mp4");
     expect(screen.getByRole("button", { name: /Teilen \/ Sichern/i })).toBeInTheDocument();
   });
+
+  it("strips Hermes @file refs and Attached Context boilerplate into a clean PDF card", () => {
+    const text =
+      "@file:/home/user/.hermes/profiles/lena-kalender/attachments/web-abc123-Termine.pdf\n\n" +
+      "Bitte Termine in den Kalender eintragen\n\n" +
+      "--- Attached Context ---\n\n" +
+      "📎 @file:/home/user/.hermes/profiles/lena-kalender/attachments/web-abc123-Termine.pdf (application/pdf, 128.3 KB) — binary file, not inlined as text. It is available on disk at `/home/user/.hermes/profiles/lena-kalender/attachments/web-abc123-Termine.pdf`. Use your tools to work with it.";
+
+    render(<SafeMarkdown text={text} />);
+    expect(screen.getByText(/Bitte Termine in den Kalender eintragen/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Attached Context/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/binary file, not inlined/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/@file:/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/web-abc123-Termine\.pdf/i)).toBeInTheDocument();
+  });
 });
 
 describe("loose lists with link items", () => {
