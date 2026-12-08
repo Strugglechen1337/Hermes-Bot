@@ -1,8 +1,24 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { AlertCircle, CalendarClock, Clock, RefreshCw, X } from "lucide-react";
-import type { HermesCronJob } from "../../shared/types";
-import { fetchCronJobs, pauseCronJob, resumeCronJob } from "../lib/hermesApi";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, CalendarClock, Clock, Plus, RefreshCw, X } from "lucide-react";
+import type { HermesCronJob, HermesModelOptionProvider } from "../../shared/types";
+import {
+  createCronJob,
+  fetchCronJobs,
+  fetchModelOptions,
+  pauseCronJob,
+  resumeCronJob,
+  updateCronJob,
+} from "../lib/hermesApi";
+import {
+  classifyRoutineJobModel,
+  resolveRoutineModelChoices,
+  ROUTINE_SCHEDULE_PRESETS,
+  type RoutineModelChoice,
+  type RoutineModelTier,
+} from "../lib/routineModel";
+import { humanSchedule } from "../lib/scheduleText";
 import { ConfirmSheet } from "./ConfirmSheet";
+import { RoutineModelPicker } from "./RoutineModelPicker";
 import { Sheet } from "./Sheet";
 
 interface BotRoutinesSheetProps {
@@ -33,6 +49,25 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmEnableJob, setConfirmEnableJob] = useState<HermesCronJob | null>(null);
+  const [modelProviders, setModelProviders] = useState<HermesModelOptionProvider[]>([]);
+  const [editingModelJob, setEditingModelJob] = useState<HermesCronJob | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createSchedule, setCreateSchedule] = useState("0 8 * * *");
+  const [createPrompt, setCreatePrompt] = useState("");
+  const [createTier, setCreateTier] = useState<RoutineModelTier>("fast");
+  const [creating, setCreating] = useState(false);
+
+  const modelChoices = useMemo(() => resolveRoutineModelChoices(modelProviders), [modelProviders]);
+
+  useEffect(() => {
+    if (!open) return;
+    void fetchModelOptions("default")
+      .then((res) => {
+        if (Array.isArray(res?.providers)) setModelProviders(res.providers);
+      })
+      .catch(() => undefined);
+  }, [open]);
 
   const loadJobs = useCallback(async () => {
     setLoading(true);
@@ -101,6 +136,63 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
     }
   }
 
+  async function handleSelectJobModel(job: HermesCronJob, choice: RoutineModelChoice) {
+    if (busyJobId) return;
+    setBusyJobId(job.id);
+    setError(null);
+    try {
+      const updated = await updateCronJob(
+        job.id,
+        { model: choice.model, provider: choice.provider },
+        profileName
+      );
+      setJobs((prev) =>
+        prev.map((j) =>
+          j.id === job.id ? { ...j, model: updated?.model ?? choice.model, provider: updated?.provider ?? choice.provider } : j
+        )
+      );
+      setEditingModelJob(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Modell konnte nicht geändert werden.");
+    } finally {
+      setBusyJobId(null);
+    }
+  }
+
+  async function handleCreateForBot(e: React.FormEvent) {
+    e.preventDefault();
+    if (creating || !createName.trim() || !createSchedule.trim() || !createPrompt.trim()) {
+      setError("Bitte Name, Zeitplan und Aufgabe ausfüllen.");
+      return;
+    }
+    const choice = modelChoices.find((c) => c.tier === createTier) || modelChoices[0];
+    setCreating(true);
+    setError(null);
+    try {
+      await createCronJob(
+        {
+          name: createName.trim(),
+          prompt: createPrompt.trim(),
+          schedule: createSchedule.trim(),
+          deliver: "origin",
+          paused: true,
+          model: choice.model,
+          provider: choice.provider,
+        },
+        profileName
+      );
+      setShowCreate(false);
+      setCreateName("");
+      setCreatePrompt("");
+      setCreateTier("fast");
+      await loadJobs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Routine konnte nicht angelegt werden.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
   return (
     <>
       <Sheet open={open} onClose={onClose}>
@@ -110,6 +202,17 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
             Routinen · {botLabel}
           </h2>
           <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <button
+              type="button"
+              className="btn sm primary"
+              onClick={() => {
+                setError(null);
+                setEditingModelJob(null);
+                setShowCreate((v) => !v);
+              }}
+            >
+              <Plus size={14} /> Neu
+            </button>
             <button
               type="button"
               className="icon-btn ghost"
@@ -137,6 +240,94 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
           </div>
         )}
 
+        {showCreate && (
+          <form onSubmit={(e) => void handleCreateForBot(e)} className="routine-create-form" style={{ marginBottom: 14 }}>
+            <label className="routine-field">
+              <span className="routine-field-label">Name</span>
+              <input
+                type="text"
+                className="input"
+                placeholder="z. B. Morgen-Check"
+                value={createName}
+                onChange={(e) => setCreateName(e.target.value)}
+              />
+            </label>
+            <div className="routine-field">
+              <span className="routine-field-label">Zeitplan</span>
+              <div className="chip-row" style={{ marginBottom: 6 }}>
+                {ROUTINE_SCHEDULE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.expr}
+                    type="button"
+                    className={`chip ${createSchedule === preset.expr ? "selected" : ""}`}
+                    onClick={() => setCreateSchedule(preset.expr)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                className="input"
+                value={createSchedule}
+                onChange={(e) => setCreateSchedule(e.target.value)}
+              />
+              {createSchedule.trim() && (
+                <span className="routine-field-hint">Vorschau: {humanSchedule(createSchedule)}</span>
+              )}
+            </div>
+            <div className="routine-field">
+              <span className="routine-field-label">Modell für diese Routine</span>
+              <RoutineModelPicker
+                choices={modelChoices}
+                selectedTier={createTier}
+                disabled={creating}
+                onSelect={(c) => setCreateTier(c.tier)}
+              />
+            </div>
+            <label className="routine-field">
+              <span className="routine-field-label">Aufgabe / Prompt</span>
+              <textarea
+                className="input"
+                rows={3}
+                placeholder={`Was soll ${botLabel} ausführen?`}
+                value={createPrompt}
+                onChange={(e) => setCreatePrompt(e.target.value)}
+              />
+            </label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" className="btn full ghost" disabled={creating} onClick={() => setShowCreate(false)}>
+                Abbrechen
+              </button>
+              <button type="submit" className="btn full primary" disabled={creating}>
+                {creating ? "Wird angelegt…" : "Pausiert anlegen"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {editingModelJob && (
+          <div className="routine-model-section" style={{ marginBottom: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <span className="routine-model-section-label" style={{ marginBottom: 0 }}>
+                Modell für „{editingModelJob.name || editingModelJob.id}“
+              </span>
+              <button type="button" className="icon-btn ghost" aria-label="Schließen" onClick={() => setEditingModelJob(null)}>
+                <X size={15} />
+              </button>
+            </div>
+            <RoutineModelPicker
+              choices={modelChoices}
+              selectedTier={(() => {
+                const t = classifyRoutineJobModel(editingModelJob).tier;
+                return t === "script" ? "bot" : t;
+              })()}
+              disabled={busyJobId === editingModelJob.id}
+              onSelect={(c) => void handleSelectJobModel(editingModelJob, c)}
+            />
+          </div>
+        )}
+
         {loading && jobs.length === 0 ? (
           <div className="empty-state" style={{ padding: "28px 12px" }}>
             <div className="spinner" />
@@ -155,13 +346,29 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
               const title = job.name || job.id;
               const isBusy = busyJobId === job.id;
               const active = isJobActive(job);
+              const modelMeta = classifyRoutineJobModel(job);
               return (
                 <div key={job.id} className="routine-toggle-row" role="listitem">
                   <div className="routine-toggle-icon" aria-hidden="true">
                     <Clock size={16} />
                   </div>
                   <div className="routine-toggle-meta">
-                    <div className="routine-toggle-title">{title}</div>
+                    <div className="routine-toggle-title" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <span>{title}</span>
+                      {!job.no_agent && (
+                        <button
+                          type="button"
+                          className={`routine-model-badge tier-${modelMeta.tier} clickable`}
+                          title="Modell für diese Routine wählen"
+                          onClick={() => {
+                            setShowCreate(false);
+                            setEditingModelJob((prev) => (prev?.id === job.id ? null : job));
+                          }}
+                        >
+                          {modelMeta.badge}
+                        </button>
+                      )}
+                    </div>
                     <div className="routine-toggle-sub">
                       {formatSchedule(job)} · {active ? "Aktiv" : "Pausiert"}
                     </div>

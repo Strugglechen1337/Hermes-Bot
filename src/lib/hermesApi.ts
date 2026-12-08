@@ -616,6 +616,50 @@ export async function triggerCronJob(jobId: string, profile?: string): Promise<v
   });
 }
 
+export interface CreateCronJobInput {
+  name: string;
+  prompt: string;
+  schedule: string;
+  deliver?: string;
+  paused?: boolean;
+  model?: string | null;
+  provider?: string | null;
+}
+
+export async function createCronJob(
+  input: CreateCronJobInput,
+  profile?: string
+): Promise<HermesCronJob> {
+  const params = new URLSearchParams();
+  if (profile) params.set("profile", profile);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return requestJson<HermesCronJob>(`/api/cron/jobs${query}`, {
+    method: "POST",
+    body: JSON.stringify({
+      name: input.name.trim(),
+      prompt: input.prompt.trim(),
+      schedule: input.schedule.trim(),
+      deliver: input.deliver || "origin",
+      paused: input.paused ?? true,
+      ...(input.model ? { model: input.model, provider: input.provider || "openai-codex" } : {}),
+    }),
+  });
+}
+
+export async function updateCronJob(
+  jobId: string,
+  updates: Record<string, unknown>,
+  profile?: string
+): Promise<HermesCronJob> {
+  const params = new URLSearchParams();
+  if (profile) params.set("profile", profile);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return requestJson<HermesCronJob>(`/api/cron/jobs/${encodeURIComponent(jobId)}${query}`, {
+    method: "PUT",
+    body: JSON.stringify({ updates }),
+  });
+}
+
 // ── Email / Messaging Platforms ───────────────────────────────────────────────
 
 export async function fetchMessagingPlatforms(
