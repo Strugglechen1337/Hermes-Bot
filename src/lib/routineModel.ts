@@ -1,4 +1,5 @@
 import type { HermesCronJob, HermesModelOptionProvider } from "../../shared/types";
+import { emptyRunShare, type RoutineUsage } from "./routineUsage";
 import { extractModelVersion } from "./smartModelRouting";
 
 export type RoutineModelTier = "fast" | "balanced" | "bot";
@@ -105,3 +106,141 @@ export const ROUTINE_SCHEDULE_PRESETS: Array<{ label: string; expr: string }> = 
   { label: "Alle 60 Min.", expr: "every 60m" },
   { label: "Sonntags 18:00", expr: "0 18 * * 0" },
 ];
+
+export interface RoutineModelRecommendation {
+  tier: RoutineModelTier;
+  reason: string;
+}
+
+const HIGH_FREQ_SCHEDULE_RE =
+  /(?:every\s+(?:[1-9]|[1-5]\d|60)\s*m\b|\*\/(?:[1-9]|[1-5]\d)\s+\*|every\s+1\s*h\b)/i;
+
+const COMPLEX_ROUTINE_RE =
+  /(sicherheitslück|it-lück|security|\bcve\b|schwachstell|debug|fehleranalyse|prognose|abrechnung|\bcode\b|programmier|architekt|strategie|wartung|deep\s*dive|tiefenanalyse|vergleichsanalyse)/i;
+
+const BALANCED_ROUTINE_RE =
+  /(briefing|morgenüberblick|tagesüberblick|wochenvorschau|eilmeldung|\bnews\b|nachrichten|angebot|preiswächter|\bdeal\b|\brewe\b|\bcombi\b|einkauf|browser|recherche|cookidoo|wochenmenü|unternehmung|radar|musik|youtube|second-brain)/i;
+
+const FAST_ROUTINE_RE =
+  /(erinnerung|geburtstag|hochzeitstag|urlaubstag|krankenkassenkarte|abfahrt|kalender|termin|e-?mail|\bmail\b|triage|paket|\bdhl\b|zählerstand|zählerständ|regenradar|wetter|backup|healthcheck|wächter|retention|export|speicherwachstum|credits|check|prüf|status)/i;
+
+/**
+ * Analyzes a routine's name, prompt, schedule frequency, and recent 7-day usage
+ * to recommend the most suitable model tier (`fast` = Luna, `balanced` = Terra,
+ * or `bot` = the bot's live model) along with a concise German explanation.
+ */
+export function recommendRoutineModelTier(input: {
+  name?: string | null;
+  prompt?: string | null;
+  schedule?: string | null;
+  usage?: RoutineUsage;
+}): RoutineModelRecommendation {
+  const combined = `${input.name || ""} ${input.prompt || ""}`.trim();
+  const sched = (input.schedule || "").trim();
+  const highFreq = HIGH_FREQ_SCHEDULE_RE.test(sched);
+  const runs = input.usage?.runs ?? 0;
+  const emptyPct = input.usage ? emptyRunShare(input.usage) : null;
+  const emptyRatio =
+    emptyPct !== null
+      ? emptyPct / 100
+      : runs >= 4 && input.usage
+        ? (input.usage.skipped || 0) / runs
+        : 0;
+
+  if (highFreq) {
+    return {
+      tier: "fast",
+      reason: "Läuft sehr häufig – Luna spart hier am meisten Kontingent.",
+    };
+  }
+
+  if (COMPLEX_ROUTINE_RE.test(combined)) {
+    return {
+      tier: "bot",
+      reason: "Komplexe Analyse-/IT-Aufgabe – das starke Bot-Modell liefert hier die höchste Genauigkeit.",
+    };
+  }
+
+  if (BALANCED_ROUTINE_RE.test(combined)) {
+    return {
+      tier: "balanced",
+      reason: "Briefing, Angebote oder Web-Check – Terra bietet das beste Verhältnis aus Qualität und Tempo.",
+    };
+  }
+
+  if (emptyRatio >= 0.6) {
+    return {
+      tier: "fast",
+      reason: "Meist ohne Änderung oder übersprungen – Luna reicht völlig und schont das Limit.",
+    };
+  }
+
+  if (FAST_ROUTINE_RE.test(combined)) {
+    return {
+      tier: "fast",
+      reason: "Feste Erinnerung, Prüfung oder Status-Routine – Luna ist schnell und sehr sparsam.",
+    };
+  }
+
+  return {
+    tier: "fast",
+    reason: "Für klare wiederkehrende Aufgaben ist Luna der sparsamste Standard.",
+  };
+}
+
+export interface RoutineRecommendationItem {
+  job: HermesCronJob;
+  profileName: string;
+  currentTier: RoutineModelTier | "custom";
+  currentBadge: string;
+  recommended: RoutineModelRecommendation;
+  recommendedChoice: RoutineModelChoice;
+}
+
+/**
+ * Returns all AI-backed routines whose current model differs from the recommended tier,
+ * sorted by active status first and 7-day token consumption descending.
+ */
+export function buildRoutineRecommendations(
+  jobs: HermesCronJob[],
+  choices: RoutineModelChoice[],
+  getProfile: (job: HermesCronJob) => string,
+  getUsage?: (job: HermesCronJob) => RoutineUsage | undefined
+): RoutineRecommendationItem[] {
+  const byTier = new Map(choices.map((c) => [c.tier, c]));
+  const items: RoutineRecommendationItem[] = [];
+
+  for (const job of jobs) {
+    if (job.no_agent) continue;
+    const current = classifyRoutineJobModel(job);
+    if (current.tier === "script") continue;
+    const sched =
+      job.schedule_display || job.schedule?.display || job.schedule?.expr || job.schedule?.run_at || "";
+    const rec = recommendRoutineModelTier({
+      name: job.name,
+      prompt: job.prompt,
+      schedule: sched,
+      usage: getUsage?.(job),
+    });
+    if (current.tier === rec.tier) continue;
+    const choice = byTier.get(rec.tier);
+    if (!choice) continue;
+    items.push({
+      job,
+      profileName: getProfile(job),
+      currentTier: current.tier,
+      currentBadge: current.badge,
+      recommended: rec,
+      recommendedChoice: choice,
+    });
+  }
+
+  return items.sort((a, b) => {
+    const aActive = a.job.enabled && a.job.state !== "paused" ? 1 : 0;
+    const bActive = b.job.enabled && b.job.state !== "paused" ? 1 : 0;
+    if (aActive !== bActive) return bActive - aActive;
+    const aTok = getUsage?.(a.job)?.tokens ?? 0;
+    const bTok = getUsage?.(b.job)?.tokens ?? 0;
+    return bTok - aTok;
+  });
+}

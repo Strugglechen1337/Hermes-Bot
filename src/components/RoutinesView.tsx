@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowRight,
   CalendarClock,
   CheckCircle2,
   Pause,
@@ -8,6 +9,7 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
+  Sparkles,
   X,
   Zap,
 } from "lucide-react";
@@ -26,7 +28,9 @@ import {
   updateCronJob,
 } from "../lib/hermesApi";
 import {
+  buildRoutineRecommendations,
   classifyRoutineJobModel,
+  recommendRoutineModelTier,
   resolveRoutineModelChoices,
   ROUTINE_SCHEDULE_PRESETS,
   type RoutineModelChoice,
@@ -96,10 +100,29 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
   const [createPrompt, setCreatePrompt] = useState("");
   const [createDeliver, setCreateDeliver] = useState<"origin" | "local">("origin");
   const [createTier, setCreateTier] = useState<RoutineModelTier>("fast");
+  const [createTierManual, setCreateTierManual] = useState(false);
   const [creatingRoutine, setCreatingRoutine] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [showRecSheet, setShowRecSheet] = useState(false);
+  const [applyingAllRecs, setApplyingAllRecs] = useState(false);
 
   const modelChoices = useMemo(() => resolveRoutineModelChoices(modelProviders), [modelProviders]);
+
+  const createRecommendation = useMemo(
+    () =>
+      recommendRoutineModelTier({
+        name: createName,
+        prompt: createPrompt,
+        schedule: createSchedule,
+      }),
+    [createName, createPrompt, createSchedule]
+  );
+
+  useEffect(() => {
+    if (!createTierManual) {
+      setCreateTier(createRecommendation.tier);
+    }
+  }, [createRecommendation.tier, createTierManual]);
 
   useEffect(() => {
     void fetchModelOptions("default")
@@ -159,7 +182,14 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
     });
   }, [jobs, profileFilter]);
 
-  const usageOf = (job: HermesCronJob) => (job.name ? usage[jobProfileName(job)]?.[job.name.trim()] : undefined);
+  const usageOf = useCallback(
+    (job: HermesCronJob) => (job.name ? usage[jobProfileName(job)]?.[job.name.trim()] : undefined),
+    [usage]
+  );
+  const recommendations = useMemo(
+    () => buildRoutineRecommendations(filteredJobs, modelChoices, jobProfileName, usageOf),
+    [filteredJobs, modelChoices, usageOf]
+  );
   const weekTokens = useMemo(() => totalRoutineTokens(usage), [usage]);
   // the biggest consumer is named when it alone takes at least a third of all routines' tokens
   const topConsumerKey = useMemo(() => {
@@ -241,8 +271,37 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
     setCreatePrompt("");
     setCreateDeliver("origin");
     setCreateTier("fast");
+    setCreateTierManual(false);
     setCreateError(null);
     setShowCreateSheet(true);
+  }
+
+  async function handleApplyAllRecommendations() {
+    if (applyingAllRecs || recommendations.length === 0) return;
+    setApplyingAllRecs(true);
+    setError(null);
+    setFeedback(null);
+    let okCount = 0;
+    try {
+      for (const item of recommendations) {
+        await updateCronJob(
+          item.job.id,
+          { model: item.recommendedChoice.model, provider: item.recommendedChoice.provider },
+          item.profileName
+        );
+        okCount++;
+      }
+      setShowRecSheet(false);
+      setFeedback(
+        `${okCount} ${okCount === 1 ? "Routine wurde" : "Routinen wurden"} auf das empfohlene Modell umgestellt.`
+      );
+      await loadJobs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Nicht alle Empfehlungen konnten übernommen werden.");
+      await loadJobs();
+    } finally {
+      setApplyingAllRecs(false);
+    }
   }
 
   async function handleCreateRoutine(e: React.FormEvent) {
@@ -363,6 +422,26 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
         <p className="routine-week-total">
           Letzte 7 Tage: <strong>{formatTokens(weekTokens)} Token</strong> durch Routinen
         </p>
+      )}
+
+      {recommendations.length > 0 && (
+        <button
+          type="button"
+          className="routine-analysis-banner"
+          onClick={() => setShowRecSheet(true)}
+        >
+          <span className="routine-analysis-icon" aria-hidden="true">
+            <Sparkles size={16} />
+          </span>
+          <span className="routine-analysis-text">
+            <strong>
+              {recommendations.length}{" "}
+              {recommendations.length === 1 ? "Modell-Empfehlung" : "Modell-Empfehlungen"}
+            </strong>
+            <span>Routinen analysiert – Empfehlung übernehmen oder selbst wählen</span>
+          </span>
+          <ArrowRight size={15} style={{ flexShrink: 0, color: "var(--text-muted)" }} />
+        </button>
       )}
 
       <div className="section-header">
@@ -518,23 +597,29 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
               </div>
             )}
 
-            {!detailJob.no_agent && (
-              <div className="routine-model-section">
-                <div className="routine-model-section-label">Modell für diese Routine</div>
-                <RoutineModelPicker
-                  choices={modelChoices}
-                  selectedTier={
-                    (() => {
-                      const t = classifyRoutineJobModel(detailJob).tier;
-                      return t === "script" ? "bot" : t;
-                    })()
-                  }
-                  botLiveModel={profiles.find((p) => p.name === jobProfileName(detailJob))?.model}
-                  disabled={updatingModelJobId === detailJob.id}
-                  onSelect={(choice) => void handleChangeJobModel(detailJob, choice)}
-                />
-              </div>
-            )}
+            {!detailJob.no_agent && (() => {
+              const detailRec = recommendRoutineModelTier({
+                name: detailJob.name,
+                prompt: detailJob.prompt,
+                schedule: formatSchedule(detailJob),
+                usage: usageOf(detailJob),
+              });
+              const curTier = classifyRoutineJobModel(detailJob).tier;
+              return (
+                <div className="routine-model-section">
+                  <div className="routine-model-section-label">Modell für diese Routine</div>
+                  <RoutineModelPicker
+                    choices={modelChoices}
+                    selectedTier={curTier === "script" ? "bot" : curTier}
+                    recommendedTier={detailRec.tier}
+                    recommendedReason={detailRec.reason}
+                    botLiveModel={profiles.find((p) => p.name === jobProfileName(detailJob))?.model}
+                    disabled={updatingModelJobId === detailJob.id}
+                    onSelect={(choice) => void handleChangeJobModel(detailJob, choice)}
+                  />
+                </div>
+              );
+            })()}
 
             <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
               {isJobPaused(detailJob) ? (
@@ -692,9 +777,14 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
             <RoutineModelPicker
               choices={modelChoices}
               selectedTier={createTier}
+              recommendedTier={createRecommendation.tier}
+              recommendedReason={createRecommendation.reason}
               botLiveModel={profiles.find((p) => p.name === createProfile)?.model}
               disabled={creatingRoutine}
-              onSelect={(choice) => setCreateTier(choice.tier)}
+              onSelect={(choice) => {
+                setCreateTierManual(true);
+                setCreateTier(choice.tier);
+              }}
             />
           </div>
 
@@ -739,6 +829,94 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
             </button>
           </div>
         </form>
+      </Sheet>
+
+      <Sheet open={showRecSheet} onClose={() => !applyingAllRecs && setShowRecSheet(false)}>
+        <div className="sheet-header">
+          <h2 className="sheet-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Sparkles size={18} style={{ color: "var(--accent)" }} />
+            Modell-Empfehlungen ({recommendations.length})
+          </h2>
+          <button
+            type="button"
+            className="icon-btn ghost"
+            aria-label="Schließen"
+            disabled={applyingAllRecs}
+            onClick={() => setShowRecSheet(false)}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: 0, marginBottom: 12 }}>
+          Analyse nach Aufgabe, Häufigkeit und 7-Tage-Verbrauch. Du kannst jeder Empfehlung mit einem Tip folgen oder pro Routine selbst ein Modell wählen – die Live-Chat-Modelle deiner Bots bleiben unverändert.
+        </p>
+
+        {recommendations.length > 1 && (
+          <button
+            type="button"
+            className="btn full primary"
+            style={{ marginBottom: 14 }}
+            disabled={applyingAllRecs || Boolean(updatingModelJobId)}
+            onClick={() => void handleApplyAllRecommendations()}
+          >
+            <Sparkles size={15} />{" "}
+            {applyingAllRecs ? "Wird angewendet…" : `Alle ${recommendations.length} Empfehlungen übernehmen`}
+          </button>
+        )}
+
+        {recommendations.length === 0 ? (
+          <div className="empty-state" style={{ padding: "24px 12px" }}>
+            <CheckCircle2 size={28} style={{ color: "var(--status-ok)", marginBottom: 6 }} />
+            <p style={{ margin: 0 }}>Alle Routinen nutzen bereits ihr empfohlenes Modell.</p>
+          </div>
+        ) : (
+          <div className="routine-rec-list">
+            {recommendations.map((item) => {
+              const vis = getProfileAvatarByName(item.profileName, profiles);
+              const busy = applyingAllRecs || updatingModelJobId === item.job.id;
+              return (
+                <div key={`${item.profileName}:${item.job.id}`} className="routine-rec-card">
+                  <div className="routine-rec-card-head">
+                    <div className="routine-rec-card-title-wrap">
+                      <span className="routine-rec-card-title">{item.job.name || item.job.id}</span>
+                      <span className="routine-rec-card-sub">
+                        {vis.label} · {formatSchedule(item.job)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn sm primary"
+                      disabled={busy}
+                      onClick={() => void handleChangeJobModel(item.job, item.recommendedChoice)}
+                    >
+                      {updatingModelJobId === item.job.id ? "…" : `→ ${item.recommendedChoice.badge}`}
+                    </button>
+                  </div>
+                  <div className="routine-rec-card-reason">{item.recommended.reason}</div>
+                  <div className="routine-rec-override-row" role="group" aria-label="Selbst wählen">
+                    <span className="routine-rec-override-label">Selbst wählen:</span>
+                    {modelChoices.map((choice) => {
+                      const isCur = item.currentTier === choice.tier;
+                      const isRec = item.recommended.tier === choice.tier;
+                      return (
+                        <button
+                          key={choice.tier}
+                          type="button"
+                          disabled={busy || isCur}
+                          className={`routine-rec-mini-btn${isCur ? " current" : ""}${isRec ? " recommended" : ""}`}
+                          onClick={() => void handleChangeJobModel(item.job, choice)}
+                        >
+                          {choice.badge}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Sheet>
 
       <ConfirmSheet

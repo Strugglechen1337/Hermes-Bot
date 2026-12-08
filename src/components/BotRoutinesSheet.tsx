@@ -11,6 +11,7 @@ import {
 } from "../lib/hermesApi";
 import {
   classifyRoutineJobModel,
+  recommendRoutineModelTier,
   resolveRoutineModelChoices,
   ROUTINE_SCHEDULE_PRESETS,
   type RoutineModelChoice,
@@ -56,9 +57,18 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
   const [createSchedule, setCreateSchedule] = useState("0 8 * * *");
   const [createPrompt, setCreatePrompt] = useState("");
   const [createTier, setCreateTier] = useState<RoutineModelTier>("fast");
+  const [createTierManual, setCreateTierManual] = useState(false);
   const [creating, setCreating] = useState(false);
 
   const modelChoices = useMemo(() => resolveRoutineModelChoices(modelProviders), [modelProviders]);
+  const createRec = useMemo(
+    () => recommendRoutineModelTier({ name: createName, prompt: createPrompt, schedule: createSchedule }),
+    [createName, createPrompt, createSchedule]
+  );
+
+  useEffect(() => {
+    if (!createTierManual) setCreateTier(createRec.tier);
+  }, [createRec.tier, createTierManual]);
 
   useEffect(() => {
     if (!open) return;
@@ -281,8 +291,13 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
               <RoutineModelPicker
                 choices={modelChoices}
                 selectedTier={createTier}
+                recommendedTier={createRec.tier}
+                recommendedReason={createRec.reason}
                 disabled={creating}
-                onSelect={(c) => setCreateTier(c.tier)}
+                onSelect={(c) => {
+                  setCreateTierManual(true);
+                  setCreateTier(c.tier);
+                }}
               />
             </div>
             <label className="routine-field">
@@ -322,6 +337,20 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
                 const t = classifyRoutineJobModel(editingModelJob).tier;
                 return t === "script" ? "bot" : t;
               })()}
+              recommendedTier={
+                recommendRoutineModelTier({
+                  name: editingModelJob.name,
+                  prompt: editingModelJob.prompt,
+                  schedule: formatSchedule(editingModelJob),
+                }).tier
+              }
+              recommendedReason={
+                recommendRoutineModelTier({
+                  name: editingModelJob.name,
+                  prompt: editingModelJob.prompt,
+                  schedule: formatSchedule(editingModelJob),
+                }).reason
+              }
               disabled={busyJobId === editingModelJob.id}
               onSelect={(c) => void handleSelectJobModel(editingModelJob, c)}
             />
