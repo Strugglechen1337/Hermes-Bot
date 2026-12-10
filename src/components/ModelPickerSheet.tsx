@@ -9,7 +9,12 @@ import {
 } from "../lib/hermesApi";
 import {
   buildAutoAssignPlan,
+  buildSmartOptimizationDiff,
+  loadSmartModelStrategy,
   recommendGptModelForBot,
+  saveSmartModelStrategy,
+  SMART_MODEL_STRATEGIES,
+  type SmartModelStrategy,
 } from "../lib/smartModelRouting";
 import { RECOMMENDED_ANTHROPIC_FALLBACK } from "../lib/usageLimits";
 import { Sheet } from "./Sheet";
@@ -59,6 +64,8 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
   const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
   const [autoAssigning, setAutoAssigning] = useState(false);
   const [smartNotice, setSmartNotice] = useState<string | null>(null);
+  const [smartStrategy, setSmartStrategy] = useState<SmartModelStrategy>(() => loadSmartModelStrategy());
+  const [showPlanPreview, setShowPlanPreview] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +139,8 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
       setCustomModel("");
       setFallbackNotice(null);
       setSmartNotice(null);
+      setSmartStrategy(loadSmartModelStrategy());
+      setShowPlanPreview(false);
       void loadOptions(false);
     }
   }, [open, initialSearch, loadOptions]);
@@ -140,10 +149,30 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
     () =>
       recommendGptModelForBot(
         { name: profileName, display_name: botLabel, description: profileDescription },
-        providers
+        providers,
+        smartStrategy
       ),
-    [botLabel, profileDescription, profileName, providers]
+    [botLabel, profileDescription, profileName, providers, smartStrategy]
   );
+
+  const strategyMeta = useMemo(
+    () => SMART_MODEL_STRATEGIES.find((s) => s.id === smartStrategy) || SMART_MODEL_STRATEGIES[0],
+    [smartStrategy]
+  );
+
+  const optimizationDiff = useMemo(() => {
+    const targets =
+      allProfiles.length > 0
+        ? allProfiles
+        : allProfileNames.map((n) => ({ name: n, display_name: n, bot_title: "", description: "" }));
+    return buildSmartOptimizationDiff(targets, providers, smartStrategy);
+  }, [allProfileNames, allProfiles, providers, smartStrategy]);
+
+  function handleSelectStrategy(next: SmartModelStrategy) {
+    setSmartStrategy(next);
+    saveSmartModelStrategy(next);
+    setSmartNotice(null);
+  }
 
   async function handleAutoAssignAllBots() {
     if (autoAssigning || providers.length === 0) return;
@@ -155,7 +184,11 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
         allProfiles.length > 0
           ? allProfiles
           : allProfileNames.map((n) => ({ name: n, display_name: n, bot_title: "", description: "" }));
-      const plan = buildAutoAssignPlan(targets, providers);
+      const diff = buildSmartOptimizationDiff(targets, providers, smartStrategy);
+      const plan =
+        diff.length > 0
+          ? diff.map((d) => ({ profileName: d.profileName, recommendation: d.recommendation }))
+          : buildAutoAssignPlan(targets, providers, smartStrategy);
       let updated = 0;
       for (const item of plan) {
         try {
@@ -174,7 +207,9 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
           // continue with remaining profiles
         }
       }
-      setSmartNotice(`Smart-Modelle für ${updated} Bots automatisch nach Profil zugewiesen.`);
+      setSmartNotice(
+        `${updated} Bot${updated === 1 ? "" : "s"} nach „${strategyMeta.label}“ optimal eingestellt.`
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Automatische Modell-Zuweisung fehlgeschlagen."
@@ -328,9 +363,26 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 700, fontSize: "0.86rem" }}>
               <Sparkles size={16} style={{ color: "#93c5fd" }} />
-              <span>Smart-Modell nach Profil</span>
+              <span>Smart-Modellwahl</span>
             </div>
             <span className="pill">{smartRec.tierLabel}</span>
+          </div>
+          <div className="chip-row" style={{ marginBottom: 8 }} role="radiogroup" aria-label="Spar-Profil für Modellwahl">
+            {SMART_MODEL_STRATEGIES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                aria-checked={smartStrategy === s.id}
+                className={`chip ${smartStrategy === s.id ? "selected" : ""}`}
+                onClick={() => handleSelectStrategy(s.id)}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", lineHeight: 1.4, marginBottom: 8 }}>
+            {strategyMeta.description}
           </div>
           <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", lineHeight: 1.45, marginBottom: 10 }}>
             Empfehlung für {botLabel}: <strong>{smartRec.model}</strong> ({smartRec.provider}). {smartRec.reason}
@@ -353,10 +405,33 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
                 disabled={saving || autoAssigning || loading}
                 onClick={() => void handleAutoAssignAllBots()}
               >
-                {autoAssigning ? "Optimiere…" : "Alle Bots automatisch zuweisen"}
+                {autoAssigning
+                  ? "Optimiere…"
+                  : optimizationDiff.length > 0
+                    ? `Alle Bots optimieren (${optimizationDiff.length})`
+                    : "Alle Bots optimal ✓"}
+              </button>
+            )}
+            {optimizationDiff.length > 0 && (
+              <button
+                type="button"
+                className="btn sm ghost"
+                onClick={() => setShowPlanPreview((v) => !v)}
+              >
+                {showPlanPreview ? "Vorschau ausblenden" : "Vorschau"}
               </button>
             )}
           </div>
+          {showPlanPreview && optimizationDiff.length > 0 && (
+            <div style={{ marginTop: 10, paddingTop: 8, borderTop: "1px solid var(--border-subtle)", fontSize: "0.76rem", color: "var(--text-secondary)" }}>
+              {optimizationDiff.map((u) => (
+                <div key={u.profileName} style={{ marginBottom: 3 }}>
+                  <strong>{u.displayName}</strong>: {u.currentModel} →{" "}
+                  <span style={{ color: "var(--accent-send)" }}>{u.recommendation.model}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {smartNotice && (
             <div style={{ fontSize: "0.76rem", color: "var(--status-ok)", marginTop: 8 }}>
               {smartNotice}

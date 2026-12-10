@@ -128,7 +128,15 @@ import {
   type ApprovalDto,
   type AutoHandoverStatusDto,
 } from "./lib/hermesApi";
-import { detectBotModelUpgrades, type BotModelUpgrade } from "./lib/smartModelRouting";
+import {
+  buildSmartOptimizationDiff,
+  detectBotModelUpgrades,
+  loadSmartModelStrategy,
+  saveSmartModelStrategy,
+  SMART_MODEL_STRATEGIES,
+  type BotModelUpgrade,
+  type SmartModelStrategy,
+} from "./lib/smartModelRouting";
 import { approvalReplyText, pendingApprovals } from "./lib/approvals";
 import { ApprovalCard } from "./components/ApprovalCard";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
@@ -321,6 +329,8 @@ export const App: React.FC = () => {
     }
   });
   const [modelUpgrades, setModelUpgrades] = useState<BotModelUpgrade[]>([]);
+  const [cachedModelProviders, setCachedModelProviders] = useState<import("../shared/types").HermesModelOptionProvider[]>([]);
+  const [smartModelStrategy, setSmartModelStrategy] = useState<SmartModelStrategy>(() => loadSmartModelStrategy());
   const [applyingModelUpgrades, setApplyingModelUpgrades] = useState(false);
   const [modelUpgradeNote, setModelUpgradeNote] = useState<string | null>(null);
   const modelCheckRanRef = useRef(false);
@@ -757,19 +767,26 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const smartOptimizationDiff = useMemo(
+    () => buildSmartOptimizationDiff(profiles, cachedModelProviders, smartModelStrategy),
+    [profiles, cachedModelProviders, smartModelStrategy]
+  );
+
   useEffect(() => {
     if (booting || profiles.length === 0 || modelCheckRanRef.current) return;
     modelCheckRanRef.current = true;
     void fetchModelOptions()
       .then((opts) => {
-        const upgrades = detectBotModelUpgrades(profiles, opts.providers || []);
+        const provs = opts.providers || [];
+        setCachedModelProviders(provs);
+        const upgrades = detectBotModelUpgrades(profiles, provs, smartModelStrategy);
         setModelUpgrades(upgrades);
         if (autoUpgradeModels && upgrades.length > 0) {
           void applyDetectedModelUpgrades(upgrades);
         }
       })
       .catch(() => undefined);
-  }, [applyDetectedModelUpgrades, autoUpgradeModels, booting, profiles]);
+  }, [applyDetectedModelUpgrades, autoUpgradeModels, booting, profiles, smartModelStrategy]);
 
   const handleToggleGlobalPush = useCallback(async (nextEnabled: boolean) => {
     setPushPreferences((prev) => ({ ...prev, globalEnabled: nextEnabled }));
@@ -2598,12 +2615,64 @@ export const App: React.FC = () => {
           }
           statusTone={modelUpgrades.length > 0 ? "warn" : autoUpgradeModels ? "ok" : ""}
         >
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
+              Strategie für Bot-Modelle
+            </div>
+            <div className="chip-row" style={{ marginBottom: 6 }} role="radiogroup" aria-label="Strategie für Bot-Modelle">
+              {SMART_MODEL_STRATEGIES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={smartModelStrategy === s.id}
+                  className={`chip ${smartModelStrategy === s.id ? "selected" : ""}`}
+                  onClick={() => {
+                    setSmartModelStrategy(s.id);
+                    saveSmartModelStrategy(s.id);
+                    setModelUpgradeNote(null);
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <p className="muted" style={{ margin: "0 0 8px", fontSize: "0.76rem", lineHeight: 1.4 }}>
+              {(SMART_MODEL_STRATEGIES.find((s) => s.id === smartModelStrategy) || SMART_MODEL_STRATEGIES[0]).description}
+            </p>
+            {smartOptimizationDiff.length > 0 ? (
+              <div style={{ marginTop: 6, padding: "8px 10px", borderRadius: 10, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)" }}>
+                <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", marginBottom: 8 }}>
+                  {smartOptimizationDiff.map((u) => (
+                    <div key={u.profileName} style={{ marginBottom: 3 }}>
+                      <strong>{u.displayName}</strong>: {u.currentModel} →{" "}
+                      <span style={{ color: "var(--accent-send)" }}>{u.recommendation.model}</span>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  disabled={applyingModelUpgrades}
+                  onClick={() => void applyDetectedModelUpgrades(smartOptimizationDiff)}
+                >
+                  {applyingModelUpgrades
+                    ? "Optimiere Bots…"
+                    : `${smartOptimizationDiff.length} Bot${smartOptimizationDiff.length === 1 ? "" : "s"} nach „${(SMART_MODEL_STRATEGIES.find((s) => s.id === smartModelStrategy) || SMART_MODEL_STRATEGIES[0]).label}“ umstellen`}
+                </button>
+              </div>
+            ) : cachedModelProviders.length > 0 ? (
+              <p className="muted" style={{ margin: 0, fontSize: "0.76rem", color: "var(--status-ok)" }}>
+                ✅ Alle Bots sind bereits optimal nach „{(SMART_MODEL_STRATEGIES.find((s) => s.id === smartModelStrategy) || SMART_MODEL_STRATEGIES[0]).label}“ eingestellt.
+              </p>
+            ) : null}
+          </div>
+
           <label className="push-toggle-row" style={{ marginBottom: 8 }}>
             <div>
               <strong>Neue Modelle automatisch verteilen</strong>
               <p className="muted" style={{ margin: "2px 0 0", fontSize: "0.78rem" }}>
-                Erkennt neuere Modell-Versionen im Live-Katalog und weist Coding/Chef-Bots automatisch
-                das stärkste Modell und Mail-/Kalender-Bots ein sparsames Modell zu.
+                Erkennt neuere Modell-Versionen im Live-Katalog und verteilt sie automatisch passend zu deiner gewählten Strategie.
               </p>
             </div>
             <input

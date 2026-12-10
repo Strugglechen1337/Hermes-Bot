@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { HermesModelOptionProvider } from "../../shared/types";
 import {
   buildAutoAssignPlan,
+  buildSmartOptimizationDiff,
   classifyBotModelTier,
   detectBotModelUpgrades,
   recommendGptModelForBot,
@@ -12,8 +13,8 @@ const SAMPLE_PROVIDERS: HermesModelOptionProvider[] = [
     slug: "openai-codex",
     name: "OpenAI Codex",
     is_current: true,
-    featured_models: ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.4-mini"],
-    models: ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.4-mini", "gpt-5.4-nano"],
+    featured_models: ["gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.4-mini"],
+    models: ["gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.4-mini", "gpt-5.4-nano"],
   },
   {
     slug: "anthropic",
@@ -25,50 +26,62 @@ const SAMPLE_PROVIDERS: HermesModelOptionProvider[] = [
 ];
 
 describe("smartModelRouting", () => {
-  it("classifies coding, IT, research, and chief bots as pro; mail/calendar as fast; shopping/news as balanced", () => {
-    expect(classifyBotModelTier({ name: "anna-coding" }).tier).toBe("pro");
-    expect(classifyBotModelTier({ name: "clara-it" }).tier).toBe("pro");
-    expect(classifyBotModelTier({ name: "nova-chief" }).tier).toBe("pro");
-    expect(classifyBotModelTier({ name: "nina-recherche" }).tier).toBe("pro");
-    expect(classifyBotModelTier({ name: "default" }).tier).toBe("pro");
+  it("uses Gut & Sparsam (smart_eco) by default: only coding on pro, IT/chief/research/alltag on balanced, mail/calendar/default on fast", () => {
+    expect(classifyBotModelTier({ name: "anna-coding" }, "smart_eco").tier).toBe("pro");
+    expect(classifyBotModelTier({ name: "clara-it" }, "smart_eco").tier).toBe("balanced");
+    expect(classifyBotModelTier({ name: "nova-chief" }, "smart_eco").tier).toBe("balanced");
+    expect(classifyBotModelTier({ name: "nina-recherche" }, "smart_eco").tier).toBe("balanced");
+    expect(classifyBotModelTier({ name: "mia-einkauf" }, "smart_eco").tier).toBe("balanced");
+    expect(classifyBotModelTier({ name: "lea-news" }, "smart_eco").tier).toBe("balanced");
 
-    expect(classifyBotModelTier({ name: "lena-kalender" }).tier).toBe("fast");
+    expect(classifyBotModelTier({ name: "default" }, "smart_eco").tier).toBe("fast");
+    expect(classifyBotModelTier({ name: "lena-kalender" }, "smart_eco").tier).toBe("fast");
     expect(
-      classifyBotModelTier({ name: "mika", description: "Prüft Gmail-Posteingang und DHL Pakete" })
-        .tier
+      classifyBotModelTier({ name: "mika", description: "Prüft Gmail-Posteingang und DHL Pakete" }, "smart_eco").tier
     ).toBe("fast");
+  });
 
-    expect(classifyBotModelTier({ name: "mia-einkauf" }).tier).toBe("balanced");
-    expect(classifyBotModelTier({ name: "lea-news" }).tier).toBe("balanced");
+  it("supports ultra_eco (no flagship) and power (flagship for coding/IT/chief/research) strategies", () => {
+    expect(classifyBotModelTier({ name: "anna-coding" }, "ultra_eco").tier).toBe("balanced");
+    expect(classifyBotModelTier({ name: "lea-news" }, "ultra_eco").tier).toBe("fast");
+    expect(classifyBotModelTier({ name: "emma" }, "ultra_eco").tier).toBe("fast");
+
+    expect(classifyBotModelTier({ name: "anna-coding" }, "power").tier).toBe("pro");
+    expect(classifyBotModelTier({ name: "clara-it" }, "power").tier).toBe("pro");
+    expect(classifyBotModelTier({ name: "nova-chief" }, "power").tier).toBe("pro");
+    expect(classifyBotModelTier({ name: "nina-recherche" }, "power").tier).toBe("pro");
+    expect(classifyBotModelTier({ name: "default" }, "power").tier).toBe("fast");
   });
 
   it("recommends verified openai-codex GPT tiers and never picks unentitled gpt-5.4-mini/nano", () => {
-    const anna = recommendGptModelForBot({ name: "anna-coding" }, SAMPLE_PROVIDERS);
+    const anna = recommendGptModelForBot({ name: "anna-coding" }, SAMPLE_PROVIDERS, "smart_eco");
     expect(anna?.provider).toBe("openai-codex");
-    expect(anna?.model).toBe("gpt-6.1-sol");
+    expect(anna?.model).toBe("gpt-6.2-astra");
 
-    const mia = recommendGptModelForBot({ name: "mia-einkauf" }, SAMPLE_PROVIDERS);
-    expect(mia?.model).toBe("gpt-6.1-terra");
+    const clara = recommendGptModelForBot({ name: "clara-it" }, SAMPLE_PROVIDERS, "smart_eco");
+    expect(clara?.model).toBe("gpt-6.1-terra");
 
-    const lena = recommendGptModelForBot({ name: "lena-kalender" }, SAMPLE_PROVIDERS);
+    const lena = recommendGptModelForBot({ name: "lena-kalender" }, SAMPLE_PROVIDERS, "smart_eco");
     expect(lena?.model).toBe("gpt-6-luna");
   });
 
-  it("builds a complete auto-assign plan across multiple profiles", () => {
-    const plan = buildAutoAssignPlan(
-      [
-        { name: "anna-coding", display_name: "Anna", description: "Code & Releases" },
-        { name: "mia-einkauf", display_name: "Mia", description: "Deals & Einkauf" },
-        { name: "lena-kalender", display_name: "Lena", description: "Termine & Kalender" },
-      ],
-      SAMPLE_PROVIDERS
-    );
-    expect(plan).toHaveLength(3);
+  it("builds a complete auto-assign plan and optimization diff across profiles", () => {
+    const profiles = [
+      { name: "anna-coding", display_name: "Anna", model: "gpt-6.2-astra" },
+      { name: "clara-it", display_name: "Clara", model: "gpt-6.2-astra" },
+      { name: "lena-kalender", display_name: "Lena", model: "gpt-6-luna" },
+    ];
+    const plan = buildAutoAssignPlan(profiles, SAMPLE_PROVIDERS, "smart_eco");
     expect(plan.map((p) => p.recommendation.model)).toEqual([
-      "gpt-6.1-sol",
+      "gpt-6.2-astra",
       "gpt-6.1-terra",
       "gpt-6-luna",
     ]);
+
+    const diff = buildSmartOptimizationDiff(profiles, SAMPLE_PROVIDERS, "smart_eco");
+    expect(diff).toHaveLength(1);
+    expect(diff[0].profileName).toBe("clara-it");
+    expect(diff[0].recommendation.model).toBe("gpt-6.1-terra");
   });
 
   it("automatically prefers newer future model releases and detects upgrades per bot", () => {
@@ -89,7 +102,8 @@ describe("smartModelRouting", () => {
         { name: "claude-bot", display_name: "Claude", provider: "anthropic", model: "claude-sonnet-4-5" },
         { name: "gemini-bot", display_name: "Gemini", provider: "google", model: "gemini-2.5-pro" },
       ],
-      futureProviders
+      futureProviders,
+      "smart_eco"
     );
     expect(upgrades).toHaveLength(2);
     expect(upgrades[0].profileName).toBe("anna-coding");
