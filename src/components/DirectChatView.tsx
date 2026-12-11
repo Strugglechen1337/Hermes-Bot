@@ -2337,10 +2337,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       } else if (ev.type === "clarify.request") {
         // Newer Hermes announces a bot question as an event (answered with `clarify.respond`).
         const payload = ev.payload as HermesPendingApproval & { execution_generation?: number };
-        if (typeof payload.execution_generation === "number") {
-          execGenerationRef.current = payload.execution_generation;
+        const evGen =
+          typeof payload.execution_generation === "number"
+            ? payload.execution_generation
+            : typeof (ev as { execution_generation?: number }).execution_generation === "number"
+              ? (ev as { execution_generation?: number }).execution_generation
+              : undefined;
+        if (typeof evGen === "number") {
+          execGenerationRef.current = evGen;
         }
-        const { clarify } = splitSnapshotPrompt({ ...payload, kind: "clarify" });
+        const { clarify } = splitSnapshotPrompt({
+          ...payload,
+          ...(typeof evGen === "number" ? { execution_generation: evGen } : {}),
+          kind: "clarify",
+        });
         if (clarify && !isClarifyAlreadyAnswered(activeSessionRef.current, clarify)) {
           setPendingClarify(clarify);
           notifyIfBackgrounded({
@@ -2935,8 +2945,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         void (async () => {
           try {
             await hermesWs.call("clarify.respond", {
-              // Hermes takes exactly these four fields and refuses any other
+              // Include `profile` so Hermes routes the answer to named-profile sibling authorities
+              // (Hermes strips `profile` via `_PROFILE_IMPLICIT` before strict param validation).
               session_id: sid,
+              profile: profile.name,
               execution_generation: generation,
               prompt_id: promptId,
               answer: answerText,
@@ -2961,6 +2973,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               if (livePrompt?.kind === "clarify") {
                 await hermesWs.call("clarify.respond", {
                   session_id: sid,
+                  profile: profile.name,
                   execution_generation: freshGen,
                   prompt_id: freshPromptId,
                   answer: answerText,
