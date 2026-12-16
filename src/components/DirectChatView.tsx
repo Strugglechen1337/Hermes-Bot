@@ -4203,9 +4203,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             <Gauge size={13} style={{ flexShrink: 0 }} />
             <span className="chat-limit-text">
               {coveredByFallback
-                ? `${formatCompactWindowLabel(limitSummary.label)} aufgebraucht · läuft über Fallback`
+                ? `${formatCompactWindowLabel(limitSummary.label)} 0% · Fallback`
                 : limitSummary.mode === "remaining" && limitSummary.remainingPercent !== null
-                ? `${formatCompactWindowLabel(limitSummary.label)}: ${limitSummary.remainingPercent}% frei`
+                ? `${formatCompactWindowLabel(limitSummary.label)} ${limitSummary.remainingPercent}%`
                 : limitSummary.mode === "context" && limitSummary.usedPercent !== null
                   ? `Kontext ${limitSummary.usedPercent}%`
                   : `${currentActiveModel}`}
