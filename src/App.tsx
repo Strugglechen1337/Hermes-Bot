@@ -139,6 +139,7 @@ import {
 } from "./lib/smartModelRouting";
 import { approvalReplyText, pendingApprovals } from "./lib/approvals";
 import { ApprovalCard } from "./components/ApprovalCard";
+import { clearPrefetchedChats } from "./lib/chatPrefetch";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
 import {
   getStoredVaultPinHash,
@@ -542,6 +543,9 @@ export const App: React.FC = () => {
       if (isViewingBot) return;
 
       const ts = opts.timestampMs ?? Date.now();
+      // Never pop up a misleading "just arrived" toast for older messages discovered after
+      // rejoining Tailscale / returning from offline — keep their unread badge & real timestamp instead.
+      const isFreshForToast = opts.source === "ws" || Date.now() - ts <= 3 * 60_000;
       // Evaluate shouldToast synchronously from unreadByBotRef (React 18 defers setState updaters)
       const prevEntry = unreadByBotRef.current[profileName];
       const expectedNextCount = opts.increment
@@ -549,6 +553,7 @@ export const App: React.FC = () => {
         : Math.max(prevEntry?.count ?? 0, opts.count ?? 1);
       const shouldToast = Boolean(
         opts.allowToast &&
+          isFreshForToast &&
           (!prevEntry || ts > prevEntry.latestTimestampMs + 500 || expectedNextCount > prevEntry.count)
       );
 
@@ -676,6 +681,7 @@ export const App: React.FC = () => {
 
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
+        clearPrefetchedChats();
         void consumePendingPushNav();
       }
     };
@@ -696,6 +702,7 @@ export const App: React.FC = () => {
         openBotFromPush(data.bot, data.session);
         void clearPendingPushNav();
       } else if (data?.type === "hp:bot-message" && (data.bot || data.room)) {
+        clearPrefetchedChats();
         if (data.bot) {
           // Immediately sync open chat & bot list so the actual message lands right alongside the push
           kickActiveChatSync(true);

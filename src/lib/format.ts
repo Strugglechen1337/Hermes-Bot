@@ -2,16 +2,27 @@
  * Safe, dependency-free date/time formatting helpers for German UI copy.
  */
 
+export function toTimestampMs(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    return value > 1e12 ? value : value * 1000;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) return null;
+    return num > 1e12 ? num : num * 1000;
+  }
+  const ms = Date.parse(trimmed);
+  return Number.isNaN(ms) ? null : ms;
+}
+
 export function formatRelativeTime(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "";
-  let ms: number;
-  if (typeof value === "number") {
-    ms = value > 1e12 ? value : value * 1000;
-  } else {
-    const parsed = Date.parse(value);
-    if (Number.isNaN(parsed)) return String(value);
-    ms = parsed;
-  }
+  const ms = toTimestampMs(value);
+  if (ms === null) return String(value);
 
   const diffSec = Math.round((Date.now() - ms) / 1000);
   if (diffSec < 45) return "gerade eben";
@@ -28,29 +39,12 @@ export function formatRelativeTime(value: number | string | null | undefined): s
 }
 
 export function formatShortTime(value: number | string | null | undefined): string {
-  if (value === null || value === undefined || value === "") return "";
-  const ms =
-    typeof value === "number"
-      ? value > 1e12
-        ? value
-        : value * 1000
-      : Date.parse(value);
-  if (Number.isNaN(ms)) return "";
+  const ms = toTimestampMs(value);
+  if (ms === null) return "";
   return new Intl.DateTimeFormat("de-DE", {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(ms));
-}
-
-export function toTimestampMs(value: number | string | null | undefined): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const ms =
-    typeof value === "number"
-      ? value > 1e12
-        ? value
-        : value * 1000
-      : Date.parse(value);
-  return Number.isNaN(ms) ? null : ms;
 }
 
 export function formatChatDividerTime(value: number | string | null | undefined): string {
