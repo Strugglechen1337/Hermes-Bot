@@ -40,5 +40,15 @@ describe("fresh sessions for all bots", () => {
       ["geheim", "Privater Chat"],
     ]);
     expect(calls.some((c) => c.method === "session.title" && c.params.session_id === "old-1")).toBe(true);
+    expect(
+      calls.some(
+        (c) => c.method === "session.title" && c.params.session_id === "new-1" && c.params.title === "Bot Chat"
+      )
+    ).toBe(true);
+    expect(
+      calls.some(
+        (c) => c.method === "session.title" && c.params.session_id === "new-2" && c.params.title === "Privater Chat"
+      )
+    ).toBe(true);
   });
 });

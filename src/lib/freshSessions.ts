@@ -1,5 +1,7 @@
 import type { HermesProfile } from "../../shared/types";
 import { BOT_CHAT_TITLE, pickPreferredBotSession } from "./botCollaboration";
+import { forgetCachedChat } from "./chatCache";
+import { clearPrefetchedChats } from "./chatPrefetch";
 import { randomClientId } from "./format";
 import { fetchBotActivity, fetchSessions, renameSession } from "./hermesApi";
 import { hermesWs } from "./hermesWs";
@@ -56,6 +58,16 @@ export async function startFreshSession(profileName: string, isPrivate: boolean)
   if (!created?.session_id || (current && created.session_id === current.id)) {
     throw new Error("Neue Session wurde nicht angelegt.");
   }
+  // Explicitly persist the canonical title in Hermes 1.0 (session.create may leave title=NULL
+  // until renamed, which would cause queryCanonicalId to skip the empty session and reopen the old chat).
+  await Promise.all([
+    renameSession(created.session_id, canonicalTitle, profileName).catch(() => null),
+    hermesWs
+      .call("session.title", { session_id: created.session_id, profile: profileName, title: canonicalTitle })
+      .catch(() => null),
+  ]);
+  forgetCachedChat(profileName);
+  clearPrefetchedChats();
 }
 
 /** Starts a new chat for every bot that is not working right now. */
