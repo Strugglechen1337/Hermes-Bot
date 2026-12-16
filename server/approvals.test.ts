@@ -22,6 +22,24 @@ describe("approvals", () => {
     expect(visibleApprovals(loadApprovals(dataDir), now + 2 * 24 * 3600_000)).toHaveLength(0);
   });
 
+  it("keeps explicitly durable requests visible and deduplicated after a week, without extending legacy requests", () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-appr-"));
+    const now = 1_000_000_000_000;
+    const later = now + 30 * 24 * 3600_000;
+    const args = { bot: "lea-news", title: "Terminausnahmen", detail: "Nur die drei genannten Termine", keepOpen: true };
+    const first = createApproval(args, now, dataDir);
+    createApproval({ bot: "mika", title: "Legacy" }, now, dataDir);
+    for (let i = 0; i < 62; i++) {
+      const other = createApproval({ bot: "mika", title: `Vorgang ${i}` }, now + i, dataDir);
+      decideApproval(other.approval.id, "decline", now + i, dataDir);
+    }
+    expect(visibleApprovals(loadApprovals(dataDir), later).map((a) => a.id)).toEqual([first.approval.id]);
+    expect(createApproval(args, later, dataDir).isNew).toBe(false);
+    expect(() => createApproval({ ...args, detail: "Andere Termine" }, later, dataDir)).toThrow(/neuer Titel/);
+    expect(decideApproval(first.approval.id, "approve", later, dataDir).status).toBe("approved");
+    expect(() => decideApproval(first.approval.id, "approve", later, dataDir)).toThrow(/schon entschieden/);
+  });
+
   it("refuses requests without a valid bot or title", () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-appr-"));
     expect(() => createApproval({ bot: "../x", title: "a" }, 1, dataDir)).toThrow();
