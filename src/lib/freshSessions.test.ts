@@ -36,8 +36,8 @@ describe("fresh sessions for all bots", () => {
     expect(r.started).toEqual(["Nina", "Geheim"]);
     const creates = calls.filter((c) => c.method === "session.create");
     expect(creates.map((c) => [c.params.profile, c.params.title])).toEqual([
-      ["nina", "Bot Chat"],
-      ["geheim", "Privater Chat"],
+      ["nina", undefined],
+      ["geheim", undefined],
     ]);
     expect(calls.some((c) => c.method === "session.title" && c.params.session_id === "old-1")).toBe(true);
     expect(

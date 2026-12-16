@@ -1,5 +1,5 @@
 import type { HermesProfile } from "../../shared/types";
-import { BOT_CHAT_TITLE, pickPreferredBotSession } from "./botCollaboration";
+import { BOT_CHAT_TITLE } from "./botCollaboration";
 import { forgetCachedChat } from "./chatCache";
 import { clearPrefetchedChats } from "./chatPrefetch";
 import { randomClientId } from "./format";
@@ -31,35 +31,29 @@ function archiveTitle(): string {
 export async function startFreshSession(profileName: string, isPrivate: boolean): Promise<void> {
   const canonicalTitle = isPrivate ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE;
   const sessions = await fetchSessions(profileName, 30, { excludeBackground: true });
-  const current =
-    sessions.find((s) => (s.title || "").trim() === canonicalTitle) ?? pickPreferredBotSession(sessions, canonicalTitle);
+  const existingIds = new Set(sessions.map((s) => s.id));
   const archived = archiveTitle();
-  if (current && (current.title || "").trim() === canonicalTitle) {
+  // Rename every existing session carrying the canonical title so Hermes never reuses an old chat.
+  const toArchive = sessions.filter((s) => (s.title || "").trim() === canonicalTitle);
+  for (const old of toArchive) {
     await Promise.all([
-      renameSession(current.id, archived, profileName).catch(() => null),
+      renameSession(old.id, archived, profileName).catch(() => null),
       hermesWs
-        .call("session.title", { session_id: current.id, profile: profileName, title: archived })
+        .call("session.title", { session_id: old.id, profile: profileName, title: archived })
         .catch(() => null),
     ]);
   }
-  let created = await hermesWs.call<{ session_id: string }>("session.create", {
+  // Always create WITHOUT `title` first: in Hermes 1.0, passing `title: "Bot Chat"` triggers
+  // resolve_titled_session which can silently return an old session instead of creating a new one.
+  const created = await hermesWs.call<{ session_id: string }>("session.create", {
     profile: profileName,
     request_id: randomClientId("fresh-all"),
     source: "gui",
-    title: canonicalTitle,
   });
-  if (current && created.session_id === current.id) {
-    created = await hermesWs.call<{ session_id: string }>("session.create", {
-      profile: profileName,
-      request_id: randomClientId("fresh-all2"),
-      source: "gui",
-    });
-  }
-  if (!created?.session_id || (current && created.session_id === current.id)) {
+  if (!created?.session_id || existingIds.has(created.session_id)) {
     throw new Error("Neue Session wurde nicht angelegt.");
   }
-  // Explicitly persist the canonical title in Hermes 1.0 (session.create may leave title=NULL
-  // until renamed, which would cause queryCanonicalId to skip the empty session and reopen the old chat).
+  // Now persist the canonical title on the brand-new session so queryCanonicalId picks it first.
   await Promise.all([
     renameSession(created.session_id, canonicalTitle, profileName).catch(() => null),
     hermesWs

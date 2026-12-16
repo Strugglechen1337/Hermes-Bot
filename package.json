@@ -1,6 +1,6 @@
 {
   "name": "hermes-pocket",
-  "version": "4.38.7",
+  "version": "4.38.8",
   "private": true,
   "type": "module",
   "scripts": {
