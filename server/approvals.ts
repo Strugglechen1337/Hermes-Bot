@@ -100,7 +100,7 @@ export function decideApproval(id: string, decision: "approve" | "decline", now 
   if (item.status !== "pending") throw new Error("Diese Freigabe wurde schon entschieden.");
   item.status = decision === "approve" ? "approved" : "declined";
   item.decidedAt = now;
-  saveApprovals(list, dataDir);
+  saveApprovals([...list.filter((a) => a.id !== id), item], dataDir);
   return item;
 }
 
