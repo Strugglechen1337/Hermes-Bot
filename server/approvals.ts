@@ -23,6 +23,7 @@ export interface Approval {
   createdAt: number;
   status: ApprovalStatus;
   decidedAt?: number;
+  keepOpen?: boolean;
 }
 
 const SAFE_BOT_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
@@ -47,7 +48,7 @@ function saveApprovals(list: Approval[], dataDir?: string): void {
   const file = storeFile(dataDir);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(list.slice(-KEEP), null, 2), { mode: 0o600 });
+  fs.writeFileSync(tmp, JSON.stringify(list.filter((a, i) => i >= list.length - KEEP || (a.status === "pending" && a.keepOpen === true)), null, 2), { mode: 0o600 });
   fs.renameSync(tmp, file);
 }
 
@@ -56,24 +57,31 @@ function clean(text: unknown, max: number): string {
 }
 
 /** A new pending approval; the same open question from the same bot is not asked twice. */
-export function createApproval(input: { bot: unknown; title: unknown; detail?: unknown }, now = Date.now(), dataDir?: string): { approval: Approval; isNew: boolean } {
+export function createApproval(input: { bot: unknown; title: unknown; detail?: unknown; keepOpen?: boolean }, now = Date.now(), dataDir?: string): { approval: Approval; isNew: boolean } {
   const bot = clean(input.bot, 64);
   const title = clean(input.title, 120);
   const detail = clean(input.detail, 1500);
   if (!SAFE_BOT_RE.test(bot)) throw new Error("Unbekannter Bot.");
   if (!title) throw new Error("Titel fehlt.");
   const list = loadApprovals(dataDir);
-  const open = list.find((a) => a.status === "pending" && a.bot === bot && a.title === title && now - a.createdAt < PENDING_TTL_MS);
-  if (open) return { approval: open, isNew: false };
-  const approval: Approval = { id: crypto.randomBytes(8).toString("hex"), bot, title, detail, createdAt: now, status: "pending" };
+  const open = list.find((a) => a.status === "pending" && a.bot === bot && a.title === title && (a.keepOpen === true || now - a.createdAt < PENDING_TTL_MS));
+  if (open) {
+    if (input.keepOpen === true && open.detail !== detail) throw new Error("Für den geänderten Vorschlag ist ein eindeutiger neuer Titel erforderlich.");
+    if (input.keepOpen === true && open.keepOpen !== true) {
+      open.keepOpen = true;
+      saveApprovals(list, dataDir);
+    }
+    return { approval: open, isNew: false };
+  }
+  const approval: Approval = { id: crypto.randomBytes(8).toString("hex"), bot, title, detail, createdAt: now, status: "pending", ...(input.keepOpen === true ? { keepOpen: true } : {}) };
   saveApprovals([...list, approval], dataDir);
   return { approval, isNew: true };
 }
 
-/** Open ones (not older than a week) and those decided in the last day, newest first. */
+/** Open ones (durable or not older than a week) and those decided in the last day, newest first. */
 export function visibleApprovals(list: Approval[], now = Date.now()): Approval[] {
   return list
-    .filter((a) => (a.status === "pending" ? now - a.createdAt < PENDING_TTL_MS : now - (a.decidedAt ?? 0) < DECIDED_SHOWN_MS))
+    .filter((a) => (a.status === "pending" ? (a.keepOpen === true || now - a.createdAt < PENDING_TTL_MS) : now - (a.decidedAt ?? 0) < DECIDED_SHOWN_MS))
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
@@ -129,7 +137,7 @@ export async function handlePocketApprovalsRoute(req: IncomingMessage, res: Serv
   if (pathname === "/api/pocket/approvals" && method === "POST" && isBotPushTokenRequest(req)) {
     const body = await readJsonBody(req);
     try {
-      const { approval, isNew } = createApproval({ bot: body.bot, title: body.title, detail: body.detail });
+      const { approval, isNew } = createApproval({ bot: body.bot, title: body.title, detail: body.detail, keepOpen: body.keepOpen === true });
       if (isNew && !getPushBlockReason(approval.bot)) {
         const stats = await dispatchPushNotification({
           title: "Freigabe nötig",
