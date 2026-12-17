@@ -20,6 +20,7 @@ vi.mock("../lib/hermesApi", () => ({
       profile: "clara-it",
     },
   ]),
+  fetchModelOptions: vi.fn(async () => ({ providers: [] })),
   pauseCronJob: vi.fn(async () => ({ ok: true })),
   resumeCronJob: vi.fn(async () => ({ ok: true })),
 }));
