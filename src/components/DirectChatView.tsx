@@ -3423,19 +3423,34 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(msg.content.trim());
             if (isSilentAck) return null;
 
-            // Internal cronjob handovers (e.g. Lea's 05:00 news delivery to Nova) that the bot
-            // explicitly acknowledged with [SILENT] / NO_REPLY should stay hidden even if they
-            // include a [POCKET_PAGE: ...] tag — the bot will surface its own summary when ready.
-            const nextMsg = all[i + 1];
-            const isSilencedCronHandover =
+            // Internal cronjob handovers (`[Cronjob "..." output — scheduled job, not the user...]`)
+            // are hidden once the bot has produced a finished reply (either [SILENT]/NO_REPLY or a
+            // real summary, unless the raw handover holds a [POCKET_PAGE:...] card the reply omitted).
+            const isRawCronInput =
               msg.role === "user" &&
               !msg.streaming &&
-              /^\[Cronjob\s+"[^"]+"\s+output\b/i.test(msg.content.trim()) &&
-              nextMsg?.role === "assistant" &&
-              !nextMsg.streaming &&
-              !nextMsg.error &&
-              /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(nextMsg.content.trim());
-            if (isSilencedCronHandover) return null;
+              /^\[Cronjob\s+"[^"]+"\s+output\b/i.test(msg.content.trim());
+            if (isRawCronInput) {
+              let nextAssistant: typeof msg | undefined;
+              for (let k = i + 1; k < all.length && k <= i + 4; k += 1) {
+                const cand = all[k];
+                if (cand.role === "user") break;
+                if (cand.role === "assistant" && (cand.streaming || cand.content.trim())) {
+                  nextAssistant = cand;
+                  break;
+                }
+              }
+              if (nextAssistant && !nextAssistant.streaming && !nextAssistant.error) {
+                const nextTrim = nextAssistant.content.trim();
+                const isNextSilent = /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(nextTrim);
+                const rawHasUnrepeatedPage =
+                  extractPocketPages(msg.content).length > 0 &&
+                  extractPocketPages(nextAssistant.content).length === 0;
+                if (isNextSilent || (nextTrim.length > 0 && !rawHasUnrepeatedPage)) {
+                  return null;
+                }
+              }
+            }
 
             if (!msg.streaming && isContextCompactionMessage(msg.content)) return null;
 
@@ -3470,6 +3485,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             const botEmojis = botReactionsByMsgIdx[i] || [];
             const allEmojis = Array.from(new Set([...myEmojis, ...botEmojis]));
             const cronParsed = parseCronjobResponseMessage(msg.content);
+            let inheritedCronJobName: string | null = null;
+            if (!cronParsed && msg.role === "assistant") {
+              for (let k = i - 1; k >= 0 && k >= i - 4; k -= 1) {
+                const prev = all[k];
+                if (prev.role === "user") {
+                  if (/^\[Cronjob\s+"[^"]+"\s+output\b/i.test(prev.content.trim())) {
+                    inheritedCronJobName = parseCronjobResponseMessage(prev.content)?.jobName || null;
+                  }
+                  break;
+                }
+                if (prev.role === "assistant" && prev.content.trim()) break;
+              }
+            }
+            const routineBadgeName = cronParsed?.jobName || inheritedCronJobName;
             const effectiveRole: "user" | "assistant" | "system" = cronParsed
               ? "assistant"
               : msg.role;
@@ -3579,7 +3608,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                         )}
                       </div>
                     )}
-                    {cronParsed && (
+                    {routineBadgeName && (
                       <div
                         style={{
                           display: "inline-flex",
@@ -3596,7 +3625,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                         }}
                       >
                         <CalendarClock size={12} />
-                        <span>Routine · {cronParsed.jobName}</span>
+                        <span>Routine · {routineBadgeName}</span>
                       </div>
                     )}
                     {displayRawContent ? (
