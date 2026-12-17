@@ -24,7 +24,7 @@ export interface CheckResult {
 type Query = (dbPath: string, sql: string) => Promise<string>;
 
 async function sqliteQuery(dbPath: string, sql: string): Promise<string> {
-  const { stdout } = await execFileAsync("sqlite3", ["-readonly", dbPath, sql], {
+  const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-cmd", ".timeout 2000", dbPath, sql], {
     timeout: 4000,
     maxBuffer: 64 * 1024,
   });

@@ -77,21 +77,36 @@ async function readJsonBody(req: IncomingMessage, maxBytes = 32 * 1024): Promise
 let cachedStore: PushStoreFile | null = null;
 let cachedStorePath: string | null = null;
 
-// Tracks foreground client presence so the server-side push watcher avoids
-// sending redundant OS banners while the user is actively looking at the app,
-// while reliably pushing as soon as the iPhone is locked or backgrounded.
-let clientPresenceVisible = false;
-let clientPresenceUpdatedAt = 0;
+// Tracks foreground client presence per form-factor (mobile vs desktop) so an open
+// desktop browser tab never suppresses Web Push notifications to a locked iPhone,
+// while still suppressing redundant banners on the active device itself.
+let mobilePresenceVisible = false;
+let mobilePresenceUpdatedAt = 0;
+let desktopPresenceVisible = false;
+let desktopPresenceUpdatedAt = 0;
 const CLIENT_PRESENCE_TTL_MS = 45_000;
 const recentBotPushAt = new Map<string, number>();
 
-export function updateClientPushPresence(visible: boolean, nowMs = Date.now()): void {
-  clientPresenceVisible = visible;
-  clientPresenceUpdatedAt = nowMs;
+export function updateClientPushPresence(
+  visible: boolean,
+  nowMs = Date.now(),
+  isMobile = true
+): void {
+  if (isMobile) {
+    mobilePresenceVisible = visible;
+    mobilePresenceUpdatedAt = nowMs;
+  } else {
+    desktopPresenceVisible = visible;
+    desktopPresenceUpdatedAt = nowMs;
+  }
 }
 
 export function isClientCurrentlyForeground(nowMs = Date.now()): boolean {
-  return clientPresenceVisible && nowMs - clientPresenceUpdatedAt < CLIENT_PRESENCE_TTL_MS;
+  return mobilePresenceVisible && nowMs - mobilePresenceUpdatedAt < CLIENT_PRESENCE_TTL_MS;
+}
+
+function isDesktopCurrentlyForeground(nowMs = Date.now()): boolean {
+  return desktopPresenceVisible && nowMs - desktopPresenceUpdatedAt < CLIENT_PRESENCE_TTL_MS;
 }
 
 export function recordBotPushSent(bot: string, nowMs = Date.now()): void {
@@ -406,8 +421,19 @@ export async function dispatchPushNotification(payload: {
   let lastError: string | undefined;
   const expiredEndpoints = new Set<string>();
 
+  const skipDesktopWns = isDesktopCurrentlyForeground();
+  const targetSubs = skipDesktopWns
+    ? store.subscriptions.filter((sub) => {
+        const ua = sub.userAgent || "";
+        const isDesktopSub =
+          /notify\.windows\.com/i.test(sub.endpoint) ||
+          (ua && !/iPhone|iPad|iPod|Android|Mobile/i.test(ua));
+        return !isDesktopSub;
+      })
+    : store.subscriptions;
+
   await Promise.all(
-    store.subscriptions.map(async (sub) => {
+    targetSubs.map(async (sub) => {
       try {
         await webpush.sendNotification(
           {
@@ -560,7 +586,8 @@ export async function handlePocketPushRoute(
       // ignore malformed beacon body
     }
     const visible = Boolean(body.visible);
-    updateClientPushPresence(visible);
+    const isMobile = /iPhone|iPad|iPod|Android|Mobile/i.test(String(req.headers["user-agent"] || ""));
+    updateClientPushPresence(visible, Date.now(), isMobile);
     sendJson(res, 200, { ok: true, visible });
     return true;
   }

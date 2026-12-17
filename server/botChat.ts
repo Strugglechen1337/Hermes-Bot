@@ -320,14 +320,19 @@ export async function rotateCanonicalChatTitle(
 
   const sql =
     "BEGIN IMMEDIATE; " +
-    `UPDATE sessions SET title = ${sqlQuote(safeArchive)} WHERE title = ${sqlQuote(canonicalTitle)} AND id <> ${sqlQuote(newSessionId)}; ` +
+    `UPDATE sessions SET title = ${sqlQuote(safeArchive)} WHERE title = ${sqlQuote(canonicalTitle)} AND id <> ${sqlQuote(newSessionId)} AND EXISTS (SELECT 1 FROM sessions WHERE id = ${sqlQuote(newSessionId)}); ` +
     `UPDATE sessions SET title = ${sqlQuote(canonicalTitle)} WHERE id = ${sqlQuote(newSessionId)}; ` +
+    "SELECT changes(); " +
     "COMMIT;";
   try {
-    await execFileAsync("sqlite3", ["-cmd", ".timeout 5000", dbPath, sql], {
+    const { stdout } = await execFileAsync("sqlite3", ["-cmd", ".timeout 5000", dbPath, sql], {
       timeout: 6000,
       maxBuffer: 4096,
     });
+    const updatedRows = Number((stdout || "").trim().split(/\r?\n/).pop() || "0");
+    if (!Number.isFinite(updatedRows) || updatedRows < 1) {
+      return false;
+    }
     canonicalIdCache.delete(`${dbPath}\0${canonicalTitle}`);
     canonicalInfoCache.delete(`${dbPath}\0${canonicalTitle}`);
     chatInfoCache.delete(`${dbPath}\0${newSessionId}`);

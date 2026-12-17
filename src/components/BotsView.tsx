@@ -200,6 +200,16 @@ export const BotsView: React.FC<BotsViewProps> = ({
   const [localChiefBot, setLocalChiefBot] = useState<string | null>(() => loadChiefBot());
   const [localPinnedBots, setLocalPinnedBots] = useState<string[]>(() => loadPinnedBots());
 
+  // Keep desktop split-view instances (`list-only` & `chat-only`) in sync on Chef/Pin changes
+  useEffect(() => {
+    const syncPins = () => {
+      setLocalChiefBot(loadChiefBot());
+      setLocalPinnedBots(loadPinnedBots());
+    };
+    window.addEventListener("hp:pins-changed", syncPins);
+    return () => window.removeEventListener("hp:pins-changed", syncPins);
+  }, []);
+
   // Create Bot & Import Sheets
   const [showCreateSheet, setShowCreateSheet] = useState(false);
   const [showImportSheet, setShowImportSheet] = useState(false);
@@ -349,6 +359,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
         setLocalPinnedBots(cleaned);
         savePinnedBots(cleaned);
       }
+      window.dispatchEvent(new Event("hp:pins-changed"));
 
       if (wsState === "connected") {
         const calls: Promise<unknown>[] = [
@@ -396,6 +407,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
         : [...pinnedBotNames, profile.name].slice(0, 3);
       setLocalPinnedBots(nextPinned);
       savePinnedBots(nextPinned);
+      window.dispatchEvent(new Event("hp:pins-changed"));
 
       if (wsState === "connected") {
         await hermesWs
@@ -1584,7 +1596,9 @@ export const BotsView: React.FC<BotsViewProps> = ({
             open
             profileName={modelPickerProfile.name}
             botLabel={getBotVisual(modelPickerProfile).label}
-            allProfileNames={profiles.map((p) => p.name)}
+            profileDescription={modelPickerProfile.description || undefined}
+            allProfileNames={publicProfiles.map((p) => p.name)}
+            allProfiles={publicProfiles}
             currentProvider={modelPickerProfile.provider}
             currentModel={modelPickerProfile.model}
             onSwitched={() => void onRefreshProfiles()}

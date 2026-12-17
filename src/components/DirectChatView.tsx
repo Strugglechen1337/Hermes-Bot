@@ -1221,7 +1221,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       const sid = activeSessionRef.current;
       if (!sid) return;
       if (isStreamingRef.current && !forceEvenIfStreaming) return;
-      const myGen = ++syncGenRef.current;
+      // Do not bump syncGenRef yet for `onlyIfChanged` polls: an unchanged stamp must not
+      // abort an in-flight forced refresh.
+      const capturedGen = onlyIfChanged ? syncGenRef.current : ++syncGenRef.current;
 
       const checkMainSwitch =
         forceEvenIfStreaming && !initialSessionId
@@ -1230,7 +1232,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
       void checkMainSwitch
         .then((latestMainId) => {
-          if (syncGenRef.current !== myGen || activeSessionRef.current !== sid) return null;
+          if (syncGenRef.current !== capturedGen || activeSessionRef.current !== sid) return null;
           if (latestMainId && latestMainId !== sid && (!mainChatId || mainChatId === sid)) {
             setMainChatId(latestMainId);
             void loadSessionHistoryRef.current?.(latestMainId, canonicalTitle);
@@ -1239,22 +1241,23 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           return fetchChatStamp(profile.name, sid)
             .catch(() => null)
             .then((stamp) => {
-              if (syncGenRef.current !== myGen || activeSessionRef.current !== sid) return null;
+              if (syncGenRef.current !== capturedGen || activeSessionRef.current !== sid) return null;
               const count = stamp ? Number(stamp.split(":")[1]) : NaN;
               if (Number.isFinite(count)) {
                 setStoredEntries((prev) => (prev?.sid === sid && prev.count === count ? prev : { sid, count }));
               }
               const last = lastChatStampRef.current;
               if (onlyIfChanged && stamp && last?.sid === sid && last.stamp === stamp) return null;
+              const fetchGen = onlyIfChanged ? ++syncGenRef.current : capturedGen;
               return fetchSessionMessages(sid, profile.name).then((fresh) => {
-                if (syncGenRef.current !== myGen || activeSessionRef.current !== sid) return null;
+                if (syncGenRef.current !== fetchGen || activeSessionRef.current !== sid) return null;
                 lastChatStampRef.current = stamp ? { sid, stamp } : null;
                 return fresh;
               });
             });
         })
         .then((fresh) => {
-          if (!fresh || syncGenRef.current !== myGen || activeSessionRef.current !== sid) return;
+          if (!fresh || activeSessionRef.current !== sid) return;
           if (fresh.length === 0) return;
           applyLoadedHistory((prev) => {
             // messages loaded further back ("Ältere laden") are not in the newest page: keep them in front
@@ -1460,17 +1463,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           // Fetch only the newest 180 DISPLAY rows via REST in parallel with a lightweight
           // `session.resume` (`omit_messages: true`) — avoids serializing and transferring the
           // entire history twice over both WebSocket and HTTP.
+          const prefetchedHistory = consumePrefetchedChat(profile.name, sessionId);
           const restHistoryPromise = (
-            consumePrefetchedChat(profile.name, sessionId) ??
+            prefetchedHistory ??
             fetchSessionMessages(sessionId, profile.name)
           ).catch(() => null);
-          void fetchChatStamp(profile.name, sessionId)
-            .then((snapStamp) => {
-              if (snapStamp && activeSessionRef.current === sessionId) {
-                lastChatStampRef.current = { sid: sessionId, stamp: snapStamp };
-              }
-            })
-            .catch(() => null);
+          // Only record the server stamp when we actually fetched fresh history (not a cached prefetch),
+          // otherwise a stale prefetch could freeze follow-up `onlyIfChanged` polls.
+          if (!prefetchedHistory) {
+            void fetchChatStamp(profile.name, sessionId)
+              .then((snapStamp) => {
+                if (snapStamp && activeSessionRef.current === sessionId) {
+                  lastChatStampRef.current = { sid: sessionId, stamp: snapStamp };
+                }
+              })
+              .catch(() => null);
+          } else {
+            lastChatStampRef.current = null;
+          }
           const snapshot = await hermesWs.call<{
             session_id?: string;
             messages?: unknown[];
@@ -2261,6 +2271,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           scrollToBottomWithSettle();
         } else {
           setHasNewBelow(true);
+        }
+        // Promptly replace ephemeral `stream-...` / `done-...` IDs with persisted SQLite row IDs
+        // so reactions and pins placed right after a reply survive reload.
+        if (!errMsg) {
+          window.setTimeout(() => window.dispatchEvent(new Event("hp:chat-sync")), 450);
         }
         // Automatically detect when a bot asks for a Vault entry (card/address/shop login)
         // OR a single/multi-field .env secret form and pop up the protected card in chat.

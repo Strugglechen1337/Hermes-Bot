@@ -377,6 +377,23 @@ export function attachHermesWsBridge(
             params && params.payload && typeof params.payload === "object"
               ? (params.payload as Record<string, unknown>)
               : null;
+          const isInteractiveEvent =
+            eventType === "clarify.request" ||
+            eventType === "approval.request" ||
+            eventType === "approval.requested";
+          if (isInteractiveEvent) {
+            const promptId =
+              eventPayload?.id ??
+              eventPayload?.prompt_id ??
+              eventPayload?.request_id ??
+              eventPayload?.approval_id ??
+              params?.id ??
+              params?.prompt_id ??
+              params?.request_id ??
+              params?.approval_id ??
+              `${Date.now()}`;
+            bridge.pendingRequests.set(`event:${String(eventType)}:${String(promptId)}`, (data as Buffer).toString("utf8"));
+          }
           if (eventType === "message.complete" || eventType === "error") {
             bridge.busySince = null;
           }
@@ -386,6 +403,11 @@ export function attachHermesWsBridge(
               eventPayload?.id ?? eventPayload?.request_id ?? params?.id ?? params?.request_id;
             if (cancelledId !== undefined && cancelledId !== null) {
               bridge.pendingRequests.delete(String(cancelledId));
+              for (const reqId of bridge.pendingRequests.keys()) {
+                if (reqId.endsWith(`:${String(cancelledId)}`)) {
+                  bridge.pendingRequests.delete(reqId);
+                }
+              }
             }
           }
           if (
@@ -403,18 +425,26 @@ export function attachHermesWsBridge(
               params?.prompt_id ??
               params?.request_id ??
               params?.approval_id;
+            const hasSettledId = settledId !== undefined && settledId !== null && String(settledId).trim() !== "";
+            const exactIdStr = hasSettledId ? String(settledId) : "";
             for (const [reqId, raw] of bridge.pendingRequests.entries()) {
-              if (
-                (settledId !== undefined && settledId !== null && raw.includes(String(settledId))) ||
-                raw.includes(`"${prefix}`)
-              ) {
+              if (hasSettledId) {
+                const exactKeyMatch = reqId === exactIdStr || reqId.endsWith(`:${exactIdStr}`);
+                const exactJsonMatch =
+                  raw.includes(`"${exactIdStr}"`) ||
+                  raw.includes(`:${exactIdStr},`) ||
+                  raw.includes(`:${exactIdStr}}`);
+                if (exactKeyMatch || exactJsonMatch) {
+                  bridge.pendingRequests.delete(reqId);
+                }
+              } else if (raw.includes(`"${prefix}`)) {
                 bridge.pendingRequests.delete(reqId);
               }
             }
           }
           const client = bridge.client;
           if (!client && heldBridges.get(key) === bridge) {
-            if (isServerRequest) {
+            if (isServerRequest || isInteractiveEvent) {
               // The user still has time to come back: restart the grace period from now.
               armHoldTimer(bridge);
             } else if (!shouldHold(bridge)) {

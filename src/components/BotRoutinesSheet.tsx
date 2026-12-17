@@ -195,6 +195,7 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
       setCreateName("");
       setCreatePrompt("");
       setCreateTier("fast");
+      setCreateTierManual(false);
       await loadJobs();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Routine konnte nicht angelegt werden.");

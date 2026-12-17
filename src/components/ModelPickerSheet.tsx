@@ -190,6 +190,7 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
           ? diff.map((d) => ({ profileName: d.profileName, recommendation: d.recommendation }))
           : buildAutoAssignPlan(targets, providers, smartStrategy);
       let updated = 0;
+      let refreshedCurrent = false;
       for (const item of plan) {
         try {
           await updateProfileModel(
@@ -202,10 +203,14 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
             setActiveProvider(item.recommendation.provider);
             setActiveModel(item.recommendation.model);
             onSwitched(item.recommendation.provider, item.recommendation.model);
+            refreshedCurrent = true;
           }
         } catch {
           // continue with remaining profiles
         }
+      }
+      if (updated > 0 && !refreshedCurrent) {
+        onSwitched(activeProvider || currentProvider || "", activeModel || currentModel || "");
       }
       setSmartNotice(
         `${updated} Bot${updated === 1 ? "" : "s"} nach „${strategyMeta.label}“ optimal eingestellt.`

@@ -44,7 +44,7 @@ export interface CompatDeps {
 
 async function defaultColumns(dbPath: string, table: string): Promise<string[] | null> {
   try {
-    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-json", dbPath, `PRAGMA table_info(${table})`], {
+    const { stdout } = await execFileAsync("sqlite3", ["-readonly", "-cmd", ".timeout 2000", "-json", dbPath, `PRAGMA table_info(${table})`], {
       timeout: 4000,
       maxBuffer: 64 * 1024,
     });

@@ -96,7 +96,7 @@ export function loadAutoHandoverState(dataDir = getPushDataDir()): AutoHandoverS
 export function saveAutoHandoverState(state: AutoHandoverState, dataDir = getPushDataDir()): void {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const fp = stateFilePath(dataDir);
-  const tmp = `${fp}.tmp.${process.pid}`;
+  const tmp = `${fp}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
   fs.writeFileSync(
     tmp,
     JSON.stringify(
@@ -226,12 +226,19 @@ async function inspectMainChat(bot: string): Promise<{
   }
 }
 
-async function findNewestSessionAfterHandover(bot: string, oldSessionId: string): Promise<string | null> {
+async function findNewestSessionAfterHandover(
+  bot: string,
+  oldSessionId: string,
+  minStartedAtSec = 0
+): Promise<string | null> {
   const dbPath = dbPathForProfile(hermesHome(), bot);
   if (!dbPath || !fs.existsSync(dbPath) || !SESSION_ID_RE.test(oldSessionId)) return null;
+  const safeMinStart = Math.max(0, Math.floor(minStartedAtSec));
   const sql =
     "SELECT s.id FROM sessions s " +
     `WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') AND s.id <> '${oldSessionId}' ` +
+    "AND COALESCE(s.title,'') NOT LIKE 'Archiv · %' " +
+    (safeMinStart > 0 ? `AND COALESCE(s.started_at, 0) >= ${safeMinStart} ` : "") +
     "ORDER BY s.started_at DESC LIMIT 1";
   try {
     const { stdout } = await execFileAsync(
@@ -322,6 +329,7 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
       if (!summary || summary.length < 20) {
         throw new Error("empty_summary");
       }
+      const handoverStartSec = Math.floor(Date.now() / 1000) - 2;
       // Use --source gui (accepted by Hermes session.create and picked up by botChat.ts)
       // and omit --max-turns so the fresh chat does not freeze a 1-turn limit on future replies.
       await runHermesChat(bot, [
@@ -334,7 +342,7 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
       ]);
       // Atomically rotate the canonical "Bot Chat" title onto the new slim session in SQLite
       // so scheduled routines deliver into the new chat instead of reviving the archived giant session.
-      const newSessionId = await findNewestSessionAfterHandover(bot, info.sessionId);
+      const newSessionId = await findNewestSessionAfterHandover(bot, info.sessionId, handoverStartSec);
       if (!newSessionId) {
         throw new Error("new_session_not_found");
       }

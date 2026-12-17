@@ -50,7 +50,7 @@ interface ProfileDbTarget {
 }
 
 interface WatchedProfileState {
-  lastMtimeMs: number;
+  lastFingerprint: string;
   lastSeenId: number;
   lastSeenRoomRowId: number;
   seeded: boolean;
@@ -117,21 +117,22 @@ export function discoverHermesProfileDbs(hermesHome: string): ProfileDbTarget[] 
   return targets;
 }
 
-function getDbMtimeMs(dbPath: string): number {
-  let latest = 0;
+function getDbFingerprint(dbPath: string): string | null {
   try {
-    latest = Math.max(latest, fs.statSync(dbPath).mtimeMs);
-  } catch {
-    return 0;
-  }
-  for (const suffix of ["-wal", "-shm"]) {
+    const db = fs.statSync(dbPath);
+    let walMtime = 0;
+    let walSize = 0;
     try {
-      latest = Math.max(latest, fs.statSync(`${dbPath}${suffix}`).mtimeMs);
+      const wal = fs.statSync(`${dbPath}-wal`);
+      walMtime = wal.mtimeMs;
+      walSize = wal.size;
     } catch {
-      // optional WAL/SHM file
+      // optional WAL file
     }
+    return `${db.mtimeMs}:${db.size}:${walMtime}:${walSize}`;
+  } catch {
+    return null;
   }
-  return latest;
 }
 
 async function defaultQuerySqlite(dbPath: string, sql: string): Promise<WatchedDbMessageRow[]> {
@@ -372,8 +373,8 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
       }
       const targets = cachedTargets;
       for (const target of targets) {
-        const mtimeMs = getDbMtimeMs(target.dbPath);
-        if (!mtimeMs) continue;
+        const fingerprint = getDbFingerprint(target.dbPath);
+        if (!fingerprint) continue;
 
         const state = states.get(target.profileName);
 
@@ -395,12 +396,16 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
                   "SELECT COALESCE(MAX(rowid), 0) AS rowid, '' AS room_id FROM hosted_room_events;"
                 );
                 maxRoomRowId = Number(roomSeed[0]?.rowid || 0);
-              } catch {
-                // hosted_room_events table may not exist on fresh Hermes installs
+              } catch (roomErr) {
+                const errText = roomErr instanceof Error ? roomErr.message : String(roomErr);
+                // Only ignore when hosted_room_events table does not exist yet; rethrow SQLITE_BUSY to retry seeding
+                if (!/no such table/i.test(errText)) {
+                  throw roomErr;
+                }
               }
             }
             states.set(target.profileName, {
-              lastMtimeMs: mtimeMs,
+              lastFingerprint: fingerprint,
               lastSeenId: Number.isFinite(maxId) ? maxId : 0,
               lastSeenRoomRowId: Number.isFinite(maxRoomRowId) ? maxRoomRowId : 0,
               seeded: true,
@@ -412,7 +417,7 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
         }
 
         // Fast path: skip sqlite3 subprocess entirely if DB and WAL haven't been touched
-        if (mtimeMs <= state.lastMtimeMs) {
+        if (fingerprint === state.lastFingerprint) {
           continue;
         }
 
@@ -479,8 +484,12 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
               target.dbPath,
               `SELECT e.rowid AS rowid, e.room_id AS room_id, r.name AS room_name, e.kind AS kind, e.actor_json AS actor_json, e.payload_json AS payload_json FROM hosted_room_events e LEFT JOIN hosted_rooms r ON r.room_id = e.room_id WHERE e.rowid > ${safeRoomRowId} ORDER BY e.rowid ASC LIMIT 20;`
             );
-          } catch {
-            // Room table may not exist or be momentarily locked; retry if rows remain
+          } catch (roomErr) {
+            const errText = roomErr instanceof Error ? roomErr.message : String(roomErr);
+            // Retry on transient SQLite locks; ignore when table does not exist
+            if (!/no such table/i.test(errText)) {
+              hasMoreRows = true;
+            }
             roomRows = [];
           }
           if (roomRows.length >= 20) hasMoreRows = true;
@@ -519,9 +528,9 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
           }
         }
 
-        // Only advance lastMtimeMs once all pending batches (< 20 rows) have been processed
+        // Only advance lastFingerprint once all pending batches (< 20 rows) have been processed
         if (!hasMoreRows) {
-          state.lastMtimeMs = mtimeMs;
+          state.lastFingerprint = fingerprint;
         }
       }
     } catch (err) {

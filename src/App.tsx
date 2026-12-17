@@ -611,6 +611,7 @@ export const App: React.FC = () => {
     const openBotFromPush = (botName: string, sessionId?: string | null) => {
       const clean = botName.trim();
       if (!clean) return;
+      clearPrefetchedChats();
       closeAllOverlays();
       setTab("bots");
       setSelectedBotName(clean);
@@ -621,6 +622,7 @@ export const App: React.FC = () => {
       });
       markBotRead(clean);
       kickActiveChatSync(true);
+      window.setTimeout(() => kickActiveChatSync(true), 250);
       void pollBotSessionsRef.current?.(false);
     };
 
@@ -926,6 +928,7 @@ export const App: React.FC = () => {
     (name: string | null) => {
       setCreateBotTrigger(0);
       setCreatePrivateMode(false);
+      setPushTargetSession(null);
       setSelectedBotName(name);
       if (name) {
         markBotRead(name);
@@ -1946,8 +1949,8 @@ export const App: React.FC = () => {
                 createAsPrivate={createPrivateMode}
                 onSelectBot={handleSelectBot}
                 onOpenBotSession={(target) => {
-                  setPushTargetSession({ ...target, nonce: Date.now() });
                   handleSelectBot(target.botName);
+                  setPushTargetSession({ ...target, nonce: Date.now() });
                 }}
                 onMarkBotRead={markBotRead}
                 onMarkAllBotsRead={markAllBotsRead}
@@ -2027,8 +2030,8 @@ export const App: React.FC = () => {
                 createAsPrivate={createPrivateMode}
                 onSelectBot={handleSelectBot}
                 onOpenBotSession={(target) => {
-                  setPushTargetSession({ ...target, nonce: Date.now() });
                   handleSelectBot(target.botName);
+                  setPushTargetSession({ ...target, nonce: Date.now() });
                 }}
                 onMarkBotRead={markBotRead}
                 onMarkAllBotsRead={markAllBotsRead}
@@ -2082,6 +2085,10 @@ export const App: React.FC = () => {
                   openCreateTrigger={createBotTrigger}
                   createAsPrivate={createPrivateMode}
                   onSelectBot={handleSelectBot}
+                  onOpenBotSession={(target) => {
+                    handleSelectBot(target.botName);
+                    setPushTargetSession({ ...target, nonce: Date.now() });
+                  }}
                   onMarkBotRead={markBotRead}
                   onMarkAllBotsRead={markAllBotsRead}
                   onRegisterSession={registerBotSession}
