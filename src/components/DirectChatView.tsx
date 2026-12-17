@@ -3432,7 +3432,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               /^\[Cronjob\s+"[^"]+"\s+output\b/i.test(msg.content.trim());
             if (isRawCronInput) {
               let nextAssistant: typeof msg | undefined;
-              for (let k = i + 1; k < all.length && k <= i + 4; k += 1) {
+              for (let k = i + 1; k < all.length; k += 1) {
                 const cand = all[k];
                 if (cand.role === "user") break;
                 if (cand.role === "assistant" && (cand.streaming || cand.content.trim())) {
@@ -3487,7 +3487,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             const cronParsed = parseCronjobResponseMessage(msg.content);
             let inheritedCronJobName: string | null = null;
             if (!cronParsed && msg.role === "assistant") {
-              for (let k = i - 1; k >= 0 && k >= i - 4; k -= 1) {
+              for (let k = i - 1; k >= 0; k -= 1) {
                 const prev = all[k];
                 if (prev.role === "user") {
                   if (/^\[Cronjob\s+"[^"]+"\s+output\b/i.test(prev.content.trim())) {
