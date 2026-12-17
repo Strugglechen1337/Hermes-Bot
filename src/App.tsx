@@ -329,7 +329,6 @@ export const App: React.FC = () => {
       return false;
     }
   });
-  const [modelUpgrades, setModelUpgrades] = useState<BotModelUpgrade[]>([]);
   const [cachedModelProviders, setCachedModelProviders] = useState<import("../shared/types").HermesModelOptionProvider[]>([]);
   const [smartModelStrategy, setSmartModelStrategy] = useState<SmartModelStrategy>(() => loadSmartModelStrategy());
   const [applyingModelUpgrades, setApplyingModelUpgrades] = useState(false);
@@ -757,17 +756,15 @@ export const App: React.FC = () => {
     setApplyingModelUpgrades(true);
     setModelUpgradeNote(null);
     let updated = 0;
-    const failed: BotModelUpgrade[] = [];
     for (const u of upgrades) {
       try {
         await updateProfileModel(u.profileName, u.recommendation.provider, u.recommendation.model);
         updated += 1;
       } catch {
-        failed.push(u);
+        // Keep failed bot in profiles so memoized diffs still show it
       }
     }
     setApplyingModelUpgrades(false);
-    setModelUpgrades(failed);
     if (updated > 0) {
       setModelUpgradeNote(`${updated} Bot${updated === 1 ? "" : "s"} auf neue Modelle aktualisiert.`);
       void fetchProfiles().then(setProfiles).catch(() => undefined);
@@ -779,6 +776,11 @@ export const App: React.FC = () => {
     [profiles, cachedModelProviders, smartModelStrategy]
   );
 
+  const modelUpgrades = useMemo(
+    () => detectBotModelUpgrades(profiles, cachedModelProviders, smartModelStrategy),
+    [profiles, cachedModelProviders, smartModelStrategy]
+  );
+
   useEffect(() => {
     if (booting || profiles.length === 0 || modelCheckRanRef.current) return;
     modelCheckRanRef.current = true;
@@ -787,7 +789,6 @@ export const App: React.FC = () => {
         const provs = opts.providers || [];
         setCachedModelProviders(provs);
         const upgrades = detectBotModelUpgrades(profiles, provs, smartModelStrategy);
-        setModelUpgrades(upgrades);
         if (autoUpgradeModels && upgrades.length > 0) {
           void applyDetectedModelUpgrades(upgrades);
         }
