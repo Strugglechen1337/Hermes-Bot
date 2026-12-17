@@ -6,6 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import type { ServerConfig } from "./config.js";
 import { dbPathForProfile } from "./botActivity.js";
+import { rotateCanonicalChatTitle } from "./botChat.js";
 import { loadApprovals, visibleApprovals } from "./approvals.js";
 import { getPushDataDir, isBotPrivateOnServer, verifyHermesSession } from "./push.js";
 import { isSameOriginRequest } from "./security.js";
@@ -15,7 +16,7 @@ const execFileAsync = promisify(execFile);
 const SAFE_PROFILE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const SESSION_ID_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
 
-export const DEFAULT_MIN_MESSAGES = 500;
+export const DEFAULT_MIN_MESSAGES = 250;
 export const DEFAULT_IDLE_MINUTES = 30;
 export const DEFAULT_RUN_HOUR = 4; // 04:00 local time
 const MAX_BOTS_PER_NIGHT = 3;
@@ -160,16 +161,22 @@ function hermesHome(): string {
 }
 
 function listProfileNames(): string[] {
+  const names: string[] = [];
+  if (fs.existsSync(path.join(hermesHome(), "state.db"))) {
+    names.push("default");
+  }
   const dir = path.join(hermesHome(), "profiles");
   try {
-    return fs
+    const entries = fs
       .readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && SAFE_PROFILE_NAME_RE.test(e.name))
       .map((e) => e.name)
       .sort();
+    names.push(...entries);
   } catch {
-    return [];
+    // profiles dir may not exist
   }
+  return names;
 }
 
 async function inspectMainChat(bot: string): Promise<{
@@ -188,6 +195,7 @@ async function inspectMainChat(bot: string): Promise<{
     "COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' AND COALESCE(p.display_kind,'') <> 'internal_notification' AND UPPER(TRIM(p.content)) NOT IN ('[SILENT]', 'NO_REPLY', '[NO_REPLY]') ORDER BY p.id DESC LIMIT 1),''), " +
     "replace(replace(COALESCE((SELECT substr(p.content, -400) FROM messages p WHERE p.session_id = s.id AND p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' AND COALESCE(p.display_kind,'') <> 'internal_notification' AND UPPER(TRIM(p.content)) NOT IN ('[SILENT]', 'NO_REPLY', '[NO_REPLY]') ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') " +
     "FROM sessions s WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
+    "AND COALESCE(s.title,'') NOT LIKE 'Archiv · %' " +
     "AND (s.title = 'Bot Chat' OR (EXISTS (SELECT 1 FROM messages u WHERE u.session_id = s.id AND u.role = 'user') " +
     "AND COALESCE((SELECT substr(f.content,1,13) FROM messages f WHERE f.session_id = s.id AND f.role = 'user' ORDER BY f.id LIMIT 1),'') <> 'Message from ')) " +
     "ORDER BY COALESCE((SELECT MAX(m.timestamp) FROM messages m WHERE m.session_id = s.id), s.started_at) DESC LIMIT 1";
@@ -290,7 +298,9 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
         lastContent: info.lastContent,
         isPrivate: isBotPrivateOnServer(bot),
         hasPendingApproval: pendingBots.has(bot),
-        alreadyHandedOver: state.handedOverSessionIds.includes(info.sessionId),
+        // Never stay permanently locked out if a previously unrotated session kept growing past 2x threshold
+        alreadyHandedOver:
+          state.handedOverSessionIds.includes(info.sessionId) && info.messageCount < state.minMessages * 2,
       },
       { nowMs, minMessages: state.minMessages, idleMinutes: state.idleMinutes }
     );
@@ -322,27 +332,16 @@ export async function runAutoHandoverPass(nowMs = Date.now(), dataDir = getPushD
         "--source",
         "gui",
       ]);
-      // Rotate the canonical "Bot Chat" title onto the new slim session so scheduled routines
-      // deliver into the new chat instead of pulling the archived giant session back to the top.
+      // Atomically rotate the canonical "Bot Chat" title onto the new slim session in SQLite
+      // so scheduled routines deliver into the new chat instead of reviving the archived giant session.
       const newSessionId = await findNewestSessionAfterHandover(bot, info.sessionId);
-      const archiveTitle = buildArchiveChatTitle(Date.now());
-      try {
-        await runHermesChat(bot, ["sessions", "rename", info.sessionId, archiveTitle]);
-      } catch (renameErr) {
-        console.warn(
-          `[hermes-pocket] auto-handover could not rename old session for ${bot}:`,
-          renameErr instanceof Error ? renameErr.message : String(renameErr)
-        );
+      if (!newSessionId) {
+        throw new Error("new_session_not_found");
       }
-      if (newSessionId) {
-        try {
-          await runHermesChat(bot, ["sessions", "rename", newSessionId, "Bot Chat"]);
-        } catch (renameErr) {
-          console.warn(
-            `[hermes-pocket] auto-handover could not promote new session for ${bot}:`,
-            renameErr instanceof Error ? renameErr.message : String(renameErr)
-          );
-        }
+      const archiveTitle = buildArchiveChatTitle(Date.now());
+      const rotated = await rotateCanonicalChatTitle(bot, "Bot Chat", newSessionId, archiveTitle);
+      if (!rotated) {
+        throw new Error("rotate_canonical_title_failed");
       }
       state.handedOverSessionIds.push(info.sessionId);
       const ev: AutoHandoverEvent = {

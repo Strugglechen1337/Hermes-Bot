@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import type { ServerConfig } from "./config.js";
 import { dbPathForProfile } from "./botActivity.js";
 import { verifyHermesSession } from "./push.js";
+import { isSameOriginRequest } from "./security.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -64,6 +65,7 @@ async function queryCanonicalId(dbPath: string, title: string): Promise<string |
   // `title` is one of BOT_CHAT_TITLES (validated by the caller), so it is safe to inline.
   const sql =
     "SELECT s.id FROM sessions s WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
+    "AND COALESCE(s.title,'') NOT LIKE 'Archiv · %' " +
     "AND (s.title = '" +
     title +
     "' OR (s.source = 'gui' AND COALESCE(s.title,'') = '') " +
@@ -108,6 +110,7 @@ async function queryCanonicalWithInfo(
     `COALESCE((SELECT p.role FROM messages p WHERE p.session_id = s.id AND ${VISIBLE_PREVIEW_FILTER} ORDER BY p.id DESC LIMIT 1),''), ` +
     `replace(replace(COALESCE((SELECT substr(p.content,1,600) FROM messages p WHERE p.session_id = s.id AND ${VISIBLE_PREVIEW_FILTER} ORDER BY p.id DESC LIMIT 1),''), char(10), ' '), char(31), ' ') ` +
     "FROM sessions s WHERE COALESCE(s.archived,0) = 0 AND s.source IN ('local','gui') " +
+    "AND COALESCE(s.title,'') NOT LIKE 'Archiv · %' " +
     "AND (s.title = '" +
     title +
     "' OR (s.source = 'gui' AND COALESCE(s.title,'') = '') " +
@@ -288,6 +291,73 @@ export async function readCanonicalChatWithInfo(
   return queryCanonicalWithInfo(dbPathForProfile(hermesHome, profile), title);
 }
 
+function sqlQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+/**
+ * Atomically rotates the canonical title ("Bot Chat" / "Privater Chat") onto `newSessionId`
+ * and renames any older session carrying that title to `archiveTitle`.
+ * This guarantees scheduled routines deliver into the new slim session instead of reviving
+ * an old multi-thousand-message chat.
+ */
+export async function rotateCanonicalChatTitle(
+  profile: string,
+  canonicalTitle: string,
+  newSessionId: string,
+  archiveTitle: string,
+  opts: { hermesHome?: string } = {}
+): Promise<boolean> {
+  if (!SAFE_PROFILE_NAME_RE.test(profile)) return false;
+  if (!(BOT_CHAT_TITLES as readonly string[]).includes(canonicalTitle)) return false;
+  if (!SESSION_ID_RE.test(newSessionId)) return false;
+  const safeArchive = archiveTitle.replace(/[\r\n\0]/g, " ").trim().slice(0, 120);
+  if (!safeArchive || safeArchive === canonicalTitle) return false;
+
+  const hermesHome = opts.hermesHome || process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
+  const dbPath = dbPathForProfile(hermesHome, profile);
+  if (!fs.existsSync(dbPath)) return false;
+
+  const sql =
+    "BEGIN IMMEDIATE; " +
+    `UPDATE sessions SET title = ${sqlQuote(safeArchive)} WHERE title = ${sqlQuote(canonicalTitle)} AND id <> ${sqlQuote(newSessionId)}; ` +
+    `UPDATE sessions SET title = ${sqlQuote(canonicalTitle)} WHERE id = ${sqlQuote(newSessionId)}; ` +
+    "COMMIT;";
+  try {
+    await execFileAsync("sqlite3", ["-cmd", ".timeout 5000", dbPath, sql], {
+      timeout: 6000,
+      maxBuffer: 4096,
+    });
+    canonicalIdCache.delete(`${dbPath}\0${canonicalTitle}`);
+    canonicalInfoCache.delete(`${dbPath}\0${canonicalTitle}`);
+    chatInfoCache.delete(`${dbPath}\0${newSessionId}`);
+    return true;
+  } catch (err) {
+    console.warn(
+      `[hermes-pocket] rotateCanonicalChatTitle failed for ${profile}:`,
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+async function readSmallJsonBody(req: IncomingMessage, maxBytes = 8192): Promise<Record<string, unknown> | null> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) return null;
+    chunks.push(buf);
+  }
+  try {
+    const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function handlePocketBotChatRoute(
   req: IncomingMessage,
   res: ServerResponse,
@@ -298,7 +368,29 @@ export async function handlePocketBotChatRoute(
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     res.end(JSON.stringify(payload));
   };
-  if ((req.method || "GET").toUpperCase() !== "GET") {
+  const method = (req.method || "GET").toUpperCase();
+  if (method === "POST") {
+    if (!isSameOriginRequest(req)) {
+      send(403, { error: "forbidden_origin" });
+      return true;
+    }
+    if (!(await verifyHermesSession(req, config))) {
+      send(401, { error: "unauthorized", detail: "Anmeldung bei Hermes erforderlich." });
+      return true;
+    }
+    const body = await readSmallJsonBody(req);
+    const profile = typeof body?.profile === "string" ? body.profile.trim() : "";
+    const sessionId = typeof body?.sessionId === "string" ? body.sessionId.trim() : "";
+    const title = typeof body?.title === "string" && body.title.trim() ? body.title.trim() : "Bot Chat";
+    const archiveTitle =
+      typeof body?.archiveTitle === "string" && body.archiveTitle.trim()
+        ? body.archiveTitle.trim()
+        : `Archiv · ${title} (${new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })})`;
+    const ok = await rotateCanonicalChatTitle(profile, title, sessionId, archiveTitle);
+    send(ok ? 200 : 400, ok ? { ok: true, profile, sessionId, title } : { error: "rotate_failed" });
+    return true;
+  }
+  if (method !== "GET") {
     send(405, { error: "method_not_allowed" });
     return true;
   }

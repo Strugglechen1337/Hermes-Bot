@@ -2439,26 +2439,36 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
     if (wsState === "connected") {
       try {
-        let created = await hermesWs.call<{
+        // Create untitled first so Hermes 1.0 never resolves back to an old "Bot Chat" session,
+        // then atomically rotate the canonical title in SQLite via BFF so crons follow the new chat.
+        const created = await hermesWs.call<{
           session_id: string;
           execution_generation?: number;
         }>("session.create", {
           profile: profile.name,
-          request_id: randomClientId("new"),
+          request_id: randomClientId("fresh"),
           source: "gui",
-          title: canonicalTitle,
         });
-        // Safety net: if gateway still resolved to the previous session ID, mint an untitled fresh session
-        if (previousSid && created.session_id === previousSid) {
-          created = await hermesWs.call<{
-            session_id: string;
-            execution_generation?: number;
-          }>("session.create", {
-            profile: profile.name,
-            request_id: randomClientId("fresh"),
-            source: "gui",
-          });
-        }
+        await Promise.all([
+          fetch("/api/pocket/bot-chat", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              profile: profile.name,
+              sessionId: created.session_id,
+              title: canonicalTitle,
+              archiveTitle: `Archiv · ${canonicalTitle} (${new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })})`,
+            }),
+          }).catch(() => null),
+          hermesWs
+            .call("session.title", {
+              session_id: created.session_id,
+              profile: profile.name,
+              title: canonicalTitle,
+            })
+            .catch(() => null),
+        ]);
         setActiveSessionId(created.session_id);
         setActiveTitle(canonicalTitle);
         setMainChatId(created.session_id); // the chat the user just started is now the main chat

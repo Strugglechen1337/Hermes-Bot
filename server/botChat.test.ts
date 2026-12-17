@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatTailSql, readCanonicalChatId, readChatTail } from "./botChat.js";
+import { chatTailSql, readCanonicalChatId, readChatTail, rotateCanonicalChatTitle } from "./botChat.js";
 
 describe("canonical bot chat lookup", () => {
   it("only accepts known titles and safe profile names and passes the right db path", async () => {
@@ -29,5 +29,15 @@ describe("chat tail for the unread check", () => {
   it("refuses unsafe profile names and session ids before touching the store", async () => {
     expect(await readChatTail("../etc", "local-1")).toBeNull();
     expect(await readChatTail("mika", "x' OR 1=1 --")).toBeNull();
+  });
+});
+
+describe("canonical title rotation", () => {
+  it("rejects invalid profiles, unknown canonical titles, unsafe session ids, and colliding archive titles", async () => {
+    expect(await rotateCanonicalChatTitle("../bad", "Bot Chat", "local-1", "Archiv")).toBe(false);
+    expect(await rotateCanonicalChatTitle("mika", "Not Canonical", "local-1", "Archiv")).toBe(false);
+    expect(await rotateCanonicalChatTitle("mika", "Bot Chat", "bad id; DROP TABLE", "Archiv")).toBe(false);
+    expect(await rotateCanonicalChatTitle("mika", "Bot Chat", "local-1", "Bot Chat")).toBe(false);
+    expect(await rotateCanonicalChatTitle("mika", "Bot Chat", "local-1", "   ")).toBe(false);
   });
 });

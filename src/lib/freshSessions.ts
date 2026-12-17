@@ -53,8 +53,20 @@ export async function startFreshSession(profileName: string, isPrivate: boolean)
   if (!created?.session_id || existingIds.has(created.session_id)) {
     throw new Error("Neue Session wurde nicht angelegt.");
   }
-  // Now persist the canonical title on the brand-new session so queryCanonicalId picks it first.
+  // Atomically rotate the canonical title in Hermes SQLite via BFF (so crons deliver into the new chat)
+  // and also notify Hermes WS/REST in parallel so in-memory caches stay in sync.
   await Promise.all([
+    fetch("/api/pocket/bot-chat", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        profile: profileName,
+        sessionId: created.session_id,
+        title: canonicalTitle,
+        archiveTitle: archived,
+      }),
+    }).catch(() => null),
     renameSession(created.session_id, canonicalTitle, profileName).catch(() => null),
     hermesWs
       .call("session.title", { session_id: created.session_id, profile: profileName, title: canonicalTitle })
