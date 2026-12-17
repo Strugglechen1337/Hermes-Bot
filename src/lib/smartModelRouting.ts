@@ -173,19 +173,19 @@ export function classifyBotModelTier(
     };
   }
 
-  if (isDefault || isFast) {
-    return {
-      tier: "fast",
-      tierLabel: "Sparsam · Schnell",
-      reason: "Perfekt für Mails, Kalender, Pakete & Hintergrund-Routinen – schont dein Abo-Limit maximal.",
-    };
-  }
-
   if (isComplexNonCoding) {
     return {
       tier: "balanced",
       tierLabel: "Gut & Sparsam",
       reason: "Sehr hohe Qualität für IT, Chef-Koordination & Recherche bei spürbar geringerem Verbrauch als Flaggschiff.",
+    };
+  }
+
+  if (isDefault || isFast) {
+    return {
+      tier: "fast",
+      tierLabel: "Sparsam · Schnell",
+      reason: "Perfekt für Mails, Kalender, Pakete & Hintergrund-Routinen – schont dein Abo-Limit maximal.",
     };
   }
 

@@ -2615,13 +2615,13 @@ export const App: React.FC = () => {
           icon={<Sparkles size={17} />}
           title="Smarte Modell-Zuweisung"
           status={
-            modelUpgrades.length > 0
-              ? `${modelUpgrades.length} neu`
+            smartOptimizationDiff.length > 0
+              ? `${smartOptimizationDiff.length} offen`
               : autoUpgradeModels
                 ? "Auto"
                 : "Aktuell"
           }
-          statusTone={modelUpgrades.length > 0 ? "warn" : autoUpgradeModels ? "ok" : ""}
+          statusTone={smartOptimizationDiff.length > 0 ? "warn" : autoUpgradeModels ? "ok" : ""}
         >
           <div style={{ marginBottom: 12 }}>
             <div style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
@@ -2700,28 +2700,6 @@ export const App: React.FC = () => {
               }}
             />
           </label>
-          {modelUpgrades.length > 0 && (
-            <div style={{ marginTop: 8 }}>
-              <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: 6 }}>
-                {modelUpgrades.map((u) => (
-                  <div key={u.profileName} style={{ marginBottom: 3 }}>
-                    <strong>{u.displayName}</strong>: {u.currentModel} →{" "}
-                    <span style={{ color: "var(--accent-send)" }}>{u.recommendation.model}</span>
-                  </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="btn sm primary"
-                disabled={applyingModelUpgrades}
-                onClick={() => void applyDetectedModelUpgrades(modelUpgrades)}
-              >
-                {applyingModelUpgrades
-                  ? "Verteile Modelle…"
-                  : `${modelUpgrades.length} Bot${modelUpgrades.length === 1 ? "" : "s"} jetzt aktualisieren`}
-              </button>
-            </div>
-          )}
           {modelUpgradeNote && (
             <p className="muted" style={{ margin: "8px 0 0", fontSize: "0.78rem", color: "var(--status-ok)" }}>
               ✅ {modelUpgradeNote}
