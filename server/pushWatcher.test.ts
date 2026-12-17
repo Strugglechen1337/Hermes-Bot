@@ -101,6 +101,38 @@ describe("pushWatcher", () => {
     expect(isNonNotifiableAssistantMessage({ id: 4, role: "assistant", content: "Gefunden!", session_source: "gui" })).toBe(false);
   });
 
+  it("notifies on Hermes 1.0 cron-delivered POCKET_PAGE user rows but ignores internal cron prompts", () => {
+    expect(
+      isNonNotifiableAssistantMessage({
+        id: 10,
+        role: "user",
+        session_source: "local",
+        session_title: "Bot Chat",
+        content:
+          "Guten Morgen! Heute ist Papiertonne. [POCKET_PAGE: dein-morgenueberblick-20261217 | Dein Morgenüberblick | Überblick]",
+      })
+    ).toBe(false);
+    expect(
+      isNonNotifiableAssistantMessage({
+        id: 11,
+        role: "user",
+        session_source: "local",
+        session_title: "Bot Chat",
+        content:
+          '[Cronjob "Morgenbriefing" output — scheduled job, not the user.] [POCKET_PAGE: lea-news | Lea News | News]',
+      })
+    ).toBe(true);
+    expect(
+      isNonNotifiableAssistantMessage({
+        id: 12,
+        role: "user",
+        session_source: "local",
+        session_title: "Bot Chat",
+        content: "Normale Nutzernachricht ohne Seite",
+      })
+    ).toBe(true);
+  });
+
   it("filters out subagent, silent, reaction-only, and internal gateway messages", () => {
     expect(
       isNonNotifiableAssistantMessage({

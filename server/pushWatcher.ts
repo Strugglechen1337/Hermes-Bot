@@ -183,9 +183,17 @@ export function isNonNotifiableAssistantMessage(row: WatchedDbMessageRow): boole
   const text = (row.content || "").trim();
   if (!text) return true;
 
-  // User-role rows are only notifiable when they are delivered Cronjob Responses in Bot Chat
+  // User-role rows are only notifiable when they are delivered Cronjob Responses
+  // or Hermes 1.0 cron-delivered briefings containing a [POCKET_PAGE: ...] card in Bot Chat.
   if (row.role === "user") {
-    return !/^Cronjob Response:\s*/i.test(text);
+    if (/^Cronjob Response:\s*/i.test(text)) return false;
+    if (
+      /\[POCKET_PAGE:[^\]]+\]/i.test(text) &&
+      !/^\[(?:Cronjob\s+"|IMPORTANT:|CONTEXT COMPACTION\b|PRIOR CONTEXT\b)/i.test(text)
+    ) {
+      return false;
+    }
+    return true;
   }
 
   if (/^(?:\[SILENT\]|NO_REPLY)$/i.test(text)) return true;
@@ -413,7 +421,7 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
         try {
           rows = await queryDb(
             target.dbPath,
-            `SELECT m.id, m.session_id, m.role, substr(COALESCE(m.content,''), 1, 4000) AS content, m.timestamp, s.source AS session_source, s.title AS session_title, (SELECT substr(COALESCE(u.content,''), 1, 1000) FROM messages u WHERE u.session_id = m.session_id AND u.role = 'user' AND u.id < m.id ORDER BY u.id DESC LIMIT 1) AS prev_user_content FROM messages m LEFT JOIN sessions s ON s.id = m.session_id WHERE m.id > ${safeLastId} AND (m.role = 'assistant' OR (m.role = 'user' AND m.content LIKE 'Cronjob Response:%')) ORDER BY m.id ASC LIMIT 20;`
+            `SELECT m.id, m.session_id, m.role, substr(COALESCE(m.content,''), 1, 4000) AS content, m.timestamp, s.source AS session_source, s.title AS session_title, (SELECT substr(COALESCE(u.content,''), 1, 1000) FROM messages u WHERE u.session_id = m.session_id AND u.role = 'user' AND u.id < m.id ORDER BY u.id DESC LIMIT 1) AS prev_user_content FROM messages m LEFT JOIN sessions s ON s.id = m.session_id WHERE m.id > ${safeLastId} AND (m.role = 'assistant' OR (m.role = 'user' AND (m.content LIKE 'Cronjob Response:%' OR m.content LIKE '%[POCKET_PAGE:%'))) ORDER BY m.id ASC LIMIT 20;`
           );
         } catch {
           // Do not advance lastMtimeMs on transient SQLite errors so the next poll retries
