@@ -2588,7 +2588,8 @@ a {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 96px;
+  min-width: 96px;
+  max-width: 152px;
 }
 
 .bot-showcase-btn {
@@ -2660,7 +2661,7 @@ a {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-secondary);
-  max-width: 96px;
+  max-width: 144px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4502,7 +4503,7 @@ a {
 .work-note.work-user { color: var(--accent-send); }
 .work-note.work-bot { color: var(--status-ok); }
 .work-note.work-routine { color: var(--accent-indigo); }
-.bot-showcase-btn .work-note { display: block; margin-top: 2px; }
+.bot-showcase-btn .work-note { display: block; margin-top: 2px; max-width: 148px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The chief bot keeps a calm white ring + star so the orange ring only ever means "working for you" */
 .bot-showcase-btn.is-chief .avatar.xl { box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(255, 255, 255, 0.22); }
 
