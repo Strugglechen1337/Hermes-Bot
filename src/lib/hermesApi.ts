@@ -1517,6 +1517,7 @@ export interface FeedResponseDto {
   preferences: string[];
   unreadCount: number;
   lastVisitedAt: number;
+  refreshing: boolean;
 }
 
 export async function fetchFeed(): Promise<FeedResponseDto> {
@@ -1526,7 +1527,15 @@ export async function fetchFeed(): Promise<FeedResponseDto> {
     preferences: Array.isArray(data.preferences) ? data.preferences : [],
     unreadCount: typeof data.unreadCount === "number" ? data.unreadCount : 0,
     lastVisitedAt: typeof data.lastVisitedAt === "number" ? data.lastVisitedAt : 0,
+    refreshing: Boolean(data.refreshing),
   };
+}
+
+export async function triggerFeedRefresh(): Promise<{ ok: boolean; refreshing: boolean }> {
+  return requestJson<{ ok: boolean; refreshing: boolean }>("/api/pocket/feed/refresh", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
 }
 
 export async function toggleFeedLike(id: string, liked: boolean): Promise<void> {

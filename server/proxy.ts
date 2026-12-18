@@ -902,7 +902,7 @@ export async function handleHermesHttpProxy(
     return handlePocketBotChatRoute(req, res, config, parsedUrl);
   }
 
-  if (pathname === "/api/pocket/feed") {
+  if (pathname === "/api/pocket/feed" || pathname === "/api/pocket/feed/refresh") {
     return handlePocketFeedRoute(req, res, config, parsedUrl);
   }
 

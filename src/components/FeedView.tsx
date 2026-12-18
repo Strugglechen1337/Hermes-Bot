@@ -25,6 +25,7 @@ import {
   markFeedSeen,
   removeFeedPreference,
   toggleFeedLike,
+  triggerFeedRefresh,
   type FeedCategoryDto,
   type FeedItemDto,
 } from "../lib/hermesApi";
@@ -93,6 +94,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [preferences, setPreferences] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [curating, setCurating] = useState(false);
   const [filter, setFilter] = useState<FeedFilter>("all");
   const [wishInput, setWishInput] = useState("");
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
@@ -108,6 +110,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
         const res = await fetchFeed();
         setItems(res.items);
         setPreferences(res.preferences);
+        setCurating(res.refreshing);
         onFeedUnreadChange?.(0);
         void markFeedSeen().catch(() => undefined);
       } catch {
@@ -123,6 +126,21 @@ export const FeedView: React.FC<FeedViewProps> = ({
   useEffect(() => {
     void loadFeed(false);
   }, [loadFeed]);
+
+  // While Nova curates new cards silently in the background, poll every 4s until finished
+  useEffect(() => {
+    if (!curating) return;
+    const timer = window.setInterval(() => {
+      void fetchFeed()
+        .then((res) => {
+          setItems(res.items);
+          setPreferences(res.preferences);
+          if (!res.refreshing) setCurating(false);
+        })
+        .catch(() => undefined);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [curating]);
 
   const filteredItems = useMemo(() => {
     if (filter === "all") return items;
@@ -177,14 +195,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
     }
   };
 
-  const handleRequestFreshFeed = () => {
-    const targetBot = profileMap.has("nova-chief") ? "nova-chief" : profiles[0]?.name || "default";
-    const wishNote =
-      preferences.length > 0 ? ` Berücksichtige dabei besonders meine Wünsche: ${preferences.join(", ")}.` : "";
-    onStartBotWithPrompt(
-      targetBot,
-      `Stelle mir bitte 4–5 frische, wirklich nützliche Karten für meinen Feed zusammen (Wochenend-Tipps rund um Lemgo/OWL, wichtige lokale Infos und proaktive Vorschläge zu anstehenden Terminen/Aufgaben) und veröffentliche jede Karte direkt mit ~/hermes-pocket/bin/publish-feed.${wishNote}`
-    );
+  const handleRequestFreshFeed = async () => {
+    if (curating) return;
+    setCurating(true);
+    try {
+      await triggerFeedRefresh();
+    } catch {
+      setCurating(false);
+    }
   };
 
   return (
@@ -208,9 +226,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
           <button
             type="button"
             className="btn sm primary"
-            onClick={handleRequestFreshFeed}
+            disabled={curating}
+            onClick={() => void handleRequestFreshFeed()}
           >
-            <Wand2 size={14} /> Neu füllen
+            <Wand2 size={14} className={curating ? "spin" : ""} /> {curating ? "Fülle Feed…" : "Neu füllen"}
           </button>
         </div>
       </div>
@@ -276,8 +295,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
               ? "Nova und dein Bot-Team sammeln hier Wochenend-Tipps, lokale Neuigkeiten und proaktive Ideen aus deinem Alltag."
               : "Wähle eine andere Kategorie oder lass Nova frische Karten zusammenstellen."}
           </p>
-          <button type="button" className="btn primary sm" onClick={handleRequestFreshFeed}>
-            <Wand2 size={15} /> Feed jetzt mit Nova füllen
+          <button type="button" className="btn primary sm" disabled={curating} onClick={() => void handleRequestFreshFeed()}>
+            <Wand2 size={15} className={curating ? "spin" : ""} /> {curating ? "Nova sammelt Tipps im Hintergrund…" : "Feed jetzt still füllen"}
           </button>
         </div>
       ) : (

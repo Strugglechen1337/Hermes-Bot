@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import os from "node:os";
 import path from "node:path";
 import type { ServerConfig } from "./config.js";
 import { getPushDataDir, isBotPrivateOnServer, verifyHermesSession } from "./push.js";
@@ -58,6 +60,73 @@ const SAFE_BOT_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const MAX_FEED_ITEMS = 60;
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+let feedRefreshRunning = false;
+let feedRefreshStartedAt = 0;
+
+function resolveHermesBinary(): string {
+  const candidates = [
+    process.env.HERMES_BIN?.trim(),
+    path.join(os.homedir(), ".local", "bin", "hermes"),
+    "/usr/local/bin/hermes",
+    "hermes",
+  ].filter((x): x is string => Boolean(x));
+  for (const bin of candidates) {
+    if (bin === "hermes" || fs.existsSync(bin)) return bin;
+  }
+  return "hermes";
+}
+
+function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
+  const now = Date.now();
+  if (feedRefreshRunning && now - feedRefreshStartedAt < 180_000) {
+    return false;
+  }
+  feedRefreshRunning = true;
+  feedRefreshStartedAt = now;
+
+  const hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
+  const novaDir = path.join(hermesHome, "profiles", "nova-chief");
+  const hasNova = fs.existsSync(novaDir);
+  const store = loadFeedStore(dataDir);
+  const wishNote =
+    store.preferences.length > 0
+      ? ` Berücksichtige besonders diese Nutzer-Wünsche: ${store.preferences.join(", ")}.`
+      : "";
+  const prompt =
+    "Kuratiere sparsam 3 bis 5 wirklich nützliche, abwechslungsreiche Karten für den persönlichen Feed " +
+    "(komplett still im Hintergrund, kein Push). Lies kurz `/home/marcel/hermes-pocket/.data/feed.json` " +
+    "(Wünsche, Favoriten, bereits vorhandene Titel – keine Duplikate), nutze vorhandene Bot-Stände " +
+    "(Lea-News, Lena-Kalender, Mika-Übergaben) sowie aktuelle Wochenend-/Lokal-Tipps rund um Lemgo/OWL " +
+    "und veröffentliche jede Karte einzeln mit `/home/marcel/hermes-pocket/bin/publish-feed` " +
+    "(--bot, --category, --title, --body, optional --badge, --box-title, --box-sub, --tone, --action, --prompt, --url)." +
+    wishNote +
+    " Antworte am Ende nur mit [SILENT].";
+
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  if (hasNova) {
+    env.HERMES_PROFILE = "nova-chief";
+    env.HERMES_HOME = novaDir;
+  } else {
+    env.HERMES_HOME = hermesHome;
+  }
+
+  const bin = resolveHermesBinary();
+  execFile(
+    bin,
+    ["chat", "--model", "gpt-6-luna", "-q", prompt, "-Q", "--source", "oneshot"],
+    { timeout: 150_000, maxBuffer: 1024 * 1024, env },
+    (err) => {
+      feedRefreshRunning = false;
+      if (err) {
+        console.warn("[hermes-pocket] silent feed refresh finished with error:", err.message.slice(0, 160));
+      } else {
+        console.log("[hermes-pocket] silent feed refresh ok");
+      }
+    }
+  );
+  return true;
+}
 
 function feedFilePath(dataDir = getPushDataDir()): string {
   return path.join(dataDir, "feed.json");
@@ -241,8 +310,28 @@ export async function handlePocketFeedRoute(
   config: ServerConfig,
   parsedUrl: URL
 ): Promise<boolean> {
-  if (parsedUrl.pathname !== "/api/pocket/feed") return false;
+  if (parsedUrl.pathname !== "/api/pocket/feed" && parsedUrl.pathname !== "/api/pocket/feed/refresh") {
+    return false;
+  }
   const method = (req.method || "GET").toUpperCase();
+
+  if (parsedUrl.pathname === "/api/pocket/feed/refresh") {
+    if (method !== "POST") {
+      sendJson(res, 405, { error: "method_not_allowed" });
+      return true;
+    }
+    if (!isSameOriginRequest(req)) {
+      sendJson(res, 403, { error: "forbidden_origin" });
+      return true;
+    }
+    if (!(await verifyHermesSession(req, config))) {
+      sendJson(res, 401, { error: "unauthorized", detail: "Anmeldung bei Hermes erforderlich." });
+      return true;
+    }
+    const started = triggerSilentFeedRefresh();
+    sendJson(res, 200, { ok: true, started, refreshing: true });
+    return true;
+  }
 
   // Bots publish locally via bin/publish-feed using X-Pocket-Push-Token
   if (method === "POST" && hasValidLocalBotToken(req)) {
@@ -280,6 +369,7 @@ export async function handlePocketFeedRoute(
       preferences: store.preferences,
       unreadCount,
       lastVisitedAt: store.lastVisitedAt || 0,
+      refreshing: feedRefreshRunning && Date.now() - feedRefreshStartedAt < 180_000,
     });
     return true;
   }
