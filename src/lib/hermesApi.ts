@@ -1518,6 +1518,9 @@ export interface FeedResponseDto {
   unreadCount: number;
   lastVisitedAt: number;
   refreshing: boolean;
+  lastRefreshAt?: number;
+  lastRefreshAdded?: number;
+  lastRefreshError?: string | null;
 }
 
 export async function fetchFeed(): Promise<FeedResponseDto> {
@@ -1528,6 +1531,9 @@ export async function fetchFeed(): Promise<FeedResponseDto> {
     unreadCount: typeof data.unreadCount === "number" ? data.unreadCount : 0,
     lastVisitedAt: typeof data.lastVisitedAt === "number" ? data.lastVisitedAt : 0,
     refreshing: Boolean(data.refreshing),
+    lastRefreshAt: typeof data.lastRefreshAt === "number" ? data.lastRefreshAt : 0,
+    lastRefreshAdded: typeof data.lastRefreshAdded === "number" ? data.lastRefreshAdded : 0,
+    lastRefreshError: typeof data.lastRefreshError === "string" ? data.lastRefreshError : null,
   };
 }
 

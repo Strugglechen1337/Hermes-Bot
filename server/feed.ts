@@ -5,7 +5,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { ServerConfig } from "./config.js";
-import { getPushDataDir, isBotPrivateOnServer, verifyHermesSession } from "./push.js";
+import {
+  dispatchPushNotification,
+  getPushDataDir,
+  isBotPrivateOnServer,
+  isClientCurrentlyForeground,
+  verifyHermesSession,
+} from "./push.js";
 import { isSameOriginRequest } from "./security.js";
 
 export type FeedCategory =
@@ -63,6 +69,9 @@ const DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 let feedRefreshRunning = false;
 let feedRefreshStartedAt = 0;
+let feedLastRefreshAt = 0;
+let feedLastRefreshAdded = 0;
+let feedLastRefreshError: string | null = null;
 
 function resolveHermesBinary(): string {
   const candidates = [
@@ -112,16 +121,31 @@ function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
   }
 
   const bin = resolveHermesBinary();
+  const beforeIds = new Set(store.items.map((it) => it.id));
+  feedLastRefreshError = null;
   execFile(
     bin,
     ["chat", "--model", "gpt-6-luna", "-q", prompt, "-Q", "--source", "oneshot"],
     { timeout: 150_000, maxBuffer: 1024 * 1024, env },
     (err) => {
       feedRefreshRunning = false;
+      feedLastRefreshAt = Date.now();
+      const afterStore = loadFeedStore(dataDir);
+      const added = afterStore.items.filter((it) => !it.dismissed && !beforeIds.has(it.id)).length;
+      feedLastRefreshAdded = added;
       if (err) {
+        feedLastRefreshError = err.message.slice(0, 120);
         console.warn("[hermes-pocket] silent feed refresh finished with error:", err.message.slice(0, 160));
       } else {
-        console.log("[hermes-pocket] silent feed refresh ok");
+        console.log(`[hermes-pocket] silent feed refresh ok (added=${added})`);
+        if (added > 0 && !isClientCurrentlyForeground()) {
+          void dispatchPushNotification({
+            title: "✨ Feed aktualisiert",
+            body: `${added} neue ${added === 1 ? "Karte" : "Karten"} in deinem Feed bereit.`,
+            tag: "hermes-feed-refresh",
+            url: "/?tab=feed",
+          }).catch(() => undefined);
+        }
       }
     }
   );
@@ -370,6 +394,9 @@ export async function handlePocketFeedRoute(
       unreadCount,
       lastVisitedAt: store.lastVisitedAt || 0,
       refreshing: feedRefreshRunning && Date.now() - feedRefreshStartedAt < 180_000,
+      lastRefreshAt: feedLastRefreshAt,
+      lastRefreshAdded: feedLastRefreshAdded,
+      lastRefreshError: feedLastRefreshError,
     });
     return true;
   }

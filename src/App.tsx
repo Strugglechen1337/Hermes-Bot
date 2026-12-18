@@ -959,9 +959,19 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!user) return;
-    void fetchFeed()
-      .then((res) => setFeedUnreadCount(res.unreadCount))
-      .catch(() => undefined);
+    const pollFeedBadge = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetchFeed()
+        .then((res) => setFeedUnreadCount(res.unreadCount))
+        .catch(() => undefined);
+    };
+    pollFeedBadge();
+    const timer = window.setInterval(pollFeedBadge, 60_000);
+    document.addEventListener("visibilitychange", pollFeedBadge);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", pollFeedBadge);
+    };
   }, [user]);
 
   // Approvals: loaded on start (once authenticated), when the app comes back to the front and every 30 s.
