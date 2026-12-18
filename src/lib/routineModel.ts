@@ -113,16 +113,19 @@ export interface RoutineModelRecommendation {
 }
 
 const HIGH_FREQ_SCHEDULE_RE =
-  /(?:every\s+(?:[1-9]|[1-5]\d|60)\s*m\b|\*\/(?:[1-9]|[1-5]\d)\s+\*|every\s+1\s*h\b)/i;
+  /(?:every\s+(?:[1-9]|[1-5]\d|60)\s*m\b|\*\/(?:[1-9]|[1-5]\d)\s+\*|every\s+[1-3]\s*h\b|\d+\s+\*\/[1-3]\s+\*)/i;
 
 const COMPLEX_ROUTINE_RE =
-  /(sicherheitslück|it-lück|security|\bcve\b|schwachstell|debug|fehleranalyse|prognose|abrechnung|\bcode\b|programmier|architekt|strategie|wartung|deep\s*dive|tiefenanalyse|vergleichsanalyse)/i;
+  /(sicherheitslück|schwachstell|debug|fehleranalyse|prognose|abrechnung|\bcode\b|programmier|architekt|strategie|deep\s*dive|tiefenanalyse|vergleichsanalyse)/i;
+
+const ALWAYS_FAST_ROUTINE_RE =
+  /(erinnerung|geburtstag|hochzeitstag|urlaubstag|krankenkassenkarte|publish-feed|\bfeed\b|kalender|arbeitskalender|export-erinnerung|regenradar|retention|backupwächter|auto-update\s*report|credits\s*prüfen|speicherwachstum)/i;
 
 const BALANCED_ROUTINE_RE =
-  /(briefing|morgenüberblick|tagesüberblick|wochenvorschau|eilmeldung|\bnews\b|nachrichten|angebot|preiswächter|\bdeal\b|\brewe\b|\bcombi\b|einkauf|browser|recherche|cookidoo|wochenmenü|unternehmung|radar|musik|youtube|second-brain)/i;
+  /(briefing|tagesüberblick|wochenvorschau|eilmeldung|\bnews\b|nachrichten|angebot|preiswächter|\bdeal\b|\brewe\b|\bcombi\b|einkauf|browser|recherche|cookidoo|wochenmenü|unternehmung|radar|musik|youtube|second-brain)/i;
 
 const FAST_ROUTINE_RE =
-  /(erinnerung|geburtstag|hochzeitstag|urlaubstag|krankenkassenkarte|abfahrt|kalender|termin|e-?mail|\bmail\b|triage|paket|\bdhl\b|zählerstand|zählerständ|regenradar|wetter|backup|healthcheck|wächter|retention|export|speicherwachstum|credits|check|prüf|status)/i;
+  /(abfahrt|termin|e-?mail|\bmail\b|triage|paket|\bdhl\b|zählerstand|zählerständ|wetter|backup|healthcheck|wächter|export|check|prüf|status)/i;
 
 /**
  * Analyzes a routine's name, prompt, schedule frequency, and recent 7-day usage
@@ -151,6 +154,13 @@ export function recommendRoutineModelTier(input: {
     return {
       tier: "fast",
       reason: "Läuft sehr häufig – Luna spart hier am meisten Kontingent.",
+    };
+  }
+
+  if (ALWAYS_FAST_ROUTINE_RE.test(input.name || "") || /publish-feed/i.test(input.prompt || "")) {
+    return {
+      tier: "fast",
+      reason: "Kalender-, Erinnerungs- oder Feed-Routine – Luna erledigt das schnell und extrem sparsam.",
     };
   }
 
