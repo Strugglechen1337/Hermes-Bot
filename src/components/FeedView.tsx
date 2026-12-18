@@ -1,0 +1,390 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  BellRing,
+  Calendar,
+  Compass,
+  ExternalLink,
+  Heart,
+  Lightbulb,
+  Mail,
+  MapPin,
+  MessageCircle,
+  RefreshCw,
+  ShoppingBag,
+  Sparkles,
+  Wand2,
+  X,
+} from "lucide-react";
+import type { HermesProfile } from "../../shared/types";
+import { getBotVisual } from "../lib/botTheme";
+import { formatRelativeTime } from "../lib/format";
+import {
+  addFeedPreference,
+  dismissFeedItem,
+  fetchFeed,
+  markFeedSeen,
+  removeFeedPreference,
+  toggleFeedLike,
+  type FeedCategoryDto,
+  type FeedItemDto,
+} from "../lib/hermesApi";
+
+interface FeedViewProps {
+  profiles: HermesProfile[];
+  onStartBotWithPrompt: (botName: string, prompt: string) => void;
+  onFeedUnreadChange?: (count: number) => void;
+}
+
+type FeedFilter = "all" | "weekend" | "local" | "calendar" | "idea" | "liked";
+
+const FILTER_TABS: { id: FeedFilter; label: string }[] = [
+  { id: "all", label: "Alle" },
+  { id: "weekend", label: "Wochenende" },
+  { id: "local", label: "Lokal" },
+  { id: "calendar", label: "Kalender" },
+  { id: "idea", label: "Ideen" },
+  { id: "liked", label: "Favoriten" },
+];
+
+function categoryIcon(cat: FeedCategoryDto): React.ReactNode {
+  switch (cat) {
+    case "weekend":
+      return <Compass size={16} />;
+    case "local":
+      return <MapPin size={16} />;
+    case "calendar":
+      return <Calendar size={16} />;
+    case "mail":
+      return <Mail size={16} />;
+    case "deal":
+      return <ShoppingBag size={16} />;
+    case "alert":
+      return <BellRing size={16} />;
+    default:
+      return <Lightbulb size={16} />;
+  }
+}
+
+function categoryLabel(cat: FeedCategoryDto): string {
+  switch (cat) {
+    case "weekend":
+      return "Wochenende";
+    case "local":
+      return "Lokal";
+    case "calendar":
+      return "Kalender";
+    case "mail":
+      return "Mails";
+    case "deal":
+      return "Angebote";
+    case "alert":
+      return "Hinweis";
+    default:
+      return "Idee";
+  }
+}
+
+export const FeedView: React.FC<FeedViewProps> = ({
+  profiles,
+  onStartBotWithPrompt,
+  onFeedUnreadChange,
+}) => {
+  const [items, setItems] = useState<FeedItemDto[]>([]);
+  const [preferences, setPreferences] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<FeedFilter>("all");
+  const [wishInput, setWishInput] = useState("");
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [justLikedId, setJustLikedId] = useState<string | null>(null);
+
+  const profileMap = useMemo(() => new Map(profiles.map((p) => [p.name, p])), [profiles]);
+
+  const loadFeed = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      else setRefreshing(true);
+      try {
+        const res = await fetchFeed();
+        setItems(res.items);
+        setPreferences(res.preferences);
+        onFeedUnreadChange?.(0);
+        void markFeedSeen().catch(() => undefined);
+      } catch {
+        // ignore transient network errors
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [onFeedUnreadChange]
+  );
+
+  useEffect(() => {
+    void loadFeed(false);
+  }, [loadFeed]);
+
+  const filteredItems = useMemo(() => {
+    if (filter === "all") return items;
+    if (filter === "liked") return items.filter((it) => it.liked);
+    if (filter === "idea") return items.filter((it) => it.category === "idea" || it.category === "deal" || it.category === "mail" || it.category === "alert");
+    return items.filter((it) => it.category === filter);
+  }, [filter, items]);
+
+  const handleLike = async (item: FeedItemDto) => {
+    const next = !item.liked;
+    setItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, liked: next } : it)));
+    if (next) {
+      setJustLikedId(item.id);
+      window.setTimeout(() => setJustLikedId((cur) => (cur === item.id ? null : cur)), 650);
+    }
+    try {
+      await toggleFeedLike(item.id, next);
+    } catch {
+      setItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, liked: !next } : it)));
+    }
+  };
+
+  const handleDismiss = async (id: string) => {
+    setItems((prev) => prev.filter((it) => it.id !== id));
+    try {
+      await dismissFeedItem(id);
+    } catch {
+      void loadFeed(true);
+    }
+  };
+
+  const handleAddWish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = wishInput.trim();
+    if (!clean) return;
+    setWishInput("");
+    try {
+      const updated = await addFeedPreference(clean);
+      setPreferences(updated);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRemoveWish = async (topic: string) => {
+    setPreferences((prev) => prev.filter((p) => p !== topic));
+    try {
+      const updated = await removeFeedPreference(topic);
+      setPreferences(updated);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRequestFreshFeed = () => {
+    const targetBot = profileMap.has("nova-chief") ? "nova-chief" : profiles[0]?.name || "default";
+    const wishNote =
+      preferences.length > 0 ? ` Berücksichtige dabei besonders meine Wünsche: ${preferences.join(", ")}.` : "";
+    onStartBotWithPrompt(
+      targetBot,
+      `Stelle mir bitte 4–5 frische, wirklich nützliche Karten für meinen Feed zusammen (Wochenend-Tipps rund um Lemgo/OWL, wichtige lokale Infos und proaktive Vorschläge zu anstehenden Terminen/Aufgaben) und veröffentliche jede Karte direkt mit ~/hermes-pocket/bin/publish-feed.${wishNote}`
+    );
+  };
+
+  return (
+    <div className="feed-view">
+      <div className="feed-header">
+        <div className="feed-header-title">
+          <Sparkles size={20} className="feed-header-icon" />
+          <h1>Feed</h1>
+        </div>
+        <div className="feed-header-actions">
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => void loadFeed(true)}
+            disabled={refreshing}
+            aria-label="Feed neu laden"
+            title="Feed neu laden"
+          >
+            <RefreshCw size={15} className={refreshing ? "spin" : ""} />
+          </button>
+          <button
+            type="button"
+            className="btn sm primary"
+            onClick={handleRequestFreshFeed}
+          >
+            <Wand2 size={14} /> Neu füllen
+          </button>
+        </div>
+      </div>
+
+      <form className="feed-wish-form" onSubmit={handleAddWish}>
+        <input
+          type="text"
+          className="feed-wish-input"
+          value={wishInput}
+          onChange={(e) => setWishInput(e.target.value)}
+          placeholder="Thema für deinen Feed wünschen (z. B. Wochenendtipps OWL)…"
+          maxLength={140}
+        />
+        {wishInput.trim() && (
+          <button type="submit" className="btn sm primary">
+            Merken
+          </button>
+        )}
+      </form>
+
+      {preferences.length > 0 && (
+        <div className="feed-wish-chips">
+          {preferences.map((pref) => (
+            <span key={pref} className="feed-wish-chip">
+              <span>{pref}</span>
+              <button
+                type="button"
+                aria-label={`Wunsch ${pref} entfernen`}
+                onClick={() => void handleRemoveWish(pref)}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="feed-filters" role="tablist" aria-label="Feed-Kategorien">
+        {FILTER_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={filter === t.id}
+            className={`chip${filter === t.id ? " selected" : ""}`}
+            onClick={() => setFilter(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="empty-state">
+          <p>Lade deinen Feed…</p>
+        </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="empty-state feed-empty">
+          <Sparkles size={30} style={{ color: "var(--accent-send)", marginBottom: 8 }} />
+          <h3>{filter === "all" ? "Dein Feed ist noch leer" : "Keine Karten in dieser Kategorie"}</h3>
+          <p className="muted">
+            {filter === "all"
+              ? "Nova und dein Bot-Team sammeln hier Wochenend-Tipps, lokale Neuigkeiten und proaktive Ideen aus deinem Alltag."
+              : "Wähle eine andere Kategorie oder lass Nova frische Karten zusammenstellen."}
+          </p>
+          <button type="button" className="btn primary sm" onClick={handleRequestFreshFeed}>
+            <Wand2 size={15} /> Feed jetzt mit Nova füllen
+          </button>
+        </div>
+      ) : (
+        <div className="feed-list">
+          {filteredItems.map((item) => {
+            const prof = profileMap.get(item.bot);
+            const botLabel = prof ? getBotVisual(prof).label : item.bot;
+            const targetBot = prof ? prof.name : profileMap.has("nova-chief") ? "nova-chief" : profiles[0]?.name || "default";
+            const discussText =
+              item.discussPrompt ||
+              `Lass uns kurz über diesen Feed-Hinweis sprechen: „${item.title}“ – ${item.body}`;
+            return (
+              <article key={item.id} className={`feed-card cat-${item.category}`}>
+                <div className="feed-card-head">
+                  <span className={`feed-cat-icon cat-${item.category}`}>{categoryIcon(item.category)}</span>
+                  <div className="feed-card-meta">
+                    <span className="feed-cat-name">{categoryLabel(item.category)}</span>
+                    <span className="feed-meta-dot">·</span>
+                    <span className="feed-bot-name">{botLabel}</span>
+                    <span className="feed-meta-dot">·</span>
+                    <span className="feed-time">{formatRelativeTime(item.createdAt)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="feed-dismiss-btn"
+                    aria-label="Karte ausblenden"
+                    title="Ausblenden"
+                    onClick={() => void handleDismiss(item.id)}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <h2 className="feed-card-title">{item.title}</h2>
+                <p className="feed-card-body">{item.body}</p>
+
+                {item.imageUrl && !brokenImages[item.id] && (
+                  <div className="feed-card-img-wrap">
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      loading="lazy"
+                      onError={() => setBrokenImages((prev) => ({ ...prev, [item.id]: true }))}
+                    />
+                  </div>
+                )}
+
+                {item.highlight && (
+                  <div className={`feed-highlight-box tone-${item.highlight.tone || "info"}`}>
+                    {item.highlight.badge && (
+                      <span className="feed-highlight-badge">{item.highlight.badge}</span>
+                    )}
+                    <div className="feed-highlight-title">{item.highlight.title}</div>
+                    {item.highlight.subtitle && (
+                      <div className="feed-highlight-sub">{item.highlight.subtitle}</div>
+                    )}
+                  </div>
+                )}
+
+                <div className="feed-card-footer">
+                  <button
+                    type="button"
+                    className={`feed-action-btn like${item.liked ? " active" : ""}${justLikedId === item.id ? " just-liked" : ""}`}
+                    aria-label={item.liked ? "Favorit entfernen" : "Gefällt mir"}
+                    onClick={() => void handleLike(item)}
+                  >
+                    <Heart size={16} fill={item.liked ? "currentColor" : "none"} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="feed-action-btn"
+                    onClick={() => onStartBotWithPrompt(targetBot, discussText)}
+                  >
+                    <MessageCircle size={15} />
+                    <span>Diskutieren</span>
+                  </button>
+
+                  {item.actionPrompt && (
+                    <button
+                      type="button"
+                      className="feed-action-btn primary"
+                      onClick={() => onStartBotWithPrompt(targetBot, item.actionPrompt!)}
+                    >
+                      <Wand2 size={15} />
+                      <span>{item.actionLabel || "Los geht's"}</span>
+                    </button>
+                  )}
+
+                  {item.sourceUrl && (
+                    <a
+                      href={item.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="feed-source-link"
+                      aria-label="Quelle öffnen"
+                      title="Quelle öffnen"
+                    >
+                      <ExternalLink size={15} />
+                    </a>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

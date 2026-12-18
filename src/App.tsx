@@ -46,6 +46,9 @@ const AiProvidersSheet = lazy(() =>
 const ConnectorsView = lazy(() =>
   import("./components/ConnectorsView").then((m) => ({ default: m.ConnectorsView }))
 );
+const FeedView = lazy(() =>
+  import("./components/FeedView").then((m) => ({ default: m.FeedView }))
+);
 const CredentialVaultSheet = lazy(() =>
   import("./components/CredentialVaultSheet").then((m) => ({ default: m.CredentialVaultSheet }))
 );
@@ -100,6 +103,7 @@ import {
   fetchSessions,
   fetchBotChatSummary,
   fetchBotChatSummaries,
+  fetchFeed,
   fetchShortcutConfig,
   fetchStatus,
   logout,
@@ -184,10 +188,11 @@ import {
 } from "./lib/unreadStore";
 import { useVisualViewport } from "./lib/useVisualViewport";
 
-type TabKey = "bots" | "groups" | "routines" | "connectors";
+type TabKey = "bots" | "feed" | "groups" | "routines" | "connectors";
 
 const TAB_TITLES: Record<TabKey, string> = {
   bots: "Hermes Bots",
+  feed: "Feed",
   groups: "Gruppen",
   routines: "Routinen",
   connectors: "Connectoren",
@@ -203,6 +208,7 @@ export const App: React.FC = () => {
   const [wsState, setWsState] = useState<WsConnectionState>("disconnected");
 
   const [tab, setTab] = useState<TabKey>("bots");
+  const [feedUnreadCount, setFeedUnreadCount] = useState(0);
   const [selectedBotName, setSelectedBotName] = useState<string | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [createBotTrigger, setCreateBotTrigger] = useState(0);
@@ -946,6 +952,13 @@ export const App: React.FC = () => {
     },
     [markBotRead]
   );
+
+  useEffect(() => {
+    if (!user) return;
+    void fetchFeed()
+      .then((res) => setFeedUnreadCount(res.unreadCount))
+      .catch(() => undefined);
+  }, [user]);
 
   // Approvals: loaded on start (once authenticated), when the app comes back to the front and every 30 s.
   const loadApprovals = useCallback(() => {
@@ -1780,6 +1793,26 @@ export const App: React.FC = () => {
 
       <button
         type="button"
+        className={`tabbar-item ${tab === "feed" ? "active" : ""}`}
+        aria-label={feedUnreadCount > 0 ? `Feed (${feedUnreadCount} neue Tipps)` : "Feed"}
+        onClick={() => {
+          setTab("feed");
+          setFeedUnreadCount(0);
+        }}
+      >
+        <span className="tabbar-icon-wrap">
+          <Sparkles size={20} />
+          {feedUnreadCount > 0 && (
+            <span className="tabbar-badge" aria-hidden="true">
+              {formatBadgeCount(feedUnreadCount)}
+            </span>
+          )}
+        </span>
+        <span>Feed</span>
+      </button>
+
+      <button
+        type="button"
         className={`tabbar-item ${tab === "groups" ? "active" : ""}`}
         aria-label={
           groupUnreadRoomCount > 0
@@ -2100,6 +2133,15 @@ export const App: React.FC = () => {
                   onOpenPrivateVault={() => setShowVaultSheet(true)}
                   onOpenConnectors={() => setTab("connectors")}
                 />
+              )}
+              {tab === "feed" && (
+                <Suspense fallback={<div className="empty-state"><p>Lade Feed…</p></div>}>
+                  <FeedView
+                    profiles={publicProfiles}
+                    onStartBotWithPrompt={handleForwardToBot}
+                    onFeedUnreadChange={setFeedUnreadCount}
+                  />
+                </Suspense>
               )}
               {tab === "groups" && (
                 <Suspense fallback={<div className="empty-state"><p>Lade Gruppen…</p></div>}>

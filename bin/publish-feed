@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Publish a curated Feed card into Hermes Bots via the local loopback BFF."""
+import argparse
+import json
+import os
+import sys
+import urllib.request
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.environ.get("PUSH_DATA_DIR") or (SCRIPT_DIR.parent / ".data"))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Publish a Feed card to Hermes Bots")
+    ap.add_argument("--bot", default="nova-chief", help="Bot profile name (e.g. nova-chief, lea-news, lena-kalender, mika)")
+    ap.add_argument("--category", default="idea", choices=["weekend", "local", "calendar", "mail", "idea", "deal", "alert"])
+    ap.add_argument("--title", required=True)
+    ap.add_argument("--body", required=True)
+    ap.add_argument("--image", default="", help="Optional https:// image URL")
+    ap.add_argument("--badge", default="", help="Optional highlight badge (e.g. MORGEN, SO · 20. DEZ)")
+    ap.add_argument("--box-title", default="", help="Optional highlight box title")
+    ap.add_argument("--box-sub", default="", help="Optional highlight box subtitle")
+    ap.add_argument("--tone", default="info", choices=["info", "warn", "accent"])
+    ap.add_argument("--action", default="", help="Optional primary action button label (e.g. Los geht's)")
+    ap.add_argument("--prompt", default="", help="Optional prompt sent to the bot when clicking the action button")
+    ap.add_argument("--discuss", default="", help="Optional prompt sent when clicking Diskutieren")
+    ap.add_argument("--url", default="", help="Optional source URL")
+    args = ap.parse_args()
+
+    token_path = DATA_DIR / "bot-push-token"
+    if not token_path.is_file():
+        print("Push/Bot token not initialized yet.", file=sys.stderr)
+        sys.exit(1)
+
+    token = token_path.read_text(encoding="utf-8").strip()
+    payload: dict = {
+        "bot": args.bot,
+        "category": args.category,
+        "title": args.title,
+        "body": args.body,
+    }
+    if args.image:
+        payload["imageUrl"] = args.image
+    if args.box_title:
+        payload["highlight"] = {
+            "title": args.box_title,
+            "badge": args.badge or None,
+            "subtitle": args.box_sub or None,
+            "tone": args.tone,
+        }
+    if args.action:
+        payload["actionLabel"] = args.action
+    if args.prompt:
+        payload["actionPrompt"] = args.prompt
+    if args.discuss:
+        payload["discussPrompt"] = args.discuss
+    if args.url:
+        payload["sourceUrl"] = args.url
+
+    url = os.environ.get("POCKET_FEED_URL", "http://127.0.0.1:9135/api/pocket/feed")
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-Pocket-Push-Token": token},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        print(resp.read().decode("utf-8"))
+
+
+if __name__ == "__main__":
+    main()

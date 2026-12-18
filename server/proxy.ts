@@ -17,6 +17,7 @@ import { handlePocketApprovalsRoute } from "./approvals.js";
 import { handleAutoHandoverRoute } from "./autoHandover.js";
 import { handlePocketBotActivityRoute } from "./botActivity.js";
 import { handlePocketBotChatRoute } from "./botChat.js";
+import { handlePocketFeedRoute } from "./feed.js";
 import { slimMessagesBody } from "./slimMessages.js";
 import { handlePocketRoutineUsageRoute } from "./routineUsage.js";
 import { handlePocketInsightsRoute } from "./insights.js";
@@ -899,6 +900,10 @@ export async function handleHermesHttpProxy(
 
   if (pathname === "/api/pocket/bot-chat") {
     return handlePocketBotChatRoute(req, res, config, parsedUrl);
+  }
+
+  if (pathname === "/api/pocket/feed") {
+    return handlePocketFeedRoute(req, res, config, parsedUrl);
   }
 
   if (pathname === "/api/pocket/group-previews") {

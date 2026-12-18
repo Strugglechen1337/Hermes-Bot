@@ -1478,3 +1478,89 @@ export async function fetchToday(): Promise<{ runs: TodayRunDto[]; chatMessages:
   const data = await requestJson<{ runs?: TodayRunDto[]; chatMessages?: Record<string, number> }>("/api/pocket/today");
   return { runs: Array.isArray(data.runs) ? data.runs : [], chatMessages: data.chatMessages || {} };
 }
+
+export type FeedCategoryDto =
+  | "weekend"
+  | "local"
+  | "calendar"
+  | "mail"
+  | "idea"
+  | "deal"
+  | "alert";
+
+export interface FeedHighlightDto {
+  badge?: string;
+  title: string;
+  subtitle?: string;
+  tone?: "info" | "warn" | "accent";
+}
+
+export interface FeedItemDto {
+  id: string;
+  title: string;
+  body: string;
+  category: FeedCategoryDto;
+  bot: string;
+  imageUrl?: string;
+  highlight?: FeedHighlightDto;
+  actionLabel?: string;
+  actionPrompt?: string;
+  discussPrompt?: string;
+  sourceUrl?: string;
+  liked?: boolean;
+  dismissed?: boolean;
+  createdAt: number;
+}
+
+export interface FeedResponseDto {
+  items: FeedItemDto[];
+  preferences: string[];
+  unreadCount: number;
+  lastVisitedAt: number;
+}
+
+export async function fetchFeed(): Promise<FeedResponseDto> {
+  const data = await requestJson<Partial<FeedResponseDto>>("/api/pocket/feed");
+  return {
+    items: Array.isArray(data.items) ? data.items : [],
+    preferences: Array.isArray(data.preferences) ? data.preferences : [],
+    unreadCount: typeof data.unreadCount === "number" ? data.unreadCount : 0,
+    lastVisitedAt: typeof data.lastVisitedAt === "number" ? data.lastVisitedAt : 0,
+  };
+}
+
+export async function toggleFeedLike(id: string, liked: boolean): Promise<void> {
+  await requestJson<{ ok: boolean }>("/api/pocket/feed", {
+    method: "PATCH",
+    body: JSON.stringify({ id, liked }),
+  });
+}
+
+export async function dismissFeedItem(id: string): Promise<void> {
+  await requestJson<{ ok: boolean }>(`/api/pocket/feed?id=${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function markFeedSeen(): Promise<void> {
+  await requestJson<{ ok: boolean }>("/api/pocket/feed", {
+    method: "PATCH",
+    body: JSON.stringify({ markSeen: true }),
+  });
+}
+
+export async function addFeedPreference(topic: string): Promise<string[]> {
+  const data = await requestJson<{ preferences?: string[] }>("/api/pocket/feed", {
+    method: "PATCH",
+    body: JSON.stringify({ addPreference: topic }),
+  });
+  return Array.isArray(data.preferences) ? data.preferences : [];
+}
+
+export async function removeFeedPreference(topic: string): Promise<string[]> {
+  const data = await requestJson<{ preferences?: string[] }>("/api/pocket/feed", {
+    method: "PATCH",
+    body: JSON.stringify({ removePreference: topic }),
+  });
+  return Array.isArray(data.preferences) ? data.preferences : [];
+}

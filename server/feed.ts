@@ -1,0 +1,359 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
+import type { ServerConfig } from "./config.js";
+import { getPushDataDir, isBotPrivateOnServer, verifyHermesSession } from "./push.js";
+import { isSameOriginRequest } from "./security.js";
+
+export type FeedCategory =
+  | "weekend"
+  | "local"
+  | "calendar"
+  | "mail"
+  | "idea"
+  | "deal"
+  | "alert";
+
+export interface FeedHighlightBox {
+  badge?: string;
+  title: string;
+  subtitle?: string;
+  tone?: "info" | "warn" | "accent";
+}
+
+export interface FeedItem {
+  id: string;
+  title: string;
+  body: string;
+  category: FeedCategory;
+  bot: string;
+  imageUrl?: string;
+  highlight?: FeedHighlightBox;
+  actionLabel?: string;
+  actionPrompt?: string;
+  discussPrompt?: string;
+  sourceUrl?: string;
+  liked?: boolean;
+  dismissed?: boolean;
+  createdAt: number;
+}
+
+export interface FeedStoreFile {
+  items: FeedItem[];
+  preferences: string[];
+  lastVisitedAt: number;
+}
+
+const VALID_CATEGORIES = new Set<FeedCategory>([
+  "weekend",
+  "local",
+  "calendar",
+  "mail",
+  "idea",
+  "deal",
+  "alert",
+]);
+const SAFE_BOT_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
+const MAX_FEED_ITEMS = 60;
+const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+function feedFilePath(dataDir = getPushDataDir()): string {
+  return path.join(dataDir, "feed.json");
+}
+
+function normalizeUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith("/api/pocket/media/")) return trimmed.slice(0, 500);
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === "https:" || u.protocol === "http:") {
+      return u.toString().slice(0, 800);
+    }
+  } catch {
+    // invalid URL
+  }
+  return undefined;
+}
+
+function normalizeTitleKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9äöüß]+/g, " ")
+    .trim();
+}
+
+export function loadFeedStore(dataDir = getPushDataDir()): FeedStoreFile {
+  try {
+    const raw = JSON.parse(fs.readFileSync(feedFilePath(dataDir), "utf8")) as Partial<FeedStoreFile>;
+    const items = Array.isArray(raw.items) ? raw.items : [];
+    const preferences = Array.isArray(raw.preferences)
+      ? raw.preferences.filter((p): p is string => typeof p === "string" && p.trim().length > 0).slice(0, 20)
+      : [];
+    const lastVisitedAt = typeof raw.lastVisitedAt === "number" ? raw.lastVisitedAt : 0;
+    return { items, preferences, lastVisitedAt };
+  } catch {
+    return { items: [], preferences: [], lastVisitedAt: 0 };
+  }
+}
+
+export function saveFeedStore(store: FeedStoreFile, dataDir = getPushDataDir()): void {
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  const fp = feedFilePath(dataDir);
+  const tmp = `${fp}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
+  const now = Date.now();
+  const pruned = store.items
+    .filter((item) => item.liked || now - item.createdAt < RETENTION_MS)
+    .slice(0, MAX_FEED_ITEMS);
+  fs.writeFileSync(
+    tmp,
+    JSON.stringify(
+      {
+        items: pruned,
+        preferences: store.preferences.slice(0, 20),
+        lastVisitedAt: store.lastVisitedAt || 0,
+      },
+      null,
+      2
+    ) + "\n",
+    { mode: 0o600 }
+  );
+  fs.renameSync(tmp, fp);
+}
+
+export function publishFeedItem(
+  input: Record<string, unknown>,
+  dataDir = getPushDataDir(),
+  nowMs = Date.now()
+): { ok: true; item: FeedItem; deduplicated?: boolean } | { ok: false; error: string } {
+  const title = typeof input.title === "string" ? input.title.replace(/\s+/g, " ").trim().slice(0, 140) : "";
+  const body = typeof input.body === "string" ? input.body.trim().slice(0, 900) : "";
+  if (!title || !body) {
+    return { ok: false, error: "title_and_body_required" };
+  }
+  const botRaw = typeof input.bot === "string" ? input.bot.trim() : "nova-chief";
+  const bot = SAFE_BOT_RE.test(botRaw) ? botRaw : "nova-chief";
+  if (isBotPrivateOnServer(bot)) {
+    return { ok: false, error: "private_bot_blocked" };
+  }
+  const catRaw = typeof input.category === "string" ? input.category.trim().toLowerCase() : "idea";
+  const category: FeedCategory = VALID_CATEGORIES.has(catRaw as FeedCategory)
+    ? (catRaw as FeedCategory)
+    : "idea";
+
+  let highlight: FeedHighlightBox | undefined;
+  const rawHl = input.highlight;
+  if (rawHl && typeof rawHl === "object") {
+    const h = rawHl as Record<string, unknown>;
+    const hTitle = typeof h.title === "string" ? h.title.trim().slice(0, 120) : "";
+    if (hTitle) {
+      const toneRaw = typeof h.tone === "string" ? h.tone.trim().toLowerCase() : "info";
+      highlight = {
+        title: hTitle,
+        ...(typeof h.badge === "string" && h.badge.trim() ? { badge: h.badge.trim().slice(0, 40) } : {}),
+        ...(typeof h.subtitle === "string" && h.subtitle.trim() ? { subtitle: h.subtitle.trim().slice(0, 180) } : {}),
+        tone: toneRaw === "warn" || toneRaw === "accent" ? toneRaw : "info",
+      };
+    }
+  }
+
+  const store = loadFeedStore(dataDir);
+  const titleKey = normalizeTitleKey(title);
+  const existing = store.items.find(
+    (it) => !it.dismissed && normalizeTitleKey(it.title) === titleKey && nowMs - it.createdAt < DEDUP_WINDOW_MS
+  );
+  if (existing) {
+    return { ok: true, item: existing, deduplicated: true };
+  }
+
+  const item: FeedItem = {
+    id: `feed-${nowMs.toString(36)}-${crypto.randomBytes(4).toString("hex")}`,
+    title,
+    body,
+    category,
+    bot,
+    ...(normalizeUrl(input.imageUrl) ? { imageUrl: normalizeUrl(input.imageUrl) } : {}),
+    ...(highlight ? { highlight } : {}),
+    ...(typeof input.actionLabel === "string" && input.actionLabel.trim()
+      ? { actionLabel: input.actionLabel.trim().slice(0, 40) }
+      : {}),
+    ...(typeof input.actionPrompt === "string" && input.actionPrompt.trim()
+      ? { actionPrompt: input.actionPrompt.trim().slice(0, 800) }
+      : {}),
+    ...(typeof input.discussPrompt === "string" && input.discussPrompt.trim()
+      ? { discussPrompt: input.discussPrompt.trim().slice(0, 800) }
+      : {}),
+    ...(normalizeUrl(input.sourceUrl) ? { sourceUrl: normalizeUrl(input.sourceUrl) } : {}),
+    liked: false,
+    dismissed: false,
+    createdAt: nowMs,
+  };
+
+  store.items.unshift(item);
+  saveFeedStore(store, dataDir);
+  return { ok: true, item };
+}
+
+function hasValidLocalBotToken(req: IncomingMessage, dataDir = getPushDataDir()): boolean {
+  const header = req.headers["x-pocket-push-token"];
+  const candidate = typeof header === "string" ? header.trim() : "";
+  if (!candidate) return false;
+  try {
+    const stored = fs.readFileSync(path.join(dataDir, "bot-push-token"), "utf8").trim();
+    if (!stored || candidate.length !== stored.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(candidate, "utf8"), Buffer.from(stored, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+async function readJsonBody(req: IncomingMessage, maxBytes = 24_576): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) throw new Error("payload_too_large");
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) return {};
+  const parsed = JSON.parse(raw) as unknown;
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
+}
+
+function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(JSON.stringify(payload));
+}
+
+export async function handlePocketFeedRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  config: ServerConfig,
+  parsedUrl: URL
+): Promise<boolean> {
+  if (parsedUrl.pathname !== "/api/pocket/feed") return false;
+  const method = (req.method || "GET").toUpperCase();
+
+  // Bots publish locally via bin/publish-feed using X-Pocket-Push-Token
+  if (method === "POST" && hasValidLocalBotToken(req)) {
+    try {
+      const body = await readJsonBody(req);
+      const result = publishFeedItem(body);
+      if (!result.ok) {
+        sendJson(res, 400, { error: result.error });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, item: result.item, deduplicated: Boolean(result.deduplicated) });
+      return true;
+    } catch {
+      sendJson(res, 400, { error: "bad_request" });
+      return true;
+    }
+  }
+
+  if (method !== "GET" && !isSameOriginRequest(req)) {
+    sendJson(res, 403, { error: "forbidden_origin" });
+    return true;
+  }
+  if (!(await verifyHermesSession(req, config))) {
+    sendJson(res, 401, { error: "unauthorized", detail: "Anmeldung bei Hermes erforderlich." });
+    return true;
+  }
+
+  if (method === "GET") {
+    const store = loadFeedStore();
+    const visible = store.items.filter((it) => !it.dismissed);
+    const unreadCount = visible.filter((it) => it.createdAt > (store.lastVisitedAt || 0)).length;
+    sendJson(res, 200, {
+      ok: true,
+      items: visible,
+      preferences: store.preferences,
+      unreadCount,
+      lastVisitedAt: store.lastVisitedAt || 0,
+    });
+    return true;
+  }
+
+  if (method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const result = publishFeedItem(body);
+      if (!result.ok) {
+        sendJson(res, 400, { error: result.error });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, item: result.item, deduplicated: Boolean(result.deduplicated) });
+      return true;
+    } catch {
+      sendJson(res, 400, { error: "bad_request" });
+      return true;
+    }
+  }
+
+  if (method === "PATCH") {
+    try {
+      const body = await readJsonBody(req);
+      const store = loadFeedStore();
+      if (body.markSeen === true) {
+        store.lastVisitedAt = Date.now();
+        saveFeedStore(store);
+        sendJson(res, 200, { ok: true, lastVisitedAt: store.lastVisitedAt });
+        return true;
+      }
+      if (typeof body.addPreference === "string" && body.addPreference.trim()) {
+        const pref = body.addPreference.replace(/\s+/g, " ").trim().slice(0, 140);
+        if (!store.preferences.includes(pref)) {
+          store.preferences = [pref, ...store.preferences].slice(0, 20);
+        }
+        saveFeedStore(store);
+        sendJson(res, 200, { ok: true, preferences: store.preferences });
+        return true;
+      }
+      if (typeof body.removePreference === "string") {
+        store.preferences = store.preferences.filter((p) => p !== body.removePreference);
+        saveFeedStore(store);
+        sendJson(res, 200, { ok: true, preferences: store.preferences });
+        return true;
+      }
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      const item = store.items.find((it) => it.id === id);
+      if (!item) {
+        sendJson(res, 404, { error: "not_found" });
+        return true;
+      }
+      if (typeof body.liked === "boolean") item.liked = body.liked;
+      if (typeof body.dismissed === "boolean") item.dismissed = body.dismissed;
+      saveFeedStore(store);
+      sendJson(res, 200, { ok: true, item });
+      return true;
+    } catch {
+      sendJson(res, 400, { error: "bad_request" });
+      return true;
+    }
+  }
+
+  if (method === "DELETE") {
+    const id = (parsedUrl.searchParams.get("id") || "").trim();
+    const store = loadFeedStore();
+    const item = store.items.find((it) => it.id === id);
+    if (item) {
+      item.dismissed = true;
+      saveFeedStore(store);
+    }
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  sendJson(res, 405, { error: "method_not_allowed" });
+  return true;
+}
