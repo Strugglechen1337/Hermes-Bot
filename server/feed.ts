@@ -105,10 +105,11 @@ function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
   const prompt =
     "Kuratiere sparsam 3 bis 5 wirklich nützliche, abwechslungsreiche Karten für den persönlichen Feed " +
     "(komplett still im Hintergrund, kein Push). Lies kurz `/home/marcel/hermes-pocket/.data/feed.json` " +
-    "(Wünsche, Favoriten, bereits vorhandene Titel – keine Duplikate), nutze vorhandene Bot-Stände " +
-    "(Lea-News, Lena-Kalender, Mika-Übergaben) sowie aktuelle Wochenend-/Lokal-Tipps rund um Lemgo/OWL " +
-    "und veröffentliche jede Karte einzeln mit `/home/marcel/hermes-pocket/bin/publish-feed` " +
-    "(--bot, --category, --title, --body, optional --badge, --box-title, --box-sub, --tone, --action, --prompt, --url)." +
+    "(Wünsche, Favoriten, bereits vorhandene Karten – KEINE thematischen oder örtlichen Duplikate unter anderem Titel!). " +
+    "Veröffentliche NIEMALS triviale 'nichts los'-Meldungen (z. B. dass am Wochenende/Samstag/Sonntag keine Arbeitstermine anstehen). " +
+    "Nutze vorhandene Bot-Stände (Lea-News, Lena-Kalender für echte Termine/Überschneidungen, Mika-Übergaben) sowie aktuelle " +
+    "Wochenend-/Lokal-Tipps rund um Lemgo/OWL und proaktive Vorschläge mit konkretem `--action` & `--prompt`, " +
+    "und veröffentliche jede Karte einzeln mit `/home/marcel/hermes-pocket/bin/publish-feed`." +
     wishNote +
     " Antworte am Ende nur mit [SILENT].";
 

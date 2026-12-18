@@ -6093,7 +6093,7 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .feed-view {
   max-width: 680px;
   margin: 0 auto;
-  padding: 14px 14px 36px;
+  padding: 14px 14px 128px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -6351,10 +6351,11 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 }
 
 .feed-card-footer {
+  margin-top: auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-top: 4px;
+  padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
@@ -6553,13 +6554,16 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   }
   .feed-view {
     max-width: 1440px;
-    padding: 8px 28px 110px;
+    padding: 8px 28px 140px;
   }
   .feed-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
     gap: 18px;
-    align-items: start;
+    align-items: stretch;
+  }
+  .feed-card {
+    height: 100%;
   }
 }
 
