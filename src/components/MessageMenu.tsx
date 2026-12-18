@@ -111,6 +111,11 @@ export const FloatingMessageMenu: React.FC<FloatingMessageMenuProps> = ({
       setMore(false);
       return;
     }
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch {
+      // ignore
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
