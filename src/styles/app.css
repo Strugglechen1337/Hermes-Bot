@@ -6403,3 +6403,187 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .feed-empty {
   padding: 36px 20px;
 }
+
+/* ── v4.43.0 Calm Glass Redesign: Clean Topbar, 4-Tab Pill & 2x3 Hub ────────── */
+.topbar.topbar-clean {
+  justify-content: space-between;
+  padding: var(--header-top-pad) calc(16px + var(--safe-right)) 10px calc(18px + var(--safe-left));
+  background: transparent;
+}
+
+.topbar.topbar-clean .topbar-title {
+  font-size: 1.35rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+
+.topbar.topbar-clean .topbar-actions {
+  width: auto;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.topbar.topbar-clean .glass-circle-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: var(--text-primary);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.topbar.topbar-clean .glass-circle-btn.primary {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(255, 255, 255, 0.95);
+  color: #090b10;
+}
+
+.topbar.topbar-clean .glass-circle-btn.active {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+/* Single-row sleek 4-tab floating glass dock */
+.tabbar {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  padding: 5px;
+  border-radius: 28px;
+  background: rgba(20, 23, 30, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+}
+
+.tabbar-item {
+  min-height: 46px;
+  padding: 4px 2px;
+  border-radius: 22px;
+}
+
+.tabbar-item span {
+  font-size: 0.67rem;
+  font-weight: 600;
+}
+
+/* Calmer bot row secondary actions */
+.bot-row-menu-btn,
+.bot-more-btn {
+  opacity: 0.5;
+  transition: opacity 0.16s ease, background-color 0.16s ease;
+}
+
+.bot-row-menu-btn:hover,
+.bot-row-menu-btn:active,
+.bot-more-btn:hover,
+.bot-more-btn:active {
+  opacity: 1;
+}
+
+/* 2x3 Frosted Glass Hub Overlay */
+.hub-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 92;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: calc(var(--header-top-pad) + 56px) 16px 24px;
+  background: rgba(5, 7, 11, 0.56);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  animation: msgFloatBackdropIn 0.16s ease-out both;
+}
+
+.hub-panel {
+  width: 100%;
+  max-width: 390px;
+  padding: 16px;
+  border-radius: 26px;
+  background: rgba(24, 28, 37, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  animation: msgFloatPopIn 0.22s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+.hub-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 0 4px;
+}
+
+.hub-panel-head h2 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hub-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.hub-tile:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.hub-tile:active {
+  transform: scale(0.96);
+}
+
+.hub-tile-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hub-tile.tone-indigo .hub-tile-icon { color: #a5b4fc; background: rgba(99, 102, 241, 0.18); }
+.hub-tile.tone-amber .hub-tile-icon { color: #fcd34d; background: rgba(245, 158, 11, 0.18); }
+.hub-tile.tone-emerald .hub-tile-icon { color: #6ee7b7; background: rgba(16, 185, 129, 0.18); }
+.hub-tile.tone-rose .hub-tile-icon { color: #fda4af; background: rgba(244, 63, 94, 0.18); }
+.hub-tile.tone-sky .hub-tile-icon { color: #7dd3fc; background: rgba(14, 165, 233, 0.18); }
+.hub-tile.tone-violet .hub-tile-icon { color: #c4b5fd; background: rgba(139, 92, 246, 0.18); }
+
+.hub-tile-label {
+  font-size: 0.92rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.hub-tile-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}

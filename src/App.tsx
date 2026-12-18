@@ -11,6 +11,7 @@ import {
   FileText,
   BarChart3,
   FolderOpen,
+  LayoutGrid,
   ListChecks,
   Package,
   Lock,
@@ -236,6 +237,7 @@ export const App: React.FC = () => {
   const [profilesError, setProfilesError] = useState<string | null>(null);
 
   const [showAccountSheet, setShowAccountSheet] = useState(false);
+  const [showHubMenu, setShowHubMenu] = useState(false);
   const [showCredentialVault, setShowCredentialVault] = useState(false);
   const [showPagesArchive, setShowPagesArchive] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
@@ -388,6 +390,7 @@ export const App: React.FC = () => {
 
   const closeAllOverlays = useCallback(() => {
     setShowAccountSheet(false);
+    setShowHubMenu(false);
     setShowCredentialVault(false);
     setShowPagesArchive(false);
     setShowBookmarks(false);
@@ -1682,70 +1685,31 @@ export const App: React.FC = () => {
     (!useSplitGroupsLayout && tab === "groups" && Boolean(selectedRoomId));
 
   const renderTopbar = () => (
-    <header className="topbar">
-      <h1 className="sr-only">{TAB_TITLES[tab]}</h1>
-
-      <div className="topbar-actions">
+    <header className="topbar topbar-clean">
+      <div className="topbar-title-group">
+        <h1 className="topbar-title">{TAB_TITLES[tab]}</h1>
         {wsState !== "connected" && (
           <span className="pill warn" title="Gateway-Verbindung">
             <WifiOff size={12} />
             {wsState === "connecting" ? "Verbinde…" : "Offline"}
           </span>
         )}
+      </div>
+
+      <div className="topbar-actions">
         <button
           type="button"
-          className="topbar-tool"
-          aria-label="Gemerkte Nachrichten"
-          title="Gemerkte Nachrichten"
-          onClick={() => setShowBookmarks(true)}
+          className={`icon-btn glass-circle-btn${showHubMenu ? " active" : ""}`}
+          aria-label="Zentrale öffnen (Briefings, Pakete, Aufgaben, Ordner, Connectoren)"
+          title="Zentrale"
+          onClick={() => setShowHubMenu(true)}
         >
-          <Bookmark size={18} />
-          <span aria-hidden="true">Gemerkt</span>
-        </button>
-        <button
-          type="button"
-          className="topbar-tool"
-          aria-label="Briefings & Seiten"
-          title="Briefings & Seiten"
-          onClick={() => setShowPagesArchive(true)}
-        >
-          <FileText size={18} />
-          <span aria-hidden="true">Briefings</span>
-        </button>
-        <button
-          type="button"
-          className="topbar-tool"
-          aria-label="Aufgaben"
-          title="Aufgaben"
-          onClick={() => setShowTasks(true)}
-        >
-          <ListChecks size={18} />
-          <span aria-hidden="true">Aufgaben</span>
-        </button>
-        <button
-          type="button"
-          className="topbar-tool"
-          aria-label="Pakete"
-          title="Pakete"
-          onClick={() => setShowPackages(true)}
-        >
-          <Package size={18} />
-          <span aria-hidden="true">Pakete</span>
-        </button>
-        <button
-          type="button"
-          className="topbar-tool"
-          aria-label="Gemeinsamer Ordner"
-          title="Gemeinsamer Ordner"
-          onClick={() => setShowSharedFiles(true)}
-        >
-          <FolderOpen size={18} />
-          <span aria-hidden="true">Ordner</span>
+          <LayoutGrid size={18} />
         </button>
         {tab === "bots" && (
           <button
             type="button"
-            className="icon-btn primary"
+            className="icon-btn primary glass-circle-btn"
             aria-label="Neuen Bot erstellen"
             title="Neuen Bot erstellen"
             onClick={() => setCreateBotTrigger((n) => n + 1)}
@@ -1755,11 +1719,12 @@ export const App: React.FC = () => {
         )}
         <button
           type="button"
-          className="icon-btn ghost"
-          aria-label="Konto und Info"
+          className="icon-btn glass-circle-btn"
+          aria-label="Konto und Einstellungen"
+          title="Konto & Einstellungen"
           onClick={() => setShowAccountSheet(true)}
         >
-          <User size={19} />
+          <User size={18} />
         </button>
       </div>
     </header>
@@ -1842,15 +1807,6 @@ export const App: React.FC = () => {
       >
         <CalendarClock size={20} />
         <span>Routinen</span>
-      </button>
-
-      <button
-        type="button"
-        className={`tabbar-item ${tab === "connectors" ? "active" : ""}`}
-        onClick={() => setTab("connectors")}
-      >
-        <Plug size={20} />
-        <span>Connectoren</span>
       </button>
     </nav>
   );
@@ -2179,6 +2135,106 @@ export const App: React.FC = () => {
 
           {!inFullscreenChat && renderTabbar(false)}
         </>
+      )}
+
+      {showHubMenu && (
+        <div
+          className="hub-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Zentrale"
+          onClick={() => setShowHubMenu(false)}
+        >
+          <div className="hub-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="hub-panel-head">
+              <h2>Zentrale</h2>
+              <button
+                type="button"
+                className="icon-btn ghost sm"
+                aria-label="Schließen"
+                onClick={() => setShowHubMenu(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="hub-grid">
+              <button
+                type="button"
+                className="hub-tile tone-indigo"
+                onClick={() => {
+                  setShowHubMenu(false);
+                  setShowPagesArchive(true);
+                }}
+              >
+                <span className="hub-tile-icon"><FileText size={20} /></span>
+                <span className="hub-tile-label">Briefings</span>
+                <span className="hub-tile-sub">Zeitung & Seiten</span>
+              </button>
+              <button
+                type="button"
+                className="hub-tile tone-amber"
+                onClick={() => {
+                  setShowHubMenu(false);
+                  setShowPackages(true);
+                }}
+              >
+                <span className="hub-tile-icon"><Package size={20} /></span>
+                <span className="hub-tile-label">Pakete</span>
+                <span className="hub-tile-sub">Sendungen</span>
+              </button>
+              <button
+                type="button"
+                className="hub-tile tone-emerald"
+                onClick={() => {
+                  setShowHubMenu(false);
+                  setShowTasks(true);
+                }}
+              >
+                <span className="hub-tile-icon"><ListChecks size={20} /></span>
+                <span className="hub-tile-label">Aufgaben</span>
+                <span className="hub-tile-sub">Listen & To-dos</span>
+              </button>
+              <button
+                type="button"
+                className="hub-tile tone-rose"
+                onClick={() => {
+                  setShowHubMenu(false);
+                  setShowBookmarks(true);
+                }}
+              >
+                <span className="hub-tile-icon"><Bookmark size={20} /></span>
+                <span className="hub-tile-label">Gemerkt</span>
+                <span className="hub-tile-sub">Gespeichertes</span>
+              </button>
+              <button
+                type="button"
+                className="hub-tile tone-sky"
+                onClick={() => {
+                  setShowHubMenu(false);
+                  setShowSharedFiles(true);
+                }}
+              >
+                <span className="hub-tile-icon"><FolderOpen size={20} /></span>
+                <span className="hub-tile-label">Ordner</span>
+                <span className="hub-tile-sub">Geteilte Dateien</span>
+              </button>
+              <button
+                type="button"
+                className="hub-tile tone-violet"
+                onClick={() => {
+                  setShowHubMenu(false);
+                  setSelectedBotName(null);
+                  setSelectedRoomId(null);
+                  setTab("connectors");
+                }}
+              >
+                <span className="hub-tile-icon"><Plug size={20} /></span>
+                <span className="hub-tile-label">Connectoren</span>
+                <span className="hub-tile-sub">Dienste & APIs</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <Sheet open={showAccountSheet} onClose={() => setShowAccountSheet(false)}>
