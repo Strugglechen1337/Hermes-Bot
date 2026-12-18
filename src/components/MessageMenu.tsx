@@ -149,12 +149,13 @@ export const FloatingMessageMenu: React.FC<FloatingMessageMenuProps> = ({
       aria-label={`Aktionen für Nachricht von ${author}`}
       onClick={onClose}
     >
-      <div
-        className={`msg-float-stack${isOwn ? " is-own" : ""}`}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className={`msg-float-stack${isOwn ? " is-own" : ""}`}>
         {onPickReaction && (
-          <div className="msg-float-reactions" aria-label="Mit Emoji reagieren">
+          <div
+            className="msg-float-reactions"
+            aria-label="Mit Emoji reagieren"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="msg-float-reactions-row">
               {QUICK_REACTIONS.map((emoji, idx) => renderEmojiBtn(emoji, idx))}
               <button
@@ -185,7 +186,11 @@ export const FloatingMessageMenu: React.FC<FloatingMessageMenuProps> = ({
           <div className="msg-float-bubble-text">{plainPreview(text) || text}</div>
         </div>
 
-        <div className="msg-float-actions" role="menu">
+        <div
+          className="msg-float-actions"
+          role="menu"
+          onClick={(e) => e.stopPropagation()}
+        >
           {actions.map((a) => (
             <button
               key={a.key}
