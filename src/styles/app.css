@@ -5780,3 +5780,243 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   opacity: 0.75;
   cursor: default;
 }
+
+/* ── Floating Glass Reaction & Action Overlay (v4.41.0) ─────────────────────── */
+@keyframes msgFloatBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes msgFloatPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes msgFloatEmojiBounce {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes reactionBurstPop {
+  0% { transform: scale(0.35); }
+  52% { transform: scale(1.34); }
+  76% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+@keyframes reactionSparkleRing {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.25);
+  }
+}
+
+.msg-float-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(18px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom));
+  background: rgba(5, 7, 11, 0.62);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  animation: msgFloatBackdropIn 0.16s ease-out both;
+}
+
+.msg-float-stack {
+  width: 100%;
+  max-width: 368px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.msg-float-stack.is-own {
+  align-items: flex-end;
+}
+
+.msg-float-reactions {
+  max-width: 100%;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: rgba(30, 34, 44, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  animation: msgFloatPopIn 0.22s cubic-bezier(0.22, 1.32, 0.36, 1) both;
+}
+
+.msg-float-reactions:has(.msg-float-reactions-more) {
+  border-radius: 24px;
+  padding: 8px 10px;
+}
+
+.msg-float-reactions-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.msg-float-reactions-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.msg-float-emoji {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.48rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: transform 0.14s cubic-bezier(0.22, 1.32, 0.36, 1), background 0.14s ease;
+  animation: msgFloatEmojiBounce 0.24s cubic-bezier(0.22, 1.36, 0.36, 1) both;
+}
+
+.msg-float-emoji:hover {
+  transform: scale(1.22);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.msg-float-emoji:active {
+  transform: scale(0.92);
+}
+
+.msg-float-emoji.active {
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+
+.msg-float-emoji.more {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+
+.msg-float-bubble {
+  width: 100%;
+  max-height: 36vh;
+  overflow-y: auto;
+  padding: 13px 16px;
+  border-radius: 20px;
+  background: rgba(24, 27, 34, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
+  animation: msgFloatPopIn 0.2s cubic-bezier(0.2, 1.12, 0.32, 1) both;
+}
+
+.msg-float-bubble.is-own {
+  background: rgba(44, 52, 68, 0.94);
+  border-color: rgba(165, 180, 252, 0.22);
+}
+
+.msg-float-bubble-text {
+  font-size: 0.92rem;
+  line-height: 1.48;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.msg-float-actions {
+  width: min(244px, 78vw);
+  border-radius: 20px;
+  overflow: hidden;
+  background: rgba(30, 34, 44, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  animation: msgFloatPopIn 0.24s cubic-bezier(0.22, 1.24, 0.36, 1) both;
+}
+
+.msg-float-action {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 16px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.msg-float-action:last-child {
+  border-bottom: 0;
+}
+
+.msg-float-action:hover,
+.msg-float-action:active {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.msg-float-action.active {
+  color: var(--accent-send);
+}
+
+.msg-float-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.msg-float-action.active .msg-float-action-icon {
+  color: var(--accent-send);
+}
+
+.msg-reaction-pill.just-burst {
+  position: relative;
+  animation: reactionBurstPop 0.44s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+.msg-reaction-pill.just-burst::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 2px solid rgba(251, 191, 36, 0.85);
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.65);
+  animation: reactionSparkleRing 0.55s ease-out forwards;
+}

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ActionTiles, ReactionBar, plainPreview } from "./MessageMenu";
+import { ActionTiles, FloatingMessageMenu, ReactionBar, plainPreview } from "./MessageMenu";
 
 describe("message menu", () => {
   it("shows message text without markdown markers", () => {
@@ -27,5 +27,29 @@ describe("message menu", () => {
     fireEvent.click(screen.getByText("Teilen"));
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(document.querySelectorAll(".msg-action-tile")).toHaveLength(2);
+  });
+
+  it("renders floating glass overlay with reactions above, bubble in middle, and actions below", () => {
+    const onClose = vi.fn();
+    const onPick = vi.fn();
+    const onReply = vi.fn();
+    render(
+      <FloatingMessageMenu
+        open
+        onClose={onClose}
+        author="Mika"
+        text="**Hallo** Welt"
+        activeReactions={["👍"]}
+        onPickReaction={onPick}
+        actions={[{ key: "reply", icon: null, label: "Antworten", onClick: onReply }]}
+      />
+    );
+    expect(screen.getByText("Hallo Welt")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Mit ❤️ reagieren"));
+    expect(onPick).toHaveBeenCalledWith("❤️", false);
+    fireEvent.click(screen.getByText("Antworten"));
+    expect(onReply).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

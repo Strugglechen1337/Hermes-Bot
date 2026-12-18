@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { MORE_REACTIONS, QUICK_REACTIONS } from "../../shared/reactionEmojis";
 
@@ -77,3 +77,124 @@ export const ActionTiles: React.FC<{ actions: MessageAction[] }> = ({ actions })
     ))}
   </div>
 );
+
+export interface FloatingMessageMenuProps {
+  open: boolean;
+  onClose: () => void;
+  author: string;
+  text: string;
+  isOwn?: boolean;
+  activeReactions?: string[];
+  onPickReaction?: (emoji: string, wasActive: boolean) => void;
+  actions: MessageAction[];
+}
+
+/**
+ * Full-screen frosted blur overlay that elevates the selected message bubble,
+ * floats a glass emoji reaction pill directly above it, and floats a compact
+ * vertical glass action menu directly below it (touch long-press & desktop right-click).
+ */
+export const FloatingMessageMenu: React.FC<FloatingMessageMenuProps> = ({
+  open,
+  onClose,
+  author,
+  text,
+  isOwn = false,
+  activeReactions = [],
+  onPickReaction,
+  actions,
+}) => {
+  const [more, setMore] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setMore(false);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const renderEmojiBtn = (emoji: string, idx: number) => {
+    const on = activeReactions.includes(emoji);
+    return (
+      <button
+        key={emoji}
+        type="button"
+        className={`msg-float-emoji${on ? " active" : ""}`}
+        style={{ animationDelay: `${Math.min(idx, 8) * 24}ms` }}
+        aria-label={`Mit ${emoji} reagieren`}
+        onClick={() => onPickReaction?.(emoji, on)}
+      >
+        {emoji}
+      </button>
+    );
+  };
+
+  return (
+    <div
+      className="msg-float-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Aktionen für Nachricht von ${author}`}
+      onClick={onClose}
+    >
+      <div
+        className={`msg-float-stack${isOwn ? " is-own" : ""}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {onPickReaction && (
+          <div className="msg-float-reactions" aria-label="Mit Emoji reagieren">
+            <div className="msg-float-reactions-row">
+              {QUICK_REACTIONS.map((emoji, idx) => renderEmojiBtn(emoji, idx))}
+              <button
+                type="button"
+                className={`msg-float-emoji more${more ? " active" : ""}`}
+                aria-label={more ? "Weniger Emojis" : "Mehr Emojis"}
+                aria-expanded={more}
+                onClick={() => setMore((m) => !m)}
+              >
+                <Plus
+                  size={18}
+                  style={{
+                    transform: more ? "rotate(45deg)" : undefined,
+                    transition: "transform 0.16s ease",
+                  }}
+                />
+              </button>
+            </div>
+            {more && (
+              <div className="msg-float-reactions-more">
+                {MORE_REACTIONS.map((emoji, idx) => renderEmojiBtn(emoji, idx))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className={`msg-float-bubble${isOwn ? " is-own" : ""}`}>
+          <div className="msg-float-bubble-text">{plainPreview(text) || text}</div>
+        </div>
+
+        <div className="msg-float-actions" role="menu">
+          {actions.map((a) => (
+            <button
+              key={a.key}
+              type="button"
+              role="menuitem"
+              className={`msg-float-action${a.active ? " active" : ""}`}
+              onClick={a.onClick}
+            >
+              <span className="msg-float-action-icon">{a.icon}</span>
+              <span className="msg-float-action-label">{a.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

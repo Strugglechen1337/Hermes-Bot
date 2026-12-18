@@ -51,7 +51,7 @@ import {
 } from "../lib/secretDetection";
 import { buildReactionNotice, isReactionNotice } from "../lib/reactionNotice";
 import { isContextCompactionMessage } from "../lib/unreadStore";
-import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
+import { FloatingMessageMenu, plainPreview } from "./MessageMenu";
 import { fetchSessionReactions, toggleSessionReaction } from "../lib/hermesApi";
 import type { GroupUnreadInfo } from "../lib/unreadStore";
 import { BotAvatar } from "./BotAvatar";
@@ -537,6 +537,16 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [openPocketPage, setOpenPocketPage] = useState<DetectedPocketPage | null>(null);
   const [replyTo, setReplyTo] = useState<{ author: string; excerpt: string } | null>(null);
   const [contextMsg, setContextMsg] = useState<{ author: string; text: string; eventId?: string; bot?: string } | null>(null);
+  const [burstReaction, setBurstReaction] = useState<{ eventId: string; emoji: string } | null>(null);
+  const burstTimerRef = useRef<number | null>(null);
+  const triggerReactionBurst = useCallback((eventId: string, emoji: string) => {
+    setBurstReaction({ eventId, emoji });
+    if (burstTimerRef.current !== null) window.clearTimeout(burstTimerRef.current);
+    burstTimerRef.current = window.setTimeout(() => {
+      setBurstReaction(null);
+      burstTimerRef.current = null;
+    }, 750);
+  }, []);
   const [roomReactions, setRoomReactions] = useState<Record<string, string[]>>({});
   useEffect(() => {
     let cancelled = false;
@@ -1111,7 +1121,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           <button
             key={emoji}
             type="button"
-            className={`msg-reaction-pill${mine.includes(emoji) ? " mine" : ""}`}
+            className={`msg-reaction-pill${mine.includes(emoji) ? " mine" : ""}${burstReaction?.eventId === eventId && burstReaction.emoji === emoji ? " just-burst" : ""}`}
             onClick={() => toggleRoomReaction(eventId, emoji)}
           >
             <span>{emoji}</span>
@@ -1715,36 +1725,31 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
         onClose={() => setOpenPocketPage(null)}
       />
 
-      <Sheet open={Boolean(contextMsg)} onClose={() => setContextMsg(null)}>
-        {contextMsg && (
-          <>
-            <div className="sheet-header">
-              <h2 className="sheet-title">{contextMsg.author}</h2>
-              <button
-                type="button"
-                className="icon-btn ghost"
-                aria-label="Schließen"
-                onClick={() => setContextMsg(null)}
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <MessagePreview text={contextMsg.text} />
-            {contextMsg.eventId && (
-              <ReactionBar
-                active={roomReactions[contextMsg.eventId] || []}
-                onPick={(emoji, wasActive) => {
-                  toggleRoomReaction(contextMsg.eventId!, emoji);
-                  if (!wasActive && contextMsg.bot) notifyBotOfReaction(emoji, contextMsg.text, contextMsg.bot, contextMsg.author);
-                  setContextMsg(null);
-                }}
-              />
-            )}
-            <ActionTiles
-              actions={[
+      <FloatingMessageMenu
+        open={Boolean(contextMsg)}
+        onClose={() => setContextMsg(null)}
+        author={contextMsg?.author || ""}
+        text={contextMsg?.text || ""}
+        isOwn={contextMsg?.author === "Du"}
+        activeReactions={contextMsg?.eventId ? roomReactions[contextMsg.eventId] || [] : []}
+        onPickReaction={
+          contextMsg?.eventId
+            ? (emoji, wasActive) => {
+                toggleRoomReaction(contextMsg.eventId!, emoji);
+                if (!wasActive) {
+                  triggerReactionBurst(contextMsg.eventId!, emoji);
+                  if (contextMsg.bot) notifyBotOfReaction(emoji, contextMsg.text, contextMsg.bot, contextMsg.author);
+                }
+                setContextMsg(null);
+              }
+            : undefined
+        }
+        actions={
+          contextMsg
+            ? [
                 {
                   key: "reply",
-                  icon: <Reply size={20} />,
+                  icon: <Reply size={18} />,
                   label: "Antworten",
                   onClick: () => {
                     const flat = plainPreview(contextMsg.text);
@@ -1758,7 +1763,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                 },
                 {
                   key: "copy",
-                  icon: <Copy size={20} />,
+                  icon: <Copy size={18} />,
                   label: "Kopieren",
                   onClick: () => {
                     void navigator.clipboard?.writeText(contextMsg.text);
@@ -1769,7 +1774,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                   ? [
                       {
                         key: "speak",
-                        icon: speakingKey === `grp-${contextMsg.eventId}` ? <Square size={18} /> : <Volume2 size={20} />,
+                        icon: speakingKey === `grp-${contextMsg.eventId}` ? <Square size={16} /> : <Volume2 size={18} />,
                         label: speakingKey === `grp-${contextMsg.eventId}` ? "Stopp" : "Vorlesen",
                         active: speakingKey === `grp-${contextMsg.eventId}`,
                         onClick: () => {
@@ -1783,7 +1788,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                   ? [
                       {
                         key: "share",
-                        icon: <Share2 size={20} />,
+                        icon: <Share2 size={18} />,
                         label: "Teilen",
                         onClick: () => {
                           const txt = contextMsg.text;
@@ -1794,11 +1799,10 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                       },
                     ]
                   : []),
-              ]}
-            />
-          </>
-        )}
-      </Sheet>
+              ]
+            : []
+        }
+      />
     </div>
   );
 };

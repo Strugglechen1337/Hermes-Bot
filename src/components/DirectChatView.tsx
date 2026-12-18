@@ -89,7 +89,7 @@ import {
   type PinnedChatMessage,
   type QueuedOfflineMessage,
 } from "../lib/chatEnhancements";
-import { ActionTiles, MessagePreview, ReactionBar, plainPreview } from "./MessageMenu";
+import { FloatingMessageMenu, plainPreview } from "./MessageMenu";
 import {
   formatChatDividerTime,
   formatRelativeTime,
@@ -505,6 +505,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     text: string;
     role: string;
   } | null>(null);
+  const [burstReaction, setBurstReaction] = useState<{ msgKey: string; emoji: string } | null>(null);
+  const burstTimerRef = useRef<number | null>(null);
+  const triggerReactionBurst = useCallback((msgKey: string, emoji: string) => {
+    setBurstReaction({ msgKey, emoji });
+    if (burstTimerRef.current !== null) window.clearTimeout(burstTimerRef.current);
+    burstTimerRef.current = window.setTimeout(() => {
+      setBurstReaction(null);
+      burstTimerRef.current = null;
+    }, 750);
+  }, []);
   const [sessionReactions, setSessionReactions] = useState<Record<string, string[]>>({});
   const [speakingMsgKey, setSpeakingMsgKey] = useState<string | null>(null);
   const [bookmarkedNotice, setBookmarkedNotice] = useState(false);
@@ -3793,7 +3803,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                         <button
                           key={emoji}
                           type="button"
-                          className={`msg-reaction-pill${myEmojis.includes(emoji) ? " mine" : ""}`}
+                          className={`msg-reaction-pill${myEmojis.includes(emoji) ? " mine" : ""}${burstReaction?.msgKey === msgKey && burstReaction.emoji === emoji ? " just-burst" : ""}`}
                           onClick={() => handleToggleReaction(msgKey, emoji)}
                         >
                           <span>{emoji}</span>
@@ -4551,34 +4561,31 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         </Suspense>
       )}
 
-      <Sheet open={Boolean(contextMsg)} onClose={() => setContextMsg(null)}>
-        {contextMsg && (
-          <>
-            <div className="sheet-header">
-              <h2 className="sheet-title">{contextMsg.author}</h2>
-              <button
-                type="button"
-                className="icon-btn ghost"
-                aria-label="Schließen"
-                onClick={() => setContextMsg(null)}
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <MessagePreview text={contextMsg.text} />
-            <ReactionBar
-              active={sessionReactions[contextMsg.msgKey] || []}
-              onPick={(emoji, wasActive) => {
+      <FloatingMessageMenu
+        open={Boolean(contextMsg)}
+        onClose={() => setContextMsg(null)}
+        author={contextMsg?.author || ""}
+        text={contextMsg?.text || ""}
+        isOwn={contextMsg?.role === "user"}
+        activeReactions={contextMsg ? sessionReactions[contextMsg.msgKey] || [] : []}
+        onPickReaction={
+          contextMsg
+            ? (emoji, wasActive) => {
                 handleToggleReaction(contextMsg.msgKey, emoji);
-                if (!wasActive && contextMsg.role === "assistant") queueReactionNotice(emoji, contextMsg.text);
+                if (!wasActive) {
+                  triggerReactionBurst(contextMsg.msgKey, emoji);
+                  if (contextMsg.role === "assistant") queueReactionNotice(emoji, contextMsg.text);
+                }
                 setContextMsg(null);
-              }}
-            />
-            <ActionTiles
-              actions={[
+              }
+            : undefined
+        }
+        actions={
+          contextMsg
+            ? [
                 {
                   key: "reply",
-                  icon: <Reply size={20} />,
+                  icon: <Reply size={18} />,
                   label: "Antworten",
                   onClick: () => {
                     const flat = plainPreview(contextMsg.text);
@@ -4591,8 +4598,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   },
                 },
                 {
+                  key: "copy",
+                  icon: <Copy size={18} />,
+                  label: "Kopieren",
+                  onClick: () => {
+                    void navigator.clipboard?.writeText(contextMsg.text);
+                    setContextMsg(null);
+                  },
+                },
+                {
                   key: "pin",
-                  icon: <Pin size={20} />,
+                  icon: <Pin size={18} />,
                   label: pinnedKeySet.has(contextMsg.msgKey) ? "Pin lösen" : "Anpinnen",
                   active: pinnedKeySet.has(contextMsg.msgKey),
                   onClick: () => {
@@ -4600,20 +4616,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     setContextMsg(null);
                   },
                 },
-                {
-                  key: "copy",
-                  icon: <Copy size={20} />,
-                  label: "Kopieren",
-                  onClick: () => {
-                    void navigator.clipboard?.writeText(contextMsg.text);
-                    setContextMsg(null);
-                  },
-                },
                 ...(isTtsSupported()
                   ? [
                       {
                         key: "speak",
-                        icon: speakingMsgKey === contextMsg.msgKey ? <Square size={18} /> : <Volume2 size={20} />,
+                        icon: speakingMsgKey === contextMsg.msgKey ? <Square size={16} /> : <Volume2 size={18} />,
                         label: speakingMsgKey === contextMsg.msgKey ? "Stopp" : "Vorlesen",
                         active: speakingMsgKey === contextMsg.msgKey,
                         onClick: () => {
@@ -4627,7 +4634,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   ? [
                       {
                         key: "bookmark",
-                        icon: <Bookmark size={20} />,
+                        icon: <Bookmark size={18} />,
                         label: "Merken",
                         onClick: () => {
                           const txt = contextMsg.text;
@@ -4652,7 +4659,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   ? [
                       {
                         key: "share",
-                        icon: <Share2 size={20} />,
+                        icon: <Share2 size={18} />,
                         label: "Teilen",
                         onClick: () => {
                           const txt = contextMsg.text;
@@ -4667,7 +4674,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   ? [
                       {
                         key: "forward",
-                        icon: <Forward size={20} />,
+                        icon: <Forward size={18} />,
                         label: "Weiterleiten",
                         onClick: () => {
                           const txt = contextMsg.text;
@@ -4678,11 +4685,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       },
                     ]
                   : []),
-              ]}
-            />
-          </>
-        )}
-      </Sheet>
+              ]
+            : []
+        }
+      />
 
       <Sheet open={showQuickPromptEditor} onClose={() => setShowQuickPromptEditor(false)}>
         <div className="sheet-header">
