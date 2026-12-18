@@ -5,6 +5,7 @@ import {
   Bookmark,
   CalendarClock,
   Check,
+  ChevronLeft,
   Copy,
   Cpu,
   CreditCard,
@@ -1687,6 +1688,17 @@ export const App: React.FC = () => {
   const renderTopbar = () => (
     <header className="topbar topbar-clean">
       <div className="topbar-title-group">
+        {tab === "connectors" && (
+          <button
+            type="button"
+            className="icon-btn glass-circle-btn"
+            aria-label="Zurück zu Bots"
+            title="Zurück zu Bots"
+            onClick={() => setTab("bots")}
+          >
+            <ChevronLeft size={20} />
+          </button>
+        )}
         <h1 className="topbar-title">{TAB_TITLES[tab]}</h1>
         {wsState !== "connected" && (
           <span className="pill warn" title="Gateway-Verbindung">

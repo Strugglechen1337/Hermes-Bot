@@ -6424,6 +6424,16 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   gap: 8px;
 }
 
+.desktop-sidebar .topbar.topbar-clean {
+  padding: var(--header-top-pad) 14px 10px 16px;
+}
+
+.desktop-sidebar .topbar.topbar-clean .topbar-actions {
+  width: auto;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .topbar.topbar-clean .glass-circle-btn {
   width: 40px;
   height: 40px;
@@ -6449,9 +6459,12 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   border-color: rgba(255, 255, 255, 0.28);
 }
 
-/* Single-row sleek 4-tab floating glass dock */
+/* Single-row sleek 4-tab floating glass dock — dynamically fits every viewport & desktop sidebar */
 .tabbar {
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  width: min(520px, calc(100vw - 24px));
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 5px;
   border-radius: 28px;
   background: rgba(20, 23, 30, 0.78);
@@ -6461,15 +6474,42 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   -webkit-backdrop-filter: blur(22px) saturate(160%);
 }
 
+.tabbar.inline {
+  width: 100%;
+}
+
 .tabbar-item {
+  min-width: 0;
   min-height: 46px;
   padding: 4px 2px;
   border-radius: 22px;
+  overflow: hidden;
 }
 
 .tabbar-item span {
   font-size: 0.67rem;
   font-weight: 600;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Dynamic wide desktop layout for Feed, Routines & Connectors */
+@media (min-width: 900px) {
+  .app-shell:not(.wide-split) {
+    max-width: min(1080px, 100vw);
+  }
+  .feed-view {
+    max-width: 980px;
+    padding: 16px 24px 104px;
+  }
+  .feed-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
 }
 
 /* Calmer bot row secondary actions */
