@@ -5810,20 +5810,62 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 }
 
 @keyframes reactionBurstPop {
-  0% { transform: scale(0.35); }
-  52% { transform: scale(1.34); }
-  76% { transform: scale(0.92); }
-  100% { transform: scale(1); }
+  0% { transform: scale(0.25) rotate(-18deg); }
+  45% { transform: scale(1.42) rotate(10deg); }
+  72% { transform: scale(0.90) rotate(-5deg); }
+  100% { transform: scale(1) rotate(0deg); }
 }
 
 @keyframes reactionSparkleRing {
   0% {
-    opacity: 0.95;
-    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.45);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(2.25);
+    transform: translate(-50%, -50%) scale(2.35);
+  }
+}
+
+@keyframes reactionSparkleParticles {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.6);
+    box-shadow:
+      0 -6px 0 0 #fde047,
+      5px -4px 0 0 #fb923c,
+      6px 2px 0 0 #fef08a,
+      4px 6px 0 0 #f59e0b,
+      -5px 5px 0 0 #fde047,
+      -6px 0 0 0 #fbbf24,
+      -4px -5px 0 0 #ffffff,
+      1px 6px 0 0 #fb923c;
+  }
+  55% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.05);
+    box-shadow:
+      0 -24px 0 1px #fde047,
+      19px -16px 0 0 #fb923c,
+      25px 4px 0 1px #fef08a,
+      14px 20px 0 0 #f59e0b,
+      -18px 18px 0 1px #fde047,
+      -25px -2px 0 0 #fbbf24,
+      -17px -18px 0 1px #ffffff,
+      3px 23px 0 0 #fb923c;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+    box-shadow:
+      0 -32px 0 0 #fde047,
+      26px -22px 0 0 #fb923c,
+      33px 6px 0 0 #fef08a,
+      19px 27px 0 0 #f59e0b,
+      -24px 24px 0 0 #fde047,
+      -32px -3px 0 0 #fbbf24,
+      -23px -24px 0 0 #ffffff,
+      4px 31px 0 0 #fb923c;
   }
 }
 
@@ -6016,7 +6058,21 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 
 .msg-reaction-pill.just-burst {
   position: relative;
-  animation: reactionBurstPop 0.44s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+  overflow: visible;
+  z-index: 4;
+  animation: reactionBurstPop 0.52s cubic-bezier(0.22, 1.45, 0.36, 1) both;
+}
+
+.msg-reaction-pill.just-burst::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: reactionSparkleParticles 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .msg-reaction-pill.just-burst::after {
@@ -6024,11 +6080,11 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   pointer-events: none;
   border: 2px solid rgba(251, 191, 36, 0.85);
-  box-shadow: 0 0 12px rgba(251, 191, 36, 0.65);
-  animation: reactionSparkleRing 0.55s ease-out forwards;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.65);
+  animation: reactionSparkleRing 0.52s ease-out forwards;
 }
