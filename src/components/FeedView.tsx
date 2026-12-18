@@ -207,11 +207,22 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
   return (
     <div className="feed-view">
-      <div className="feed-header">
-        <div className="feed-header-title">
-          <Sparkles size={20} className="feed-header-icon" />
-          <h1>Feed</h1>
-        </div>
+      <div className="feed-toolbar-row">
+        <form className="feed-wish-form" onSubmit={handleAddWish}>
+          <input
+            type="text"
+            className="feed-wish-input"
+            value={wishInput}
+            onChange={(e) => setWishInput(e.target.value)}
+            placeholder="Thema für deinen Feed wünschen (z. B. Wochenendtipps OWL)…"
+            maxLength={140}
+          />
+          {wishInput.trim() && (
+            <button type="submit" className="btn sm primary">
+              Merken
+            </button>
+          )}
+        </form>
         <div className="feed-header-actions">
           <button
             type="button"
@@ -233,22 +244,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
           </button>
         </div>
       </div>
-
-      <form className="feed-wish-form" onSubmit={handleAddWish}>
-        <input
-          type="text"
-          className="feed-wish-input"
-          value={wishInput}
-          onChange={(e) => setWishInput(e.target.value)}
-          placeholder="Thema für deinen Feed wünschen (z. B. Wochenendtipps OWL)…"
-          maxLength={140}
-        />
-        {wishInput.trim() && (
-          <button type="submit" className="btn sm primary">
-            Merken
-          </button>
-        )}
-      </form>
 
       {preferences.length > 0 && (
         <div className="feed-wish-chips">
