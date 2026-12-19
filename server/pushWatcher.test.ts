@@ -184,6 +184,16 @@ describe("pushWatcher", () => {
     ).toBe(true);
     expect(
       isNonNotifiableAssistantMessage({
+        id: 8,
+        role: "assistant",
+        content: "Alles klar, danke 👍 [REACT: 👍]",
+        session_source: "local",
+        prev_user_content:
+          "[REAKTION] Der Nutzer hat auf deine Nachricht mit einem Emoji reagiert: 👍 auf „DHL meldete heute…“",
+      })
+    ).toBe(true);
+    expect(
+      isNonNotifiableAssistantMessage({
         id: 6,
         role: "assistant",
         content: "Dein Bild ist fertig!",

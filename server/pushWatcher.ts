@@ -226,6 +226,11 @@ export function isNonNotifiableAssistantMessage(row: WatchedDbMessageRow): boole
   const withoutReactions = text.replace(/\[REACT:\s*[^\]]+\]/gi, "").trim();
   if (!withoutReactions) return true;
 
+  // Replies triggered by an emoji reaction ("[REAKTION] ...") are short acknowledgements (e.g. "Alles klar, danke 👍")
+  if (/^\[REAKTION\]\s*/i.test((row.prev_user_content || "").trim())) {
+    return true;
+  }
+
   return false;
 }
 
