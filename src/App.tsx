@@ -158,6 +158,7 @@ import {
 } from "./lib/privateVault";
 import { BOT_CHAT_TITLE } from "./lib/botCollaboration";
 import {
+  clearBotNotifications,
   disablePushNotifications,
   enablePushNotifications,
   fetchPushPreferences,
@@ -404,6 +405,62 @@ export const App: React.FC = () => {
     setShowVaultSheet(false);
   }, []);
 
+  // Desktop keyboard shortcuts: Ctrl/Cmd+K focuses bot search; Esc closes open overlays/menus
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        closeAllOverlays();
+        setTab("bots");
+        const focusSearch = () => {
+          const input = document.querySelector<HTMLInputElement>(".search-input");
+          if (input) {
+            input.focus();
+            input.select();
+          }
+        };
+        focusSearch();
+        window.setTimeout(focusSearch, 60);
+        return;
+      }
+      if (event.key === "Escape") {
+        const hasOverlay =
+          showHubMenu ||
+          showAccountSheet ||
+          showCredentialVault ||
+          showPagesArchive ||
+          showBookmarks ||
+          showSharedFiles ||
+          showTasks ||
+          showPackages ||
+          showUsage ||
+          showBgGen ||
+          showAiProviders ||
+          showVaultSheet;
+        if (hasOverlay) {
+          event.preventDefault();
+          closeAllOverlays();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    closeAllOverlays,
+    showAccountSheet,
+    showAiProviders,
+    showBgGen,
+    showBookmarks,
+    showCredentialVault,
+    showHubMenu,
+    showPackages,
+    showPagesArchive,
+    showSharedFiles,
+    showTasks,
+    showUsage,
+    showVaultSheet,
+  ]);
+
   const dismissNewMsgToast = useCallback(() => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
@@ -472,6 +529,7 @@ export const App: React.FC = () => {
         return next;
       });
       setNewMsgToast((cur) => (cur && cur.botName === profileName ? null : cur));
+      void clearBotNotifications(profileName);
 
       const existing = botReadCursorsRef.current[profileName];
       const recent = recentByProfileRef.current[profileName];

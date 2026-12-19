@@ -74,6 +74,10 @@ self.addEventListener("push", (event) => {
         badge: "/icon-180.png",
         tag: data.tag || "hermes-pocket",
         renotify: true,
+        actions: [
+          { action: "seen", title: "Gesehen" },
+          { action: "open", title: "Öffnen" },
+        ],
         data: {
           bot: data.bot || "",
           url: data.url || "/",
@@ -99,8 +103,29 @@ self.addEventListener("push", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  const msg = event.data;
+  if (!msg || typeof msg !== "object" || msg.type !== "hp:clear-bot-notifications") return;
+  const targetBot = typeof msg.bot === "string" ? msg.bot.trim() : "";
+  if (!targetBot) return;
+  event.waitUntil(
+    self.registration.getNotifications().then((list) => {
+      for (const n of list) {
+        const nBot = n.data && typeof n.data.bot === "string" ? n.data.bot.trim() : "";
+        const nTag = typeof n.tag === "string" ? n.tag : "";
+        if (nBot === targetBot || nTag === `hermes-bot-${targetBot}` || nTag === `hermes-${targetBot}`) {
+          n.close();
+        }
+      }
+    })
+  );
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  if (event.action === "seen") {
+    return;
+  }
   const payload = event.notification.data || {};
   const targetBot = typeof payload.bot === "string" ? payload.bot.trim() : "";
   const targetUrl =

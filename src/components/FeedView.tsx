@@ -12,6 +12,8 @@ import {
   RefreshCw,
   ShoppingBag,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   Wand2,
   X,
 } from "lucide-react";
@@ -193,6 +195,36 @@ export const FeedView: React.FC<FeedViewProps> = ({
     setItems((prev) => prev.filter((it) => it.id !== id));
     try {
       await dismissFeedItem(id);
+    } catch {
+      void loadFeed(true);
+    }
+  };
+
+  const handleMoreLikeThis = async (item: FeedItemDto) => {
+    const label = categoryLabel(item.category);
+    const pref = `Mehr: ${label}`;
+    try {
+      const updated = await addFeedPreference(pref);
+      setPreferences(updated);
+      setStatusBanner({ text: `👍 Gemerkt – künftig mehr „${label}“-Tipps.`, tone: "ok" });
+      window.setTimeout(() => setStatusBanner(null), 4000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleLessLikeThis = async (item: FeedItemDto) => {
+    const label = categoryLabel(item.category);
+    const pref = `Weniger: ${label}`;
+    setItems((prev) => prev.filter((it) => it.id !== item.id));
+    try {
+      const [updated] = await Promise.all([
+        addFeedPreference(pref),
+        dismissFeedItem(item.id),
+      ]);
+      setPreferences(updated);
+      setStatusBanner({ text: `👎 Gemerkt – künftig weniger „${label}“-Karten.`, tone: "ok" });
+      window.setTimeout(() => setStatusBanner(null), 4000);
     } catch {
       void loadFeed(true);
     }
@@ -397,6 +429,26 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     onClick={() => void handleLike(item)}
                   >
                     <Heart size={16} fill={item.liked ? "currentColor" : "none"} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="feed-action-btn"
+                    aria-label="Mehr davon"
+                    title={`Mehr „${categoryLabel(item.category)}“`}
+                    onClick={() => void handleMoreLikeThis(item)}
+                  >
+                    <ThumbsUp size={14} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="feed-action-btn"
+                    aria-label="Weniger davon"
+                    title={`Weniger „${categoryLabel(item.category)}“`}
+                    onClick={() => void handleLessLikeThis(item)}
+                  >
+                    <ThumbsDown size={14} />
                   </button>
 
                   <button

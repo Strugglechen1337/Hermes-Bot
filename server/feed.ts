@@ -98,10 +98,18 @@ function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
   const novaDir = path.join(hermesHome, "profiles", "nova-chief");
   const hasNova = fs.existsSync(novaDir);
   const store = loadFeedStore(dataDir);
+  const morePrefs = store.preferences.filter((p) => !/^weniger:/i.test(p.trim()));
+  const lessPrefs = store.preferences
+    .filter((p) => /^weniger:/i.test(p.trim()))
+    .map((p) => p.replace(/^weniger:\s*/i, "").trim())
+    .filter(Boolean);
   const wishNote =
-    store.preferences.length > 0
-      ? ` Berücksichtige besonders diese Nutzer-Wünsche: ${store.preferences.join(", ")}.`
-      : "";
+    (morePrefs.length > 0
+      ? ` Berücksichtige besonders diese Nutzer-Wünsche: ${morePrefs.join(", ")}.`
+      : "") +
+    (lessPrefs.length > 0
+      ? ` Vermeide nach Möglichkeit Karten zu diesen abgewählten Themen/Kategorien: ${lessPrefs.join(", ")}.`
+      : "");
   const prompt =
     "Kuratiere sparsam 3 bis 5 wirklich nützliche, abwechslungsreiche Karten für den persönlichen Feed " +
     "(komplett still im Hintergrund, kein Push). Lies kurz `/home/marcel/hermes-pocket/.data/feed.json` " +

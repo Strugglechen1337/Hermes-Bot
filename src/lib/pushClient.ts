@@ -323,3 +323,31 @@ export function startPushPresenceHeartbeat(): () => void {
     sendPresenceUpdate(false, true);
   };
 }
+
+/**
+ * Closes any lingering OS/lockscreen push notifications for a bot once the user
+ * opens or reads its chat (gracefully no-ops where unsupported).
+ */
+export async function clearBotNotifications(botName: string): Promise<void> {
+  const clean = (botName || "").trim();
+  if (!clean || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+    if (!reg) return;
+    if (typeof reg.getNotifications === "function") {
+      const list = await reg.getNotifications();
+      for (const n of list) {
+        const nBot = n.data && typeof (n.data as { bot?: unknown }).bot === "string"
+          ? ((n.data as { bot: string }).bot).trim()
+          : "";
+        const nTag = typeof n.tag === "string" ? n.tag : "";
+        if (nBot === clean || nTag === `hermes-bot-${clean}` || nTag === `hermes-${clean}`) {
+          n.close();
+        }
+      }
+    }
+    reg.active?.postMessage({ type: "hp:clear-bot-notifications", bot: clean });
+  } catch {
+    // Non-fatal on browsers without getNotifications support
+  }
+}
