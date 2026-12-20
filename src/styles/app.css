@@ -6353,8 +6353,9 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .feed-card-footer {
   margin-top: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
@@ -6370,6 +6371,8 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   color: var(--text-secondary);
   font-size: 0.8rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: transform 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
@@ -6385,7 +6388,8 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   color: #c7d2fe;
 }
 
-.feed-action-btn.like {
+.feed-action-btn.like,
+.feed-action-btn.icon-only {
   padding: 6px 9px;
 }
 
@@ -6403,6 +6407,7 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   margin-left: auto;
   color: var(--text-muted);
   display: inline-flex;
+  flex-shrink: 0;
   padding: 6px;
   border-radius: 999px;
 }

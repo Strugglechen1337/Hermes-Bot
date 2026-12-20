@@ -433,7 +433,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
                   <button
                     type="button"
-                    className="feed-action-btn"
+                    className="feed-action-btn icon-only"
                     aria-label="Mehr davon"
                     title={`Mehr „${categoryLabel(item.category)}“`}
                     onClick={() => void handleMoreLikeThis(item)}
@@ -443,7 +443,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
                   <button
                     type="button"
-                    className="feed-action-btn"
+                    className="feed-action-btn icon-only"
                     aria-label="Weniger davon"
                     title={`Weniger „${categoryLabel(item.category)}“`}
                     onClick={() => void handleLessLikeThis(item)}
