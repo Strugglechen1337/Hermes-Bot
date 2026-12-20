@@ -101,20 +101,24 @@ export async function hashVaultPin(pin: string): Promise<string> {
   return `fnv1a:${(hash >>> 0).toString(16)}`;
 }
 
-export async function setVaultPin(pin: string): Promise<void> {
+export async function setVaultPin(pin: string): Promise<boolean> {
   const hashed = await hashVaultPin(pin);
   try {
     localStorage.setItem(PIN_STORAGE_KEY, hashed);
   } catch {
     // ignore
   }
-  if (typeof fetch === "function") {
-    void fetch("/api/pocket/preferences", {
+  if (typeof fetch !== "function") return true;
+  try {
+    const res = await fetch("/api/pocket/preferences", {
       method: "PUT",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ vaultPinHash: hashed }),
-    }).catch(() => null);
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 

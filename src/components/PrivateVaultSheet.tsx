@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   EyeOff,
@@ -53,22 +53,32 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
   const [pinInput, setPinInput] = useState("");
   const [newPin, setNewPin] = useState("");
   const [showPinSetup, setShowPinSetup] = useState(false);
+  const [savingPin, setSavingPin] = useState(false);
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
   const [busyProfile, setBusyProfile] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
+  const onUnlockedRef = useRef(onUnlocked);
+  const unlockedRef = useRef(unlocked);
+  onUnlockedRef.current = onUnlocked;
+  unlockedRef.current = unlocked;
 
   useEffect(() => {
-    if (open) {
-      const hasPin = hasVaultPin();
-      setPinConfigured(hasPin);
-      setPinInput("");
-      setNewPin("");
-      setShowPinSetup(false);
-      setError(null);
-      if (!hasPin && !unlocked) {
-        onUnlocked();
-      }
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
+
+    const hasPin = hasVaultPin();
+    setPinConfigured(hasPin);
+    setPinInput("");
+    setNewPin("");
+    setShowPinSetup(false);
+    setPinNotice(null);
+    setError(null);
+    if (!hasPin && !unlockedRef.current) {
+      onUnlockedRef.current();
     }
-  }, [open, unlocked, onUnlocked]);
+  }, [open]);
 
   async function handleUnlockSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -85,16 +95,30 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
 
   async function handleSavePin(e: React.FormEvent) {
     e.preventDefault();
+    if (savingPin) return;
     const cleaned = newPin.trim();
     if (cleaned.length < 4) {
       setError("Bitte mindestens 4 Zeichen/Ziffern wählen.");
       return;
     }
-    await setVaultPin(cleaned);
-    setPinConfigured(true);
-    setNewPin("");
-    setShowPinSetup(false);
+    setSavingPin(true);
     setError(null);
+    setPinNotice(null);
+    try {
+      const synced = await setVaultPin(cleaned);
+      setPinConfigured(true);
+      setNewPin("");
+      setShowPinSetup(false);
+      setPinNotice(
+        synced
+          ? "PIN-Sperre gespeichert."
+          : "PIN lokal gespeichert (Server-Sync aktuell nicht erreichbar)."
+      );
+    } catch {
+      setError("PIN konnte nicht gespeichert werden.");
+    } finally {
+      setSavingPin(false);
+    }
   }
 
   async function handleMove(profile: HermesProfile, makePrivate: boolean) {
@@ -316,8 +340,17 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
 
           {/* Optional PIN lock settings */}
           <div style={{ paddingTop: 12, borderTop: "1px solid var(--border-subtle)" }}>
+            {pinNotice && (
+              <div className="notice ok" style={{ marginBottom: 10 }}>
+                <ShieldCheck size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>{pinNotice}</span>
+              </div>
+            )}
             {showPinSetup ? (
-              <form onSubmit={(e) => void handleSavePin(e)} style={{ display: "flex", gap: 8 }}>
+              <form
+                onSubmit={(e) => void handleSavePin(e)}
+                style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
+              >
                 <input
                   className="input"
                   type="password"
@@ -326,9 +359,27 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
                   onChange={(e) => setNewPin(e.target.value)}
                   placeholder="Neue PIN (mind. 4 Ziffern)"
                   autoComplete="off"
+                  autoFocus
+                  style={{ flex: "1 1 160px", minWidth: 0 }}
                 />
-                <button type="submit" className="btn primary sm">
-                  Setzen
+                <button
+                  type="submit"
+                  className="btn primary sm"
+                  disabled={savingPin}
+                >
+                  {savingPin ? "…" : "Setzen"}
+                </button>
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={savingPin}
+                  onClick={() => {
+                    setShowPinSetup(false);
+                    setNewPin("");
+                    setError(null);
+                  }}
+                >
+                  Abbrechen
                 </button>
               </form>
             ) : (
@@ -336,7 +387,11 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
                 <button
                   type="button"
                   className="btn sm"
-                  onClick={() => setShowPinSetup(true)}
+                  onClick={() => {
+                    setError(null);
+                    setPinNotice(null);
+                    setShowPinSetup(true);
+                  }}
                 >
                   <Lock size={13} /> {pinConfigured ? "PIN ändern" : "PIN-Sperre einrichten"}
                 </button>
@@ -347,6 +402,7 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
                     onClick={() => {
                       clearVaultPin();
                       setPinConfigured(false);
+                      setPinNotice("PIN-Sperre entfernt.");
                     }}
                   >
                     PIN entfernen
