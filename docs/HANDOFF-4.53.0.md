@@ -1,6 +1,30 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
-**Stand auf `feat/team-453`** – Die Quellcodeanalyse ist abgeschlossen. Dieser Commit enthält nur die Übergabe. Für 4.53.0 gibt es noch keinen Anwendungscode, keine neuen Tests, keine Versionsänderung und kein Deployment.
+## Aktueller Zwischenstand (Claude, 21.12.2026) – ZUERST LESEN
+
+Teilumsetzung (WIP) auf `feat/team-453`, Typecheck grün, Tests noch nicht angepasst, keine Versionsänderung, kein Deployment.
+
+**Verifiziertes Hermes-Format** (nur gelesen im Hermes-Quellcode, `bots/dm_delivery.py`, `bots/dm_coordination.py`, `bots/dm_chain.py`, `bots/dm_outcome.py`, `hermes_cli/gateway_agent.py`; keine Nachrichten gelesen oder ausgelöst):
+- Sofortiges Tool-Ergebnis von `message_agent` (Zeile `role: tool` mit `tool_call_id`) ist nur eine Quittung: Einzelziel `{"status":"queued","delivery_id":…,"to":…}`, Fehler `{"error":…}`, mehrere Ziele `{"status":…,"fan_out":[{"to":"@ziel","status":"queued","delivery_id":…} | {"to":"@ziel","error":…}]}`.
+- Die spätere Rückmeldung kommt als eigene Zeile (Hintergrundprozess-Benachrichtigung) mit JSON `{"outcome":"…","status":"settled|queued|claimed|ambiguous|failed|cancelled","delivery_id":…,"reply"?:…}`, bei mehreren Zielen `{"outcome":…,"replies":[{"to","delivery_id","status","reply"?}],"settled","of"}`.
+- Live-WS: `tool.start`/`tool.complete` tragen `tool_call_id` (oder `tool_id`), `name`, `args`; `tool.complete` zusätzlich `result` (String) und `is_error`.
+
+**Erledigt (Code):**
+- `shared/types.ts`: `HermesHandoff` (mit optionaler `callId`), `HermesDeliveryOutcome` (nur ID, Status, `replied`), `HermesChatMessage.tool_call_id` und `.delivery_outcomes`.
+- `src/lib/botHandoff.ts`: `callId` bleibt erhalten, `parseDeliveryAck`, `extractDeliveryOutcomes` (Antworttext wird nie gespeichert), `cleanId`, `normalizeHandle`; `resolveHandoffTarget` zeigt private Bots als „Privater Bot“ ohne Profil (kein Sprung, keine Aktivität).
+- `src/lib/hermesApi.ts` `normalizeMessages`: behält `tool_call_id`, extrahiert `delivery_outcomes`; versteckte Zeilen mit Rückmeldung werden zu leeren `tool`-Zeilen (nie gerendert).
+- Neu `src/lib/handoffStatus.ts`: `resolveHandoffStatuses` (Zuordnung Aufruf → Quittung nur per `tool_call_id` in derselben Runde, Quittung → Rückmeldung nur per `delivery_id`; doppelte IDs bleiben „offen“), Live-Helfer `addLiveHandoff`, `applyLiveResult`, `pendingLiveHandoffs` (ohne ID Abgleich nach Zielen+Text nur in der letzten Runde, 1:1), `handoffSignature` für Cache/Paging.
+
+**Offen (nächste Schritte):**
+1. `HandoffCard.tsx` auf Status je Ziel umbauen (kompakt: Kopfzeile „Von → Ziele“ + Zähler „1/2 Antworten“, Chips je Ziel mit „Antwort erhalten / Ohne Antwort beendet / Nicht beantwortet / Status offen“, Anfrage-Text in `<details>`; Sprung-Button mit `aria-label`). Aktivität nur als Zusatz an offenen Chips der letzten Runde.
+2. `DirectChatView.tsx` (~Z. 1913–1990, 2186–2206, 3485–3500, 3982–4002): `liveHandoffs` auf `LiveHandoff[]` umstellen, `tool_call_id`/`tool_id` aus Payload lesen, bei `tool.complete` für `message_agent` `applyLiveResult`; Live-Liste leeren bei neuer Nutzer-Nachricht und bei `wsState !== "connected"`; `resolveHandoffStatuses(messages)` per `useMemo`; separate Pill „X arbeitet gerade…“ entfernen (doppelte Anzeige); Aktivitätsabfrage nur für offene Ziele der letzten Runde, bei Fehler `setBotActivity({})`.
+3. `chatCache.ts` `areMessageListsEquivalent` und `olderMessages.ts` `sameAnchorMessage`: `handoffSignature` statt Anzahl vergleichen.
+4. Tests: `botHandoff.test.ts` (erwartet jetzt `callId: "c1"`), neue `handoffStatus.test.ts` (gleichlautende Anfragen an verschiedene Bots, gleiche Anfrage in späterer Runde, vertauschte Reihenfolge, fehlende IDs, doppelte IDs, Fan-out, private/unbekannte Ziele), Cache-/Paging-Tests.
+5. Version 4.53.0 (package.json + `scripts/write-version.mjs`), PROJECT.md/README-Eintrag, typecheck/test/build, Sichtprüfung 375 px und 1596 px, dann Release nach den Regeln in PROJECT.md.
+
+---
+
+**Ursprünglicher Stand auf `feat/team-453`** – Die Quellcodeanalyse ist abgeschlossen. Dieser Commit enthielt nur die Übergabe.
 
 ## Einstieg
 

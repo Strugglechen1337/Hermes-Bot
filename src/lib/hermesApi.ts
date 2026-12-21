@@ -1,4 +1,4 @@
-import { extractHandoffs } from "./botHandoff";
+import { cleanId, extractDeliveryOutcomes, extractHandoffs } from "./botHandoff";
 import type {
   HermesAuthUser,
   HermesChatMessage,
@@ -395,19 +395,31 @@ export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
     if (!item || typeof item !== "object") continue;
     const obj = item as Record<string, unknown>;
     const roleRaw = String(obj.role || "assistant").toLowerCase();
-    if (obj.display_kind === "hidden") continue;
+    const content = extractMessageContent(obj.content ?? obj.text ?? "");
+    const deliveryOutcomes = extractDeliveryOutcomes(content);
+    const id = (obj.id as string | number | undefined) ?? (obj.row_id as number | undefined) ?? `m-${i}`;
+    if (obj.display_kind === "hidden") {
+      // A hidden teammate wake-up still settles a hand-off card: keep only its ids, as a tool row
+      // (never rendered, never counted as unread).
+      if (deliveryOutcomes.length) {
+        result.push({ id, row_id: typeof obj.row_id === "number" ? obj.row_id : undefined, role: "tool", content: "", delivery_outcomes: deliveryOutcomes });
+      }
+      continue;
+    }
     const role: HermesChatMessage["role"] =
       roleRaw === "user" || roleRaw === "assistant" || roleRaw === "system" || roleRaw === "tool"
         ? roleRaw
         : "assistant";
-    const content = extractMessageContent(obj.content ?? obj.text ?? "");
     const reasoning = typeof obj.reasoning === "string" ? obj.reasoning : null;
     const handoffs = role === "assistant" ? extractHandoffs(obj.tool_calls) : [];
+    const toolCallId = role === "tool" ? cleanId(obj.tool_call_id) : undefined;
     if (!content.trim() && !reasoning && handoffs.length === 0 && (role === "tool" || role === "assistant")) continue;
     result.push({
-      id: (obj.id as string | number | undefined) ?? (obj.row_id as number | undefined) ?? `m-${i}`,
+      id,
       row_id: typeof obj.row_id === "number" ? obj.row_id : undefined,
       role,
+      ...(toolCallId ? { tool_call_id: toolCallId } : {}),
+      ...(deliveryOutcomes.length ? { delivery_outcomes: deliveryOutcomes } : {}),
       content,
       reasoning,
       tool_name: typeof obj.tool_name === "string" ? obj.tool_name : typeof obj.name === "string" ? obj.name : null,

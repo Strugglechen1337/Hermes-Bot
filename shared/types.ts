@@ -74,6 +74,24 @@ export interface HermesChatAttachmentPreview {
   previewUrl?: string;
 }
 
+/** One `message_agent` call: which teammates were asked what. */
+export interface HermesHandoff {
+  /** Handles as the bot wrote them, without "@" (e.g. "mia-einkauf", "hermes"). */
+  targets: string[];
+  message: string;
+  /** The tool call id, when Hermes stored or streamed one. Only this links a result to the call. */
+  callId?: string;
+}
+
+/** A delivery outcome (`{"outcome": …, "delivery_id": …}`) found in a stored row. IDs and status only. */
+export interface HermesDeliveryOutcome {
+  deliveryId: string;
+  /** Hermes delivery status: settled, queued, claimed, pending, ambiguous, failed, cancelled. */
+  status: string;
+  /** True only for a settled delivery that carried a reply. The reply text itself is never kept. */
+  replied: boolean;
+}
+
 export interface HermesChatMessage {
   id?: string | number;
   row_id?: number;
@@ -81,10 +99,14 @@ export interface HermesChatMessage {
   content: string;
   reasoning?: string | null;
   tool_name?: string | null;
+  /** Tool rows: the assistant tool call this row answers. */
+  tool_call_id?: string;
   timestamp?: number | string | null;
   display_kind?: string | null;
   /** `message_agent` calls made in this assistant turn (who was asked what). */
-  handoffs?: { targets: string[]; message: string }[];
+  handoffs?: HermesHandoff[];
+  /** Delivery outcomes reported in this row (teammate wake-ups), matched by delivery id. */
+  delivery_outcomes?: HermesDeliveryOutcome[];
   streaming?: boolean;
   error?: string | null;
   attachments?: HermesChatAttachmentPreview[];
