@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.57.1**
+Current Status: **v4.58.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.58.0** readability and desktop Today, after measuring every visible text (font size + WCAG contrast against the composed background) on all tabs and the chat with sample data: contrast already passed everywhere except a paused routine (opacity 0.55 gave 3:1; now 0.75). The smallest texts are larger: tab labels and message times 10.7 -> 11.5 px (0.72rem; ≤365 px tab labels 0.6 -> 0.66rem), all tab labels still fit at 375 px. Desktop Today (≥1100 px with a mouse): new `Deine Bots` card in the left column (`QuickBots`: Chief, pinned, then other public bots, max 8, one click opens the chat; data already on the page, no new request, private bots never shown; hidden on phones). Groups tab: with one or two groups one quiet line explains what groups are for (`groups-few-hint`).
 
 - **v4.57.1** tidies the test run and line endings: the five tests that left link-preview/push-status lookups settling after a synchronous render now await them inside `act()` (no more "not wrapped in act" warnings), the push watcher test asserts its dispatch log instead of printing it; the test output is now only the results. `.gitattributes` gets `* text=auto eol=lf`: one line ending (LF) in every working copy, also on Windows with `core.autocrlf` (the index was already LF, so no content changed). Release practice: after every deploy a headless Chrome loads the live page through an SSH tunnel and must render the login with "Gateway aktiv" and no page error (local release script, not in the repo).
 

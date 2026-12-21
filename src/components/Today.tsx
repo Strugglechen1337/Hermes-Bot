@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
   BookOpen,
@@ -10,6 +10,8 @@ import {
 import type { HermesProfile } from "../../shared/types";
 import type { ApprovalDto } from "../lib/hermesApi";
 import { getBotVisual } from "../lib/botTheme";
+import { loadChiefBot, loadPinnedBots, resolveChiefBotName, resolvePinnedBotNames } from "../lib/botPinStore";
+import { BotAvatar } from "./BotAvatar";
 import { TasksSheet } from "./TasksSheet";
 import { restore } from "../lib/taskBoard";
 
@@ -59,6 +61,44 @@ function Horizon({ hour }: { hour: number }) {
       />
       <path fill="url(#day-shade)" d="M0 0h360v146H0z" />
     </svg>
+  );
+}
+
+/**
+ * Desktop only (hidden by CSS below 1100 px): one-click access to the Chief, pinned and then the other
+ * public bots, so the left column is not empty on a large screen. Uses data the page already has.
+ */
+function QuickBots({
+  profiles,
+  avatars,
+  openBot,
+}: {
+  profiles: HermesProfile[];
+  avatars: Record<string, string | null | undefined>;
+  openBot: (bot: string) => void;
+}) {
+  const ordered = useMemo(() => {
+    const chief = resolveChiefBotName(profiles, loadChiefBot());
+    const pinned = resolvePinnedBotNames(profiles, loadPinnedBots(), chief);
+    const rank = (name: string) => (name === chief ? 0 : pinned.includes(name) ? 1 + pinned.indexOf(name) : 99);
+    return [...profiles].sort((a, b) => rank(a.name) - rank(b.name)).slice(0, 8);
+  }, [profiles]);
+  if (ordered.length === 0) return null;
+  return (
+    <nav className="today-bots" aria-label="Deine Bots">
+      <h3>Deine Bots</h3>
+      <div className="today-bots-grid">
+        {ordered.map((p) => {
+          const visual = getBotVisual(p);
+          return (
+            <button key={p.name} type="button" onClick={() => openBot(p.name)} title={`${visual.label} öffnen`}>
+              <BotAvatar visual={visual} imageUrl={avatars[p.name] ?? null} size="md" />
+              <span>{visual.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 
@@ -204,6 +244,7 @@ export function Today({
             <ChevronRight size={16} />
           </button>
         )}
+        {!term && <QuickBots profiles={profiles} avatars={avatars} openBot={openBot} />}
       </div>
       <div className="day-body" hidden={!!term}>
         <TasksSheet

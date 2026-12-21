@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.58.0 (Claude, 21.12.2026)
+
+Lesbarkeit und Desktop-„Heute“: Schriftgröße und Kontrast aller sichtbaren Texte gemessen. Kontrast war fast überall gut; nur pausierte Routinen waren zu blass (jetzt lesbar, weiterhin gedimmt). Tab-Namen und Uhrzeiten im Chat 10,7 → 11,5 px, alle Tab-Namen passen weiter. Desktop „Heute“: neue Karte „Deine Bots“ in der linken Spalte (Chefin, angepinnte, dann weitere öffentliche Bots, max. 8; keine neue Abfrage, keine privaten Bots, auf dem Handy ausgeblendet). Gruppen-Tab: bei ein bis zwei Gruppen ein kurzer Satz, wofür Gruppen gut sind.
+
 ## Nachtrag v4.57.1 (Claude, 21.12.2026)
 
 Testausgabe aufgeräumt: keine act()-Warnungen mehr (fünf Tests warten ihre Vorschau-/Push-Abfragen ab), der Push-Test prüft seine Log-Zeile statt sie auszugeben. `.gitattributes`: `* text=auto eol=lf` – überall LF, auch unter Windows (Inhalt unverändert, Index war schon LF). Nach jedem Deploy lädt jetzt ein Chrome ohne Fenster die Live-Seite über einen SSH-Tunnel; Login mit „Gateway aktiv“ muss erscheinen, sonst bricht das Release ab (lokales Release-Skript).

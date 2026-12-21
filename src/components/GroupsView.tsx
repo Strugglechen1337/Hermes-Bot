@@ -404,6 +404,13 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
           })}
         </div>
       )}
+      {!loading && rooms.length > 0 && rooms.length < 3 && (
+        // v4.58.0: with one or two groups the tab was mostly empty; one quiet line says what else groups do.
+        <p className="settings-hint groups-few-hint">
+          Eine Gruppe lässt mehrere Bots gemeinsam an einem Thema arbeiten – zum Beispiel Planung,
+          Recherche und Termine in einem Chat. Mit „Neue Gruppe“ legst du weitere an.
+        </p>
+      )}
 
       <Sheet
         open={showCreateSheet}
