@@ -26,11 +26,13 @@ describe("wsBridge hold while a Hermes request is unanswered", () => {
   let upstreamSockets: WebSocket[] = [];
   let upstreamClosed = 0;
   let upstreamReceived: string[] = [];
+  let signedOut = false;
 
   beforeEach(async () => {
     upstreamSockets = [];
     upstreamClosed = 0;
     upstreamReceived = [];
+    signedOut = false;
     process.env.HERMES_POCKET_WS_HOLD_MS = "1500";
 
     hermes = http.createServer((req, res) => {
@@ -39,7 +41,7 @@ describe("wsBridge hold while a Hermes request is unanswered", () => {
         res.end(JSON.stringify({ ticket: "t1" }));
         return;
       }
-      res.statusCode = 404;
+      res.statusCode = signedOut && req.url === "/api/auth/me" ? 401 : 404;
       res.end();
     });
     hermesWss = new WebSocketServer({ noServer: true });
@@ -114,6 +116,20 @@ describe("wsBridge hold while a Hermes request is unanswered", () => {
     second.ws.close(1000, "client_closed");
     await waitFor(() => upstreamClosed === 1);
     expect(heldBridgeCount()).toBe(0);
+  });
+
+  it("does not hand a held connection back to a login that was signed out meanwhile", async () => {
+    const first = await connectClient();
+    await waitFor(() => upstreamSockets.length === 1);
+    upstreamSockets[0].send(request);
+    await waitFor(() => first.messages.length === 1);
+    first.ws.close(1000, "client_closed");
+    await waitFor(() => heldBridgeCount() === 1);
+
+    signedOut = true;
+    await expect(connectClient()).rejects.toThrow("401");
+    expect(heldBridgeCount()).toBe(0);
+    await waitFor(() => upstreamClosed === 1);
   });
 
   const submit = JSON.stringify({ jsonrpc: "2.0", id: "hp-1", method: "prompt.submit", params: { text: "x" } });

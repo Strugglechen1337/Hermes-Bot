@@ -107,6 +107,10 @@ export async function handlePocketGroupPreviewsRoute(req: IncomingMessage, res: 
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     res.end(JSON.stringify(payload));
   };
+  if ((req.method || "GET").toUpperCase() !== "GET") {
+    send(405, { error: "method_not_allowed" });
+    return true;
+  }
   if (!(await verifyHermesSession(req, config))) {
     send(401, { error: "unauthorized" });
     return true;

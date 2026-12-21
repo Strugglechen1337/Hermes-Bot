@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.59.0**
+Current Status: **v4.59.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.59.1** server/routeAuth.test.ts reads every /api/pocket/* route from the server source and calls it without a login, with an expired one and with made-up tokens (expects 401/405), plus cross-site changes, the live browser and the WebSocket. New routes are covered automatically; deliberately public ones go into PUBLIC_ROUTES. Fixed on the way: a held WebSocket is only handed back while the login is still valid; group-previews is GET only.
 
 - **v4.59.0** Today search finds actions by other words (src/lib/todaySearch.ts) and offers 'Browser · <bot>' for every bot with a live browser; it opens the chat with the browser on top. New: GET /api/pocket/browser-desktop?bots=a,b (session required, private rules unchanged), asked only when a browser word is typed. Checked: unread polling already uses one batch request per round, so no change there.
 

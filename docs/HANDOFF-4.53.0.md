@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.59.1 (Claude, 21.12.2026)
+
+server/routeAuth.test.ts liest alle /api/pocket/*-Routen aus dem Server-Quelltext und ruft sie ohne Anmeldung, mit abgelaufener Anmeldung und mit erfundenen Schlüsseln auf (erwartet 401/405). Dazu kommen Änderungen von fremden Webseiten, der Live-Browser und die WebSocket-Verbindung. Neue Routen sind automatisch dabei; bewusst öffentliche gehören in PUBLIC_ROUTES. Ergebnis: keine Route ohne Anmeldung erreichbar. Dabei behoben: Eine gehaltene WebSocket-Verbindung gibt es nur zurück, solange die Anmeldung noch gilt (lehnt das Gateway ab, wird sie geschlossen; bei Störung bleibt sie erhalten). group-previews nimmt nur noch GET an. Damit erledigt: der offene Punkt „Test für jede Route ohne Anmeldung“ aus v4.59.0. Weiter offen: Messung auf einem echten Handy; Review von Push, Sprachausgabe, Bildgenerierung und dem Rest der WebSocket-Verbindung.
+
 ## Nachtrag v4.59.0 (Claude, 21.12.2026)
 
 Suche auf Heute: findet Aktionen auch über andere Wörter (src/lib/todaySearch.ts), z. B. „kosten“ → Verbrauch, dazu neu KI-Anbieter, Tresor und Chat-Hintergründe. Wer „browser“ tippt, bekommt „Browser · Bot“ für jeden Bot mit Live-Browser; das öffnet den Chat mit dem Browser darüber. Neu dafür: GET /api/pocket/browser-desktop?bots=a,b (nur angemeldet, Regeln für private Bots unverändert), gefragt wird nur bei einem Browser-Wort. Geprüft: Die Abfrage neuer Nachrichten läuft bereits gesammelt für alle Bots, dort ist kein Umbau nötig. Offen: Messung auf einem echten Handy; automatischer Test, der jede Route ohne Anmeldung aufruft; Review von Push, Sprachausgabe, Bildgenerierung und WebSocket.

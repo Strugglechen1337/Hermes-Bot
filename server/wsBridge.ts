@@ -117,6 +117,26 @@ function takeHeldBridge(key: string): Bridge | null {
   return held;
 }
 
+function dropHeldBridge(key: string): void {
+  const held = takeHeldBridge(key);
+  if (held) safeClose(held.upstream, 1000, "login_expired");
+}
+
+/** Only a clear "no" from Hermes counts: a slow or failing check must not cost the user an open request. */
+async function isLoginRefused(config: ServerConfig, cookie: string | undefined): Promise<boolean> {
+  try {
+    const res = await fetch(`${config.hermesBaseUrl}/api/auth/me`, {
+      headers: { Accept: "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+      redirect: "manual",
+      signal: AbortSignal.timeout(3000),
+    });
+    await res.body?.cancel();
+    return res.status === 401;
+  } catch {
+    return false;
+  }
+}
+
 function safeClose(ws: WebSocket, code: number, reason: string) {
   if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
     const validCode = code >= 1000 && code <= 4999 && code !== 1005 && code !== 1006 ? code : 1000;
@@ -314,6 +334,15 @@ export function attachHermesWsBridge(
   void (async () => {
     try {
       // Same user returning within the grace period: reuse the held upstream (no new ticket needed).
+      // v4.59.1: but only while the login is still good; a signed-out cookie must not get the connection back.
+      if (heldBridges.has(key) && (await isLoginRefused(config, req.headers.cookie))) {
+        dropHeldBridge(key);
+        if (!socketClosed && !socket.destroyed) {
+          socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+          socket.destroy();
+        }
+        return;
+      }
       const held = takeHeldBridge(key);
       if (held) {
         if (socketClosed || socket.destroyed) {
