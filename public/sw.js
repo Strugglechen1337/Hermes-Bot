@@ -33,16 +33,20 @@ async function loadIcon(iconPath) {
   }
 }
 
+function isOrdinaryPushTag(tag) {
+  return typeof tag === "string" && /^(hermes-bot-|hermes-group-|hermes-feed-refresh$)/.test(tag);
+}
+
 async function pushOptions(tag) {
-  if(typeof tag!=="string" || !/^(hermes-bot-|hermes-group-|hermes-feed-refresh$)/.test(tag))return {renotify:true};
+  if (!isOrdinaryPushTag(tag)) return { renotify: true };
   try {
-    const cache=await caches.open("hp-push-options-v1");
-    const mode=await (await cache.match("/__hp_push_mode"))?.text();
-    const hour=new Date().getHours();
-    if(mode==="silent" || (mode==="night" && (hour>=22 || hour<7)))return {silent:true,renotify:false};
-    if(mode==="bundle")return {renotify:false};
+    const cache = await caches.open("hp-push-options-v1");
+    const mode = await (await cache.match("/__hp_push_mode"))?.text();
+    const hour = new Date().getHours();
+    if (mode === "silent" || (mode === "night" && (hour >= 22 || hour < 7))) return { silent: true, renotify: false };
+    if (mode === "bundle") return { renotify: false };
   } catch { /* OS defaults when the preference store is unavailable. */ }
-  return {renotify:true};
+  return { renotify: true };
 }
 
 self.addEventListener("push", (event) => {
@@ -78,13 +82,40 @@ self.addEventListener("push", (event) => {
     // ignore
   }
 
+  const effectiveTag = data.tag || "hermes-pocket";
+
   event.waitUntil(
-    Promise.all([
-      Promise.all([loadIcon(data.icon),pushOptions(data.tag)]).then(([icon,options]) => self.registration.showNotification(data.title, {
+    (async () => {
+      const clients = await self.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .catch(() => []);
+
+      if (data.bot || targetRoom) {
+        for (const client of clients) {
+          client.postMessage({
+            type: "hp:bot-message",
+            bot: data.bot || "",
+            session: targetSession,
+            room: targetRoom,
+            title: data.title,
+            body: data.body,
+          });
+        }
+      }
+
+      // Skip redundant OS banner on this device when an app window is already visible
+      // for ordinary chat/group/feed pushes; approvals and warnings always show.
+      const hasVisibleWindow = clients.some((c) => c && c.visibilityState === "visible");
+      if (hasVisibleWindow && isOrdinaryPushTag(effectiveTag)) {
+        return;
+      }
+
+      const [icon, options] = await Promise.all([loadIcon(data.icon), pushOptions(effectiveTag)]);
+      await self.registration.showNotification(data.title, {
         body: data.body,
         icon,
         badge: "/icon-180.png",
-        tag: data.tag || "hermes-pocket",
+        tag: effectiveTag,
         ...options,
         actions: [
           { action: "seen", title: "Gesehen" },
@@ -92,26 +123,11 @@ self.addEventListener("push", (event) => {
         ],
         data: {
           bot: data.bot || "",
+          room: targetRoom,
           url: data.url || "/",
         },
-      })),
-      data.bot || targetRoom
-        ? self.clients
-            .matchAll({ type: "window", includeUncontrolled: true })
-            .then((clients) => {
-              for (const client of clients) {
-                client.postMessage({
-                  type: "hp:bot-message",
-                  bot: data.bot || "",
-                  session: targetSession,
-                  room: targetRoom,
-                  title: data.title,
-                  body: data.body,
-                });
-              }
-            })
-        : Promise.resolve(),
-    ])
+      });
+    })()
   );
 });
 
@@ -119,13 +135,18 @@ self.addEventListener("message", (event) => {
   const msg = event.data;
   if (!msg || typeof msg !== "object" || msg.type !== "hp:clear-bot-notifications") return;
   const targetBot = typeof msg.bot === "string" ? msg.bot.trim() : "";
-  if (!targetBot) return;
+  const targetRoom = typeof msg.room === "string" ? msg.room.trim() : "";
+  if (!targetBot && !targetRoom) return;
   event.waitUntil(
     self.registration.getNotifications().then((list) => {
       for (const n of list) {
         const nBot = n.data && typeof n.data.bot === "string" ? n.data.bot.trim() : "";
+        const nRoom = n.data && typeof n.data.room === "string" ? n.data.room.trim() : "";
         const nTag = typeof n.tag === "string" ? n.tag : "";
-        if (nBot === targetBot || nTag === `hermes-bot-${targetBot}` || nTag === `hermes-${targetBot}`) {
+        if (
+          (targetBot && (nBot === targetBot || nTag === `hermes-bot-${targetBot}` || nTag === `hermes-${targetBot}`)) ||
+          (targetRoom && (nRoom === targetRoom || nTag === `hermes-group-${targetRoom}`))
+        ) {
           n.close();
         }
       }

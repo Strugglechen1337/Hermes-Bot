@@ -146,6 +146,7 @@ import {
 import { approvalReplyText, pendingApprovals } from "./lib/approvals";
 import { ApprovalCard } from "./components/ApprovalCard";
 import { clearPrefetchedChats } from "./lib/chatPrefetch";
+import { stopSpeaking } from "./lib/tts";
 import { installSoundUnlock, loadSoundPrefs, playReceiveSound, saveSoundPrefs, type SoundPrefs } from "./lib/sounds";
 import {
   getStoredVaultPinHash,
@@ -159,6 +160,7 @@ import {
 import { BOT_CHAT_TITLE } from "./lib/botCollaboration";
 import {
   clearBotNotifications,
+  clearGroupNotifications,
   disablePushNotifications,
   enablePushNotifications,
   fetchPushPreferences,
@@ -616,6 +618,7 @@ export const App: React.FC = () => {
       [roomId]: { latestSeq: nextSeq, updatedAtMs: nextUpdated },
     };
     saveGroupReadCursors(groupReadCursorsRef.current);
+    void clearGroupNotifications(roomId);
   }, []);
 
   const markBotUnread = useCallback(
@@ -1751,6 +1754,8 @@ export const App: React.FC = () => {
       setAvatars({});
       saveCachedAvatars({});
       clearChatCache();
+      clearPrefetchedChats();
+      stopSpeaking();
       setRecentByProfile({});
       setUnreadByBot({});
       setUnreadByGroup({});
@@ -3146,6 +3151,7 @@ export const App: React.FC = () => {
             onUnlocked={() => setVaultUnlocked(true)}
             onLock={() => {
               setVaultUnlocked(false);
+              clearPrefetchedChats();
               if (selectedBotName && privateProfileNames.includes(selectedBotName)) {
                 setSelectedBotName(null);
               }

@@ -53,6 +53,7 @@ const PdfViewer: React.FC<{ src: string; filename: string; onClose: () => void; 
   useEffect(() => {
     let cancelled = false;
     let task: ReturnType<typeof getDocument> | null = null;
+    let loadedDoc: PDFDocumentProxy | null = null;
     (async () => {
       try {
         const res = await fetch(src, { credentials: "same-origin" });
@@ -61,13 +62,19 @@ const PdfViewer: React.FC<{ src: string; filename: string; onClose: () => void; 
         if (cancelled) return;
         task = getDocument({ data });
         const loaded = await task.promise;
-        if (!cancelled) setDoc(loaded);
+        if (cancelled) {
+          void loaded.cleanup();
+          return;
+        }
+        loadedDoc = loaded;
+        setDoc(loaded);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error && err.message ? err.message : "PDF konnte nicht geöffnet werden");
       }
     })();
     return () => {
       cancelled = true;
+      if (loadedDoc) void loadedDoc.cleanup();
       if (task) void task.destroy();
     };
   }, [src]);
@@ -290,7 +297,15 @@ const PdfPage: React.FC<{
       { root: root.current, rootMargin: "900px 0px" }
     );
     io.observe(el);
-    return () => io.disconnect();
+    return () => {
+      io.disconnect();
+      // Synchronously release backing GPU/RAM pixels when PdfViewer closes
+      const canvas = canvasRef.current;
+      if (canvas && (canvas.width > 0 || canvas.height > 0)) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
   }, [pageNumber, root]);
 
   useEffect(() => {

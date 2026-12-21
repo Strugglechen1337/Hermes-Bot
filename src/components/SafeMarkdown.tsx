@@ -663,7 +663,8 @@ const AudioMediaPlayer: React.FC<{
       mountedRef.current = false;
       if (audioRef.current) {
         audioRef.current.pause();
-        audioRef.current.src = "";
+        audioRef.current.removeAttribute("src");
+        audioRef.current.load();
       }
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current);
@@ -671,7 +672,7 @@ const AudioMediaPlayer: React.FC<{
       }
       releaseSession();
     };
-  }, []);
+  }, [src]);
 
   const handleTogglePlay = async () => {
     const audio = audioRef.current;
@@ -807,6 +808,7 @@ const VideoMediaPlayer: React.FC<{
 }> = ({ src, filename, shareBusy, shareReady, onShare }) => {
   const [resolvedSrc, setResolvedSrc] = useState(src);
   const [fallbackTried, setFallbackTried] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const blobUrlRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const releaseSessionRef = useRef<(() => void) | null>(null);
@@ -826,15 +828,26 @@ const VideoMediaPlayer: React.FC<{
 
   useEffect(() => {
     mountedRef.current = true;
+    setResolvedSrc(src);
+    setFallbackTried(false);
     return () => {
       mountedRef.current = false;
+      if (videoRef.current) {
+        try {
+          videoRef.current.pause();
+          videoRef.current.removeAttribute("src");
+          videoRef.current.load();
+        } catch {
+          // ignore
+        }
+      }
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current);
         blobUrlRef.current = null;
       }
       releaseSession();
     };
-  }, []);
+  }, [src]);
 
   const handleVideoError = () => {
     if (fallbackTried) return;
@@ -854,6 +867,7 @@ const VideoMediaPlayer: React.FC<{
   return (
     <div className="md-media-video-wrap">
       <video
+        ref={videoRef}
         controls
         playsInline
         preload="metadata"
@@ -983,6 +997,7 @@ const LocalMediaBlock: React.FC<{
             alt={item.alt}
             className="md-media-image"
             loading="lazy"
+            decoding="async"
             onError={() => setFailed(true)}
           />
         </button>
@@ -1079,13 +1094,18 @@ export async function copyImageToClipboard(src: string): Promise<boolean> {
         const canvas = document.createElement("canvas");
         canvas.width = img.naturalWidth || img.width;
         canvas.height = img.naturalHeight || img.height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return blob;
-        ctx.drawImage(img, 0, 0);
-        const png = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), "image/png")
-        );
-        return png || blob;
+        try {
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return blob;
+          ctx.drawImage(img, 0, 0);
+          const png = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob((b) => resolve(b), "image/png")
+          );
+          return png || blob;
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
       } finally {
         URL.revokeObjectURL(bitmapUrl);
       }

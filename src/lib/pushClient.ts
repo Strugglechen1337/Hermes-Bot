@@ -251,6 +251,7 @@ export function notifyIfBackgrounded(payload: {
   title: string;
   body: string;
   bot?: string;
+  tag?: string;
 }): void {
   if (typeof document === "undefined" || document.visibilityState === "visible") return;
   void fetch("/api/pocket/push/notify", {
@@ -349,5 +350,32 @@ export async function clearBotNotifications(botName: string): Promise<void> {
     reg.active?.postMessage({ type: "hp:clear-bot-notifications", bot: clean });
   } catch {
     // Non-fatal on browsers without getNotifications support
+  }
+}
+
+/**
+ * Closes any lingering OS/lockscreen push notifications for a group room once read.
+ */
+export async function clearGroupNotifications(roomId: string): Promise<void> {
+  const clean = (roomId || "").trim();
+  if (!clean || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+    if (!reg) return;
+    if (typeof reg.getNotifications === "function") {
+      const list = await reg.getNotifications();
+      for (const n of list) {
+        const nRoom = n.data && typeof (n.data as { room?: unknown }).room === "string"
+          ? ((n.data as { room: string }).room).trim()
+          : "";
+        const nTag = typeof n.tag === "string" ? n.tag : "";
+        if (nRoom === clean || nTag === `hermes-group-${clean}`) {
+          n.close();
+        }
+      }
+    }
+    reg.active?.postMessage({ type: "hp:clear-bot-notifications", room: clean });
+  } catch {
+    // Non-fatal
   }
 }

@@ -530,8 +530,24 @@ export async function handlePocketPushRoute(
       return true;
     }
 
+    // Prevent duplicate banners when both a backgrounded browser tab (`notifyIfBackgrounded`)
+    // and the server-side SQLite `pushWatcher` (or multiple backgrounded tabs) report the
+    // same ordinary bot reply within 20s. Custom tags (`approval-*`, `secret-*`, `clarify-*`)
+    // and local bot-token alerts always pass through.
+    const isOrdinaryChatNotify = !tokenAuth && Boolean(bot) && (!tag || tag === `hermes-bot-${bot}`);
+    if (isOrdinaryChatNotify && (wasBotPushedRecently(bot, 20_000) || isClientCurrentlyForeground())) {
+      sendJson(res, 200, {
+        ok: true,
+        sent: 0,
+        failed: 0,
+        total: store.subscriptions.length,
+        deduplicated: true,
+      });
+      return true;
+    }
+
     const stats = await dispatchPushNotification({ title, body: text, bot, tag });
-    if (bot && stats.sent > 0) {
+    if (bot && stats.sent > 0 && (!tag || tag === `hermes-bot-${bot}`)) {
       recordBotPushSent(bot);
     }
     sendJson(res, 200, { ok: true, ...stats });

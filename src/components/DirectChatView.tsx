@@ -1,4 +1,5 @@
 import { readPref } from "../lib/localOptions";
+import { pruneUnusedBlobUrls, shouldNotifyBackgroundReply } from "../lib/mediaLifecycle";
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {ChatActions,type ChatAction as Tile} from "./ChatActions";
 import { ChatBackground } from "./ChatBackground";
@@ -495,6 +496,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const sendVoiceRef = useRef(false);
   /** The last message I sent was a voice message, so its reply may be read aloud. */
   const lastSentVoiceRef = useRef(false);
+  const lastSubmittedPromptRef = useRef<string | null>(null);
   const handleSendRef = useRef<(text?: string, item?: QueuedOfflineMessage) => Promise<void>>(async () => undefined);
   const boardDraft=useRef<{text:string;id:string}|null>(null);
   const pendingAutoSendRef = useRef<string | null>(null);
@@ -579,13 +581,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     if (!sid || wsState !== "connected" || isStreamingRef.current) return;
     const items = pendingReactionNoticesRef.current.splice(0);
     if (items.length === 0) return;
+    const noticeText = buildReactionNotice(items);
+    lastSubmittedPromptRef.current = noticeText;
     setIsStreaming(true);
     void hermesWs
       .call("prompt.submit", {
         session_id: sid,
         profile: profile.name,
         submission_id: randomClientId("sub"),
-        text: buildReactionNotice(items),
+        text: noticeText,
         ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
       })
       .catch(() => {
@@ -922,6 +926,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       createdBlobUrlsRef.current.clear();
     };
   }, [profile.name]);
+
+  // Free unreferenced camera/photo preview blobs as soon as persisted history replaces the optimistic bubble
+  useEffect(() => {
+    pruneUnusedBlobUrls(createdBlobUrlsRef.current, attachments, messages);
+  }, [attachments, messages]);
 
   const handleToggleVoice = useCallback(async () => {
     if (voiceActive === "transcribing") return;
@@ -2027,6 +2036,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           title: visual.label,
           body: "Rückfrage im Chat – bitte kurz auswählen.",
           bot: profile.name,
+          tag: `clarify-${profile.name}`,
         });
         scrollToBottomWithSettle();
       } else if (req.method === "approval") {
@@ -2048,6 +2058,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             title: `${visual.label} · Freigabe nötig`,
             body: decision.reason || "Der Bot bittet um deine Freigabe.",
             bot: profile.name,
+            tag: `approval-${profile.name}`,
           });
           scrollToBottomWithSettle();
         }
@@ -2060,6 +2071,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               ? "Sicherheitscode wird gebraucht – bitte im Chat eingeben (ca. 3 Minuten Zeit)."
               : "Passwort oder API-Key wird sicher angefordert.",
           bot: profile.name,
+          tag: `secret-${profile.name}`,
         });
         scrollToBottomWithSettle();
       } else {
@@ -2297,12 +2309,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             }
           }
           if (!isPrivateBot) {
-            notifyIfBackgrounded({
-              title: visual.label,
-              body: stripSecretRequestTag(finalText).slice(0, 180),
-              bot: profile.name,
-            });
+            if (shouldNotifyBackgroundReply(finalText, lastSubmittedPromptRef.current)) {
+              notifyIfBackgrounded({
+                title: visual.label,
+                body: stripSecretRequestTag(finalText).slice(0, 180),
+                bot: profile.name,
+              });
+            }
           }
+          lastSubmittedPromptRef.current = null;
         }
         if (document.visibilityState === "visible") {
           onMarkBotRead?.(profile.name, {
@@ -2342,6 +2357,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             title: `${visual.label} · Freigabe nötig`,
             body: decision.reason || "Der Bot bittet um eine Freigabe.",
             bot: profile.name,
+            tag: `approval-${profile.name}`,
           });
           scrollToBottomWithSettle();
         }
@@ -2368,6 +2384,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             title: `${visual.label} · Rückfrage`,
             body: String(clarify.params.question || "Der Bot hat eine Frage."),
             bot: profile.name,
+            tag: `clarify-${profile.name}`,
           });
           scrollToBottomWithSettle();
         }
@@ -2562,7 +2579,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   function removeAttachment(id: string) {
     setAttachments((prev) => {
       const target = prev.find((a) => a.id === id);
-      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+        createdBlobUrlsRef.current.delete(target.previewUrl);
+      }
       return prev.filter((a) => a.id !== id);
     });
   }
@@ -2741,6 +2761,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     setChatError(null);
     playSendSound();
     lastSentVoiceRef.current = isVoiceMessage(rawText);
+    lastSubmittedPromptRef.current = rawText;
     if (shouldSpeakReply(getVoiceReplySettings(profile.name), lastSentVoiceRef.current)) primeAudio();
     if (!isProgrammatic) {
       setInput("");

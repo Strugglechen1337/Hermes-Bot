@@ -30,6 +30,7 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
   const [filter, setFilter] = useState<"all" | "images" | "files">("all");
   const [lightboxItem, setLightboxItem] = useState<ProfileMediaGalleryItem | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const load = async () => {
@@ -48,7 +49,13 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
   useEffect(() => {
     if (open) {
       setFilter("all");
+      setActionError(null);
       void load();
+    } else {
+      setLightboxItem(null);
+      setItems([]);
+      setError(null);
+      setActionError(null);
     }
   }, [open, profileName]);
 
@@ -106,6 +113,7 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
         )}
 
         {error && <div className="notice err" style={{ marginBottom: 12 }}>{error}</div>}
+        {actionError && <div className="notice err" style={{ marginBottom: 12 }}>{actionError}</div>}
 
         {loading && items.length === 0 ? (
           <div className="empty-state" style={{ padding: "28px 12px" }}>
@@ -131,7 +139,7 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
                       setLightboxItem(item);
                     }}
                   >
-                    <img src={item.src} alt={item.filename} loading="lazy" />
+                    <img src={item.src} alt={item.filename} loading="lazy" decoding="async" />
                   </button>
                 ))}
               </div>
@@ -147,10 +155,11 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
                     disabled={actionBusy}
                     onClick={async () => {
                       setActionBusy(true);
+                      setActionError(null);
                       try {
                         await shareOrSaveLocalMedia(item.src, item.filename);
                       } catch {
-                        // ignore
+                        setActionError("Datei konnte nicht geladen oder geteilt werden.");
                       } finally {
                         setActionBusy(false);
                       }
@@ -218,10 +227,11 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
                     onClick={async () => {
                       if (actionBusy) return;
                       setActionBusy(true);
+                      setActionError(null);
                       try {
                         await shareOrSaveLocalMedia(lightboxItem.src, lightboxItem.filename);
                       } catch {
-                        // ignore
+                        setActionError("Bild konnte nicht geladen oder geteilt werden.");
                       } finally {
                         setActionBusy(false);
                       }

@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.48.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.49.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.49.0
+
+- **Media & memory cleanup:** Sent camera attachment previews release their in-memory blobs as soon as stored chat history replaces the bubble. Closing the PDF reader, media gallery, audio/video players, private vault, or account session promptly releases canvas, decoder, and prefetched chat memory; chat and gallery images decode asynchronously.
+- **Deduplicated background notifications:** Browser-triggered background chat notifications coordinate with the server watcher so replies do not alert twice, silent and emoji-reaction acknowledgements stay quiet, visible windows suppress redundant OS chat banners on the active device, and reading a group chat clears its notification. In-chat approvals, security codes, and bot questions use dedicated tags so quiet hours never mute them.
 
 ## What's new in 4.48.0
 

@@ -59,19 +59,24 @@ export async function prepareAvatarDataUrl(file: File, size = 320): Promise<stri
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas nicht verfügbar.");
+    try {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas nicht verfügbar.");
 
-    const minSide = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
-    const sx = ((img.naturalWidth || img.width) - minSide) / 2;
-    const sy = ((img.naturalHeight || img.height) - minSide) / 2;
+      const minSide = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+      const sx = ((img.naturalWidth || img.width) - minSide) / 2;
+      const sy = ((img.naturalHeight || img.height) - minSide) / 2;
 
-    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
-    if (!dataUrl.startsWith("data:image/jpeg;base64,")) {
-      throw new Error("Bildformat konnte nicht konvertiert werden.");
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
+      if (!dataUrl.startsWith("data:image/jpeg;base64,")) {
+        throw new Error("Bildformat konnte nicht konvertiert werden.");
+      }
+      return dataUrl;
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
     }
-    return dataUrl;
   } finally {
     URL.revokeObjectURL(objectUrl);
   }

@@ -165,7 +165,7 @@ const Card: React.FC<{ item: LinkItem; onBuy?: (item: LinkItem) => void; buyDisa
       <a className="md-product-link" href={item.href} target="_blank" rel="noopener noreferrer">
         <div className="md-product-img">
           {preview?.image && !imgFailed ? (
-            <img src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImgFailed(true)} />
+            <img src={preview.image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setImgFailed(true)} />
           ) : (
             <div className="md-product-img-fallback">
               {host ? (

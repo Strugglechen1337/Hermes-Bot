@@ -6,7 +6,7 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHermesPocketServer } from "./index.js";
-import { setBotPrivateInPushStore } from "./push.js";
+import { recordBotPushSent, setBotPrivateInPushStore, updateClientPushPresence } from "./push.js";
 
 describe("Hermes Pocket Push Preferences & Private Bot Isolation", () => {
   let upstream: http.Server;
@@ -141,5 +141,52 @@ describe("Hermes Pocket Push Preferences & Private Bot Isolation", () => {
       body: JSON.stringify({ bot: "brand-new-bot", title: "Neu", body: "Hallo" }),
     });
     expect(((await masterBlocked.json()) as { blocked?: string }).blocked).toBe("global_disabled");
+  });
+
+  it("deduplicates browser-triggered ordinary chat pushes after pushWatcher, while letting approval/2FA tags through", async () => {
+    // Re-enable global push
+    await fetch(`${bffUrl}/api/pocket/push/preferences`, {
+      method: "PUT",
+      headers: {
+        Cookie: "hermes_access=valid",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ globalEnabled: true }),
+    });
+
+    recordBotPushSent("alpha-bot");
+    updateClientPushPresence(false);
+
+    // Same ordinary reply reported right after pushWatcher -> deduplicated
+    const dupRes = await fetch(`${bffUrl}/api/pocket/push/notify`, {
+      method: "POST",
+      headers: {
+        Cookie: "hermes_access=valid",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ bot: "alpha-bot", title: "Alpha", body: "Antwort" }),
+    });
+    expect(dupRes.status).toBe(200);
+    expect((await dupRes.json()) as { deduplicated?: boolean; sent: number }).toMatchObject({
+      deduplicated: true,
+      sent: 0,
+    });
+
+    // Urgent approval / 2FA code tag for the same bot -> NOT deduplicated
+    const urgentRes = await fetch(`${bffUrl}/api/pocket/push/notify`, {
+      method: "POST",
+      headers: {
+        Cookie: "hermes_access=valid",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        bot: "alpha-bot",
+        title: "Alpha · Sichere Abfrage",
+        body: "Code benötigt",
+        tag: "secret-alpha-bot",
+      }),
+    });
+    expect(urgentRes.status).toBe(200);
+    expect(((await urgentRes.json()) as { deduplicated?: boolean }).deduplicated).toBeUndefined();
   });
 });

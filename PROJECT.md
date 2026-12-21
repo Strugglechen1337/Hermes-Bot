@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.48.0**
+Current Status: **v4.49.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.49.0** releases unreferenced attachment `blob:` previews once persisted history replaces optimistic bubbles, zeroes temporary and PDF page canvases on close, clears `<audio>`/`<video>` decoder sources and closed media-gallery state, and purges prefetched chats on vault lock and logout. `/api/pocket/push/notify` deduplicates ordinary client-reported replies against `pushWatcher`, `DirectChatView` skips silent/reaction replies and tags approval/secret/clarify prompts separately from quiet-mode chat tags, and `sw.js` suppresses duplicate ordinary OS banners when a window client is already visible while also clearing read group notifications.
 
 - **v4.48.0** restarts stalled WebSocket handshakes and rejects frames from superseded connections. An unconfirmed prompt submission requires explicit review before resending. Gateway acceptance is not a read receipt. The history window caches visibility by immutable message identity. Backup tests use isolated synthetic data and restore both archives.
 

@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.48.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.49.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.49.0
+
+- **Medien & Speicherverbrauch:** Lokale Vorschaubilder gesendeter Anhänge geben ihren Speicher frei, sobald der Serververlauf die Nachricht übernimmt. Beim Schließen von PDF-Leser, Mediengalerie, Audio-/Video-Playern, privatem Bereich oder beim Abmelden werden Canvas-, Decoder- und Vorlade-Speicher sofort freigegeben; Bilder dekodieren asynchron.
+- **Hintergrundbenachrichtigungen ohne Duplikate:** Browser-Fallback und Server-Watcher stimmen normale Chat-Pushes ab, stille Antworten und Emoji-Bestätigungen lösen keinen Push aus, ein bereits sichtbares App-Fenster unterdrückt doppelte System-Banner auf demselben Gerät und gelesene Gruppen schließen ihre Benachrichtigung. Freigaben, 2FA-Codes und Rückfragen im Chat nutzen eigene Kennungen und bleiben auch in der Nachtruhe hörbar.
 
 ## Neu in 4.48.0
 
