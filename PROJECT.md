@@ -1,11 +1,14 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.32.0 — Production Live & Active**  
+Current Status: **v4.45.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
 
-- **Frontend:** React 18 + TypeScript + Vite PWA (`src/`), dark-first mobile UI inspired by modern bot messengers (100% original design & assets).
+- **v4.45.0** starts on Today. `Today.tsx` embeds the activity summary from `TasksSheet` and the local `WorkBoard`. Only matching gateway submission and session IDs advance a task to review. Board status does not authorize actions. `useOutbox.ts` handles retry timing and acknowledgments. Private drafts and private queued texts must stay out of persistent storage.
+- The CI workflow checks type safety, tests, production bundles and generated version consistency on Ubuntu with Node 22.
+
+- **Frontend:** React 19 + TypeScript + Vite PWA (`src/`), dark-first mobile UI inspired by modern bot messengers (100% original design & assets).
   - Entry & shell: `src/App.tsx` (responsive 2-column split-screen for `>= 740px` & foldable / iPhone Duo `@media (horizontal-viewport-segments: 2)`).
   - Core views:
     - `src/components/BotsView.tsx` — Chief/Pinned showcase, bot list with unread badges, drafts (`Entwurf:`), pull-to-refresh, global message search.

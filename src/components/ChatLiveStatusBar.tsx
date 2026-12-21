@@ -62,6 +62,9 @@ export const ChatLiveStatusBar: React.FC<ChatLiveStatusBarProps> = ({
 export interface OfflineQueueStackProps {
   items: QueuedOfflineMessage[];
   connected: boolean;
+  busy: string;
+  session: string | null;
+  volatile: boolean;
   onRetry: (item: QueuedOfflineMessage) => void;
   onRemove: (id: string) => void;
 }
@@ -69,6 +72,7 @@ export interface OfflineQueueStackProps {
 export const OfflineQueueStack: React.FC<OfflineQueueStackProps> = ({
   items,
   connected,
+  busy, session, volatile,
   onRetry,
   onRemove,
 }) => {
@@ -79,14 +83,17 @@ export const OfflineQueueStack: React.FC<OfflineQueueStackProps> = ({
         <div key={item.id} className="offline-queue-card">
           <div className="offline-queue-head">
             <WifiOff size={13} />
-            <span>Wartet auf Verbindung…</span>
+            <span>{busy === item.id ? "Wird gesendet…" : item.session && item.session !== session
+              ? "Im ursprünglichen Chat fortsetzen" : item.paused ? "Versand angehalten · bitte prüfen"
+              : !connected ? "Wartet auf Verbindung oder freien Chat…" : "Versand vorgemerkt"}
+              {volatile && " · nur bis zum Verlassen des Chats"}</span>
           </div>
           <div className="offline-queue-text">{item.text}</div>
           <div className="offline-queue-actions">
             <button
               type="button"
               className="btn sm"
-              disabled={!connected}
+              disabled={!connected || !!busy || !!(item.session && item.session !== session)}
               onClick={() => onRetry(item)}
             >
               <RefreshCw size={12} /> Jetzt senden
@@ -94,6 +101,7 @@ export const OfflineQueueStack: React.FC<OfflineQueueStackProps> = ({
             <button
               type="button"
               className="btn sm ghost"
+              disabled={busy === item.id}
               onClick={() => onRemove(item.id)}
             >
               <Trash2 size={12} /> Entfernen

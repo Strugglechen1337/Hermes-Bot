@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { fetchUsage, type UsageRowDto } from "../lib/hermesApi";
+import {deliveryStats} from "../lib/deliveryStats";
+import { readPref, savePref } from "../lib/localOptions";
 import { Sheet } from "./Sheet";
 
 export function formatTokens(n: number): string {
@@ -17,6 +19,8 @@ const RANGES: [number, string][] = [
 
 /** How much each bot has worked lately (tokens from Hermes' session counters; routines and helpers count too). */
 export const UsageSheet: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+  const stats=deliveryStats();
+  const [limits,setLimits]=useState<Record<number,string>>(()=>({1:readPref("limit1"),30:readPref("limit30")}));
   const [days, setDays] = useState(7);
   const [rows, setRows] = useState<UsageRowDto[] | null>(null);
   const [error, setError] = useState(false);
@@ -51,6 +55,13 @@ export const UsageSheet: React.FC<{ open: boolean; onClose: () => void }> = ({ o
           <X size={20} />
         </button>
       </div>
+      {stats.total>0 && <p className="settings-hint">Letzte {stats.total} direkte Sendungen · {stats.reply && "Ø "+stats.reply+" s bis zur Antwort · "} {stats.failed} Fehler {stats.mean!==null && "· Ø "+stats.mean+" ms bis zur Gateway-Bestätigung"}</p>}
+      {days!==7 && <label>Warnschwelle in USD für {days===1?"24 Stunden":"30 Tage"}
+        <input type="number" className="input" step="0.01" min="0" placeholder="Keine Warnschwelle" value={limits[days]} onChange={e=>{
+          setLimits({...limits,[days]:e.target.value});savePref("limit"+days,e.target.value);
+        }}/>
+        {rows && Number(limits[days])>0 && <p role="status">{cost>=Number(limits[days])?"Budget erreicht":(Number(limits[days])-cost).toFixed(2)+" USD verbleibend"} · nur erfasste Kosten, kein Ausgabenstopp</p>}
+      </label>}
       <div className="sound-seg" role="group" aria-label="Zeitraum">
         {RANGES.map(([d, label]) => (
           <button key={d} type="button" className={days === d ? "on" : ""} onClick={() => setDays(d)}>

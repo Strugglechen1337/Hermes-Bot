@@ -2,6 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import "./styles/app.css";
+import "./styles/today.css";
+import {readPref} from "./lib/localOptions";
+document.documentElement.classList.toggle("compact",readPref("compact")==="1");
 
 // Automatically recover if a backgrounded PWA requests a stale hashed chunk after a live deploy
 window.addEventListener("vite:preloadError", (event) => {

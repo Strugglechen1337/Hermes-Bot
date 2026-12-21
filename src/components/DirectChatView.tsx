@@ -76,13 +76,16 @@ import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/rea
 import { areMessageListsEquivalent, computeStableMessageKeys, isVisibleHistoryMessage, loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { consumePrefetchedChat } from "../lib/chatPrefetch";
 import { ChatHeaderBar } from "./ChatHeaderBar";
+import {trackTask} from "../lib/taskBoard";
+import {recordDelivery,recordReply} from "../lib/deliveryStats";
+import { useOutbox, failedAttempt } from "../lib/useOutbox";
 import { ChatLiveStatusBar, OfflineQueueStack } from "./ChatLiveStatusBar";
 import {
   isTransientNetworkError,
-  loadOfflineQueue,
+
   loadPinnedMessages,
   matchesChatQuickFilter,
-  saveOfflineQueue,
+
   savePinnedMessages,
   togglePinnedMessageList,
   type ChatQuickFilter,
@@ -206,7 +209,7 @@ export interface DirectChatViewProps {
   isPrivateBot?: boolean;
   autoHandoverEnabled?: boolean;
   hideBackButton?: boolean;
-  draftPrefill?: { botName: string; text: string; id: number; autoSend?: boolean } | null;
+  draftPrefill?: { botName: string; text: string; id: number; taskId?: string; autoSend?: boolean } | null;
   onConsumeDraftPrefill?: () => void;
   onForwardToBot?: (targetBotName: string, text: string) => void;
   initialSessionId?: string | null;
@@ -338,17 +341,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [loadingChat, setLoadingChat] = useState(true);
   const [chatError, setChatError] = useState<string | null>(null);
 
-  const [input, setInput] = useState(() => loadBotDraft(profile.name));
+  const [input, setInput] = useState(() => isPrivateBot ? '' : loadBotDraft(profile.name));
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    setInput(loadBotDraft(profile.name));
+    setInput(isPrivateBot ? '' : loadBotDraft(profile.name));
     setReplyTo(null);
-  }, [profile.name]);
+  }, [profile.name, isPrivateBot]);
 
   useEffect(() => {
-    saveBotDraft(profile.name, input);
-  }, [profile.name, input]);
+    saveBotDraft(profile.name, isPrivateBot ? "" : input);
+  }, [profile.name, input, isPrivateBot]);
   const [attachments, setAttachments] = useState<QueuedAttachment[]>([]);
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -454,6 +457,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // Apply forwarded draft prefill when navigating from another bot
   useEffect(() => {
     if (!draftPrefill || draftPrefill.botName !== profile.name) return;
+    boardDraft.current=draftPrefill.taskId ? {text:draftPrefill.text,id:draftPrefill.taskId} : null;
     setInput(draftPrefill.text);
     if (draftPrefill.autoSend) pendingAutoSendRef.current = draftPrefill.text;
     onConsumeDraftPrefill?.();
@@ -488,7 +492,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const sendVoiceRef = useRef(false);
   /** The last message I sent was a voice message, so its reply may be read aloud. */
   const lastSentVoiceRef = useRef(false);
-  const handleSendRef = useRef<(text?: string) => Promise<void>>(async () => undefined);
+  const handleSendRef = useRef<(text?: string, item?: QueuedOfflineMessage) => Promise<void>>(async () => undefined);
+  const boardDraft=useRef<{text:string;id:string}|null>(null);
   const pendingAutoSendRef = useRef<string | null>(null);
   const [autoSendNonce, setAutoSendNonce] = useState(0);
   /** "Neuer Chat mit Übergabe": the bot is writing the summary in the old chat. */
@@ -499,6 +504,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [replyTo, setReplyTo] = useState<{ author: string; excerpt: string } | null>(null);
+  const sentAt = useRef<{session:string; start:number; id:string} | null>(null);
   const [contextMsg, setContextMsg] = useState<{
     msgKey: string;
     author: string;
@@ -803,10 +809,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [chatQuickFilter, setChatQuickFilter] = useState<ChatQuickFilter>("all");
   const [pinnedMessages, setPinnedMessages] = useState<PinnedChatMessage[]>([]);
   const [activePinCursor, setActivePinCursor] = useState(0);
-  const [offlineQueue, setOfflineQueue] = useState<QueuedOfflineMessage[]>(() =>
-    loadOfflineQueue(profile.name, isPrivateBot)
-  );
-  const flushingQueueIdRef = useRef<string | null>(null);
+  const outbox = useOutbox(profile.name, isPrivateBot, activeSessionId,
+    wsState === "connected" && !loadingChat && !isStreaming && !uploadingAttachments, handleSendRef);
 
   const pinnedKeySet = useMemo(() => new Set(pinnedMessages.map((p) => p.msgKey)), [pinnedMessages]);
 
@@ -815,40 +819,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     setActivePinCursor(0);
     setChatQuickFilter("all");
   }, [profile.name, activeSessionId, isPrivateBot]);
-
-  useEffect(() => {
-    setOfflineQueue(loadOfflineQueue(profile.name, isPrivateBot));
-    flushingQueueIdRef.current = null;
-  }, [profile.name, isPrivateBot]);
-
-  const enqueueOfflineText = useCallback(
-    (textToQueue: string) => {
-      const clean = textToQueue.trim();
-      if (!clean) return;
-      const entry: QueuedOfflineMessage = {
-        id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        text: clean,
-        createdAt: Date.now(),
-      };
-      setOfflineQueue((prev) => {
-        const next = [...prev, entry];
-        saveOfflineQueue(profile.name, next, isPrivateBot);
-        return next;
-      });
-    },
-    [isPrivateBot, profile.name]
-  );
-
-  const removeQueuedOffline = useCallback(
-    (id: string) => {
-      setOfflineQueue((prev) => {
-        const next = prev.filter((item) => item.id !== id);
-        saveOfflineQueue(profile.name, next, isPrivateBot);
-        return next;
-      });
-    },
-    [isPrivateBot, profile.name]
-  );
 
   const handleTogglePinMessage = useCallback(
     (msgKey: string, text: string, author: string) => {
@@ -865,23 +835,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     [isPrivateBot, profile.name]
   );
 
-  // Auto-flush queued offline messages once the live gateway reconnects
-  useEffect(() => {
-    if (wsState !== "connected" || loadingChat || isStreaming || offlineQueue.length === 0) return;
-    const head = offlineQueue[0];
-    if (!head || flushingQueueIdRef.current === head.id) return;
-    flushingQueueIdRef.current = head.id;
-    const timer = window.setTimeout(() => {
-      if (flushingQueueIdRef.current !== head.id) return;
-      removeQueuedOffline(head.id);
-      void handleSendRef.current?.(head.text).finally(() => {
-        if (flushingQueueIdRef.current === head.id) {
-          flushingQueueIdRef.current = null;
-        }
-      });
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [wsState, loadingChat, isStreaming, offlineQueue, removeQueuedOffline]);
+
 
   const inChatMatchIndices = useMemo(() => {
     const q = inChatSearchQuery.trim().toLowerCase();
@@ -1161,6 +1115,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     [isUserActivelyScrolling]
   );
 
+  const readingKey = !isPrivateBot && activeSessionId ? "hp.read." + profile.name + "." + activeSessionId : "";
+  const readingTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(readingTimer.current), [readingKey]);
   const handleMessagesScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -1169,6 +1126,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     const near = distanceFromBottom < 140;
+    if (readingKey && userHasScrolledRef.current) {
+      window.clearTimeout(readingTimer.current);
+      readingTimer.current = window.setTimeout(() => {
+        try {
+          if (near) sessionStorage.removeItem(readingKey);
+          else sessionStorage.setItem(readingKey, String(distanceFromBottom));
+        } catch { /* optional */ }
+      }, 120);
+    }
     isNearBottomRef.current = near;
     if (near) {
       setHasNewBelow(false);
@@ -1176,7 +1142,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     if (distanceFromBottom <= 24 && !isUserTouchingRef.current) {
       userHasScrolledRef.current = false;
     }
-  }, []);
+  }, [readingKey]);
 
   const scrollToBottom = useCallback(
     (force = false) => {
@@ -1317,7 +1283,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("pageshow", onResume);
     window.addEventListener("online", onResume);
-    const pollTimer = window.setInterval(() => syncLatestMessages(false, true), 3_000);
+    let idle = 0;
+    const resetIdle = () => { idle = 0; };
+    window.addEventListener("pointerdown", resetIdle);
+    window.addEventListener("keydown", resetIdle);
+    const poll = () => {
+      syncLatestMessages(false, true);
+      pollTimer = window.setTimeout(poll, hermesWs.getState() === "connected" && ++idle > 5 ? 15000 : 3000);
+    };
+    let pollTimer = window.setTimeout(poll, 3000);
     return () => {
       if (resumeTimer !== null) window.clearTimeout(resumeTimer);
       document.removeEventListener("visibilitychange", onResume);
@@ -1325,7 +1299,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       window.removeEventListener("online", onResume);
       window.removeEventListener("hp:chat-sync", onKick);
       window.removeEventListener("hp:chat-sync-force", onForce);
-      window.clearInterval(pollTimer);
+      window.removeEventListener("pointerdown", resetIdle);
+      window.removeEventListener("keydown", resetIdle);
+      window.clearTimeout(pollTimer);
     };
   }, [canonicalTitle, initialSessionId, mainChatId, onMarkBotRead, profile.name, scrollIfNearBottom]);
 
@@ -1345,6 +1321,21 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   // Keep the viewport pinned to the latest message ONLY while the user is already
   // near the bottom — never fight the user when they scroll up or down during load/streaming
+  const restoredPosition = useRef("");
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!readingKey || !el || loadingChat || !messages.length || restoredPosition.current === readingKey) return;
+    restoredPosition.current = readingKey;
+    try {
+      const distance = Number(sessionStorage.getItem(readingKey));
+      if (distance > 140 && el.scrollHeight > el.clientHeight) {
+        userHasScrolledRef.current = true;
+        isNearBottomRef.current = false;
+        el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - distance);
+      }
+    } catch { /* optional */ }
+  }, [readingKey, loadingChat, messages.length]);
+
   // Pinned before the browser paints: when the cached chat is swapped for the loaded one (or new messages
   // arrive) the list never shows a frame at the old scroll position, which made opening a chat twitch.
   useLayoutEffect(() => {
@@ -2214,6 +2205,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         const finalReasoning =
           typeof ev.payload.reasoning === "string" ? ev.payload.reasoning : undefined;
         const errMsg = typeof ev.payload.error === "string" ? ev.payload.error : null;
+        const sent=sentAt.current;
+        if(sent && !isPrivateBot && sent.session===ev.sessionId && (!ev.payload.submission_id || ev.payload.submission_id===sent.id)) {
+          if(!errMsg && finalText)recordReply(performance.now()-sent.start);
+          sentAt.current=null;
+        }
 
         if (ev.payload.usage && typeof ev.payload.usage === "object") {
           setUsage((prev) => mergeUsagePayload(prev, ev.payload.usage as Record<string, unknown>));
@@ -2696,7 +2692,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     return false;
   }
 
-  async function handleSend(overrideText?: string) {
+  async function handleSend(overrideText?: string, queued?: QueuedOfflineMessage) {
     stopActiveDictation();
     const isProgrammatic = overrideText !== undefined;
     const rawText = (overrideText ?? textareaRef.current?.value ?? input).trim();
@@ -2710,7 +2706,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     const text = quotePrefix ? `${quotePrefix}${rawText}` : rawText;
 
     // Handle /model, /provider, /new, /help directly in chat
-    if (pendingFiles.length === 0 && !activeReply && rawText.startsWith("/")) {
+    if (!queued && pendingFiles.length === 0 && !activeReply && rawText.startsWith("/")) {
       const handled = await tryHandleSlashCommand(rawText);
       if (handled) {
         if (!isProgrammatic) {
@@ -2726,9 +2722,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       // Unknown slash command falls through as normal text
     }
 
+    const entry = queued ?? {
+      taskId: !isPrivateBot && !isProgrammatic && boardDraft.current?.text === rawText
+        ? boardDraft.current.id : undefined,
+      id: randomClientId("sub"), text, createdAt: Date.now(),
+      session: activeSessionId ?? initialSessionId ?? undefined,
+    };
     if (wsState !== "connected") {
       if (pendingFiles.length === 0 && text.trim()) {
-        enqueueOfflineText(text);
+        outbox.put(entry);
         setChatError(null);
         if (!isProgrammatic) {
           setInput("");
@@ -2887,22 +2889,33 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       setIsStreaming(true);
       scrollToBottom(true);
 
+      const start = performance.now();
+      if(!isPrivateBot && sid)sentAt.current=isStreaming?null:{session:sid,start,id:entry.id};
       await hermesWs.call("prompt.submit", {
         session_id: sid,
         profile: profile.name,
-        submission_id: randomClientId("sub"),
+        submission_id: entry.id,
         text: combinedText,
         ...(imageAttachments.length > 0 ? { attachments: imageAttachments } : {}),
         ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
+      }).then(()=>{if(!isPrivateBot)recordDelivery(performance.now()-start,true);},err=>{
+        if(sentAt.current?.id===entry.id)sentAt.current=null;
+        if(!isPrivateBot)recordDelivery(performance.now()-start,false);
+        throw err;
       });
+      if (queued) outbox.remove(entry.id);
+      if(entry.taskId && sid && !isPrivateBot){
+        boardDraft.current=null;
+        trackTask(entry.taskId,profile.name,sid,entry.id);
+      }
     } catch (err) {
       setUploadingAttachments(false);
       setIsStreaming(false);
       if (appendedOptimistic) {
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       }
-      if (pendingFiles.length === 0 && text.trim() && isTransientNetworkError(err)) {
-        enqueueOfflineText(text);
+      if (pendingFiles.length === 0 && text.trim() && (queued || isTransientNetworkError(err))) {
+        outbox.put(failedAttempt({...entry, session: sid ?? entry.session}, isTransientNetworkError(err)));
         setChatError(null);
         return;
       }
@@ -3988,13 +4001,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         )}
 
         <OfflineQueueStack
-          items={offlineQueue}
-          connected={wsState === "connected"}
-          onRetry={(item) => {
-            removeQueuedOffline(item.id);
-            void handleSend(item.text);
-          }}
-          onRemove={removeQueuedOffline}
+          items={outbox.items}
+          connected={wsState === "connected" && !loadingChat && !isStreaming && !uploadingAttachments}
+          busy={outbox.busy}
+          session={activeSessionId}
+          volatile={outbox.volatile}
+          onRetry={outbox.retry}
+          onRemove={outbox.remove}
         />
 
         {pendingSecret && (
@@ -4595,6 +4608,38 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     });
                     setContextMsg(null);
                     requestAnimationFrame(() => textareaRef.current?.focus());
+                  },
+                },
+                {
+                  key: "edit",
+                  icon: <Reply size={18} />,
+                  label: contextMsg.role === "user" ? "Bearbeiten & erneut senden" : "Als Entwurf übernehmen",
+                  onClick: () => {
+                    setInput(cur => [cur, contextMsg.text].filter(Boolean).join("\n"));
+                    setContextMsg(null);
+                    requestAnimationFrame(() => textareaRef.current?.focus());
+                  },
+                },
+                {
+                  key: "branch",
+                  icon: <MessageSquarePlus size={18} />,
+                  label: "Neuer Chat mit Zitat",
+                  onClick: async () => {
+                    if (isStreaming || wsState !== "connected" || input.trim() || attachments.length) {
+                      setContextMsg(null);
+                      setChatError("Für einen Abzweig bitte online gehen, die Antwort abwarten und den Entwurf abschließen.");
+                      return;
+                    }
+                    setContextMsg(null);
+                    try {
+                      const created = await hermesWs.call<{session_id:string}>("session.create", {
+                        profile: profile.name, request_id: randomClientId("req"), source: "gui",
+                        title: "Abzweig · " + new Date().toLocaleString("de-DE")
+                      });
+                      await loadSessionHistory(created.session_id, "Abzweig");
+                      setInput("Ausgangsnachricht:\n> " + contextMsg.text.replace(/\n/g, "\n> ") + "\n\n");
+                      void refreshSessionsList(false);
+                    } catch { setChatError("Abzweig konnte nicht angelegt werden."); }
                   },
                 },
                 {

@@ -21,7 +21,8 @@ async function request(profile: string, body?: Record<string, unknown>): Promise
 }
 
 /** What a bot remembers: its own notes and what it knows about the user. Single entries can be removed. */
-export const MemorySheet: React.FC<{ open: boolean; profile: string; label: string; onClose: () => void }> = ({
+export const MemorySheet: React.FC<{ peers?:string[]; open: boolean; profile: string; label: string; onClose: () => void }> = ({
+  peers=[],
   open,
   profile,
   label,
@@ -31,6 +32,8 @@ export const MemorySheet: React.FC<{ open: boolean; profile: string; label: stri
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ target: Target; text: string | null } | null>(null);
+  const [filter,setFilter]=useState("");
+  const [notice,setNotice]=useState("");
   const [draft, setDraft] = useState("");
 
   const load = useCallback(async () => {
@@ -118,9 +121,17 @@ export const MemorySheet: React.FC<{ open: boolean; profile: string; label: stri
         <div className="card" style={{ padding: "10px 12px", fontSize: "0.82rem", color: "var(--text-secondary)" }}>Noch nichts gemerkt.</div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {entries.map((text) => (
+          {entries.filter(t=>t.toLowerCase().includes(filter.toLowerCase())).map((text) => (
             <div key={text} className="card" style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px" }}>
-              <div style={{ flex: 1, minWidth: 0, fontSize: "0.85rem", lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text}</div>
+              <div style={{ flex: 1, minWidth: 0, fontSize: "0.85rem", lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text}
+              {!!peers.length && text.length<=400 && <select className="input" value="" disabled={busy} aria-label="Eintrag kopieren" onChange={async e=>{
+                const bot=e.target.value;
+                if(!bot || !confirm("Diesen Eintrag dauerhaft in das Nutzerwissen von "+bot+" kopieren?"))return;
+                setBusy(true);setError(null);setNotice("");
+                try {await request(bot,{target:"user",action:"add",text});setNotice("Eintrag für "+bot+" gespeichert.");}
+                catch(err){setError(err instanceof Error?err.message:"Kopieren fehlgeschlagen.");}
+                finally {setBusy(false);}
+              }}><option value="">Kopie freigeben …</option>{peers.map(p=><option key={p}>{p}</option>)}</select>}</div>
               <button
                 type="button"
                 className="icon-btn ghost"
@@ -150,6 +161,8 @@ export const MemorySheet: React.FC<{ open: boolean; profile: string; label: stri
           Das merkt sich {label} dauerhaft. Eine Löschung gilt ab dem nächsten neuen Chat, ein laufender Chat kennt den alten Stand noch.
           Vor jeder Löschung wird der alte Stand auf dem Server gesichert.
         </p>
+        <input className="input" type="search" placeholder="Gedächtnis durchsuchen" value={filter} onChange={e=>setFilter(e.target.value)}/>
+        {notice && <p role="status">{notice}</p>}
         {error && (
           <div className="notice err" style={{ marginTop: 12 }}>
             <span>{error}</span>

@@ -103,7 +103,7 @@ interface BotsViewProps {
   wsState: WsConnectionState;
   selectedBotName: string | null;
   layoutMode?: "mobile" | "list-only" | "chat-only";
-  draftPrefill?: { botName: string; text: string; id: number; autoSend?: boolean } | null;
+  draftPrefill?: { botName: string; text: string; id: number; taskId?: string; autoSend?: boolean } | null;
   pushTargetSession?: { botName: string; sessionId: string | null; title?: string | null; nonce: number } | null;
   openCreateTrigger?: number;
   createAsPrivate?: boolean;
@@ -756,7 +756,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
     return (
       <>
         <DirectChatView
-          key={chatInstanceKey}
+          key={chatInstanceKey + String(isPrivateSelected)}
           profile={selectedProfile}
           allProfiles={publicProfiles}
           isPrivateBot={isPrivateSelected}

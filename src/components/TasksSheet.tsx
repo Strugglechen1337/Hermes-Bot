@@ -12,6 +12,7 @@ import { BotAvatar } from "./BotAvatar";
 import { Sheet } from "./Sheet";
 
 interface TasksSheetProps {
+  inline?: boolean;
   open: boolean;
   onClose: () => void;
   profiles: HermesProfile[];
@@ -24,8 +25,9 @@ function jobBot(job: HermesCronJob): string {
 }
 
 /** Everything the bots do in one place: working right now, next routines, last runs. */
-export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles, avatars, onOpenBot }) => {
+export const TasksSheet: React.FC<TasksSheetProps> = ({ inline, open, onClose, profiles, avatars, onOpenBot }) => {
   const [jobs, setJobs] = useState<HermesCronJob[] | null>(null);
+  const [todayError,setTodayError] = useState(false);
   const [error, setError] = useState(false);
   const names = useMemo(() => profiles.map((p) => p.name), [profiles]);
   const activity = useBotActivity(names, 4000, open);
@@ -35,6 +37,8 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    const refresh = () => {
+    if (document.hidden) return;
     setError(false);
     void fetchCronJobs("all")
       .then((list) => {
@@ -45,10 +49,16 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
       });
     void fetchToday()
       .then((t) => {
-        if (!cancelled) setToday(t);
+        if (!cancelled) {setToday(t);setTodayError(false);}
       })
-      .catch(() => undefined);
+      .catch(() => {if(!cancelled)setTodayError(true);});
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange",refresh);
     return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange",refresh);
       cancelled = true;
     };
   }, [open]);
@@ -97,14 +107,14 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
     );
   };
 
-  return (
-    <Sheet open={open} onClose={onClose}>
-      <div className="sheet-header">
+  const content = (
+    <>
+      {!inline && <div className="sheet-header">
         <h2 className="sheet-title">Aufgaben</h2>
         <button type="button" className="icon-btn ghost" aria-label="Schließen" onClick={onClose}>
           <X size={20} />
         </button>
-      </div>
+      </div>}
 
       <div className="task-section-title">
         <Loader2 size={14} /> Jetzt aktiv
@@ -146,7 +156,7 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
       <div className="task-section-title">
         <Sun size={14} /> Heute
       </div>
-      {today === null ? (
+      {todayError ? <p className="settings-hint">Tagesbericht zurzeit nicht verfügbar.</p> : today === null ? (
         <p className="settings-hint">Lädt…</p>
       ) : (
         <>
@@ -179,6 +189,7 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({ open, onClose, profiles,
           )}
         </>
       )}
-    </Sheet>
+    </>
   );
+  return inline ? content : <Sheet open={open} onClose={onClose}>{content}</Sheet>;
 };

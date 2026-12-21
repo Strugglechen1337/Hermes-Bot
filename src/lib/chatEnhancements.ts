@@ -13,12 +13,17 @@ export interface QueuedOfflineMessage {
   id: string;
   text: string;
   createdAt: number;
+  session?: string;
+  attempts?: number;
+  retryAt?: number;
+  paused?: boolean;
+  taskId?:string;
 }
 
 const PIN_PREFIX = "hp.pins.v1.";
 const QUEUE_PREFIX = "hp.outbox.v1.";
 const MAX_PINS_PER_SESSION = 10;
-const MAX_QUEUED_PER_BOT = 12;
+
 
 function pinStorageKey(profile: string, sessionId: string): string {
   return `${PIN_PREFIX}${profile}:${sessionId}`;
@@ -112,19 +117,20 @@ export function saveOfflineQueue(
   profile: string,
   items: QueuedOfflineMessage[],
   isPrivate = false
-): void {
-  if (isPrivate || !profile || typeof localStorage === "undefined") return;
+): boolean {
+  if (isPrivate || !profile || typeof localStorage === "undefined") return false;
   try {
     if (items.length === 0) {
       localStorage.removeItem(queueStorageKey(profile));
     } else {
       localStorage.setItem(
         queueStorageKey(profile),
-        JSON.stringify(items.slice(-MAX_QUEUED_PER_BOT))
+        JSON.stringify(items)
       );
     }
+    return true;
   } catch {
-    // ignore quota errors
+    return false;
   }
 }
 

@@ -14,13 +14,19 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.32.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.45.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
-    <img alt="Tests" src="https://img.shields.io/badge/Tests-343%20gr%C3%BCn-10b981?style=flat-square" />
+    <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.45.0
+
+Unter **Heute** findest du laufende Aktivitäten, Freigaben, den Tagesbericht, Modellinformationen und ein lokales Aufgabenboard. **Strg/Cmd + K** öffnet die Suche nach Bots und Funktionen. Über „Als Chatentwurf“ kannst du Aufgaben prüfen und absenden. Nach der Versandbestätigung wechselt der Status auf „In Arbeit“. Eindeutig zugeordnete Antworten erscheinen zur Prüfung. Du kannst den Status auch manuell setzen.
+
+Die Warteschlange behält Texte bis zur Bestätigung und wiederholt vorübergehend fehlgeschlagene Übertragungen mit wachsendem Abstand. Private Entwürfe und private Offline-Nachrichten bleiben nur im geöffneten Chat. Aufgaben, Anzeigeoptionen und Warnschwellen liegen auf diesem Gerät. Die Schwellen beziehen sich auf gemeldete Kosten über 24 Stunden oder 30 Tage. Sie begrenzen die Abrechnung nicht.
 
 <p align="center">
   <img src="docs/screenshots/hero-overview.svg" alt="Hermes Bots Mobil- und Split-Screen-Vorschau" width="100%" />

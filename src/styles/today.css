@@ -1,0 +1,175 @@
+.app-shell .tabbar {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+.today {
+  width: 100%;
+  padding: 8px 4px calc(124px + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+.today-welcome,
+.today-card,
+.today-search {
+  border-radius: 21px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  margin: 0 0 14px;
+  padding: 18px;
+  min-width: 0;
+}
+.today-welcome {
+  background:
+    radial-gradient(ellipse at 98% 0%, #f59e0b26, transparent 70%),
+    var(--bg-surface);
+  padding: 22px;
+  color: var(--text-secondary);
+  font-size: 0.87rem;
+}
+.today-welcome small,
+.today-card h3,
+.today-search,
+.today-links,
+.today-links button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.today-welcome small {
+  color: #fbbf56;
+  font-size: 0.81rem;
+  font-weight: 600;
+}
+.today-welcome h2 {
+  margin: 12px 0 5px;
+  color: var(--text-primary);
+  letter-spacing: -0.04em;
+  font-size: clamp(1.7rem, 5vw, 2.4rem);
+}
+.today-links {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.today-links button {
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  min-height: 42px;
+  padding: 8px 12px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.today-links button:first-of-type {
+  color: #211502;
+  background: #fbb541;
+}
+.today-links button:disabled {
+  opacity: 0.55;
+}
+.today-search {
+  padding: 10px 16px;
+  color: var(--text-secondary);
+}
+.today-search input {
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-size: 16px;
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+}
+.today-card h3 {
+  margin: 0 0 12px;
+  font-size: 1.04rem;
+}
+.today-card h4 {
+  margin: 16px 0 7px;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+.today-card .task-section-title:first-child {
+  margin-top: 0;
+}
+.today-card .task-row {
+  width: 100%;
+  min-height: 46px;
+  justify-content: space-between;
+}
+.today-card .input {
+  width: 100%;
+  min-width: 0;
+  margin-top: 8px;
+  font-size: 16px;
+}
+.today-card .today-links select {
+  flex: 1;
+  margin: 0;
+}
+.today-card small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+.today-card details {
+  border-top: 1px solid var(--border-subtle);
+  padding: 10px 0;
+}
+.today-card summary {
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+.today-card progress {
+  accent-color: var(--accent);
+  width: 100%;
+}
+.today-grid > div {
+  min-width: 0;
+}
+.compact .today-card,
+.compact .today-welcome {
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.compact .bot-card,
+.compact .task-row {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.compact .msg-row {
+  margin-block: 3px;
+}
+@media (min-width: 800px) {
+  .today-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .app-shell .main-scroll > .today {
+    max-width: 1080px;
+    padding-inline: 24px;
+  }
+}
+@media (max-width: 450px) {
+  .today-welcome {
+    padding: 16px;
+  }
+  .today-links button {
+    padding-inline: 10px;
+  }
+  .today-welcome > div:first-of-type {
+    font-size: 0.77rem;
+  }
+}
+@media (max-width: 365px) {
+  .today-welcome {
+    padding: 14px;
+  }
+  .today-links button {
+    padding-inline: 8px;
+  }
+  .tabbar-item > span:not(.tabbar-icon-wrap) {
+    font-size: 0.6rem;
+  }
+}

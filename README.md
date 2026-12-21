@@ -14,13 +14,19 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.32.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.45.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
-    <img alt="Tests" src="https://img.shields.io/badge/tests-343%20passing-10b981?style=flat-square" />
+    <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.45.0
+
+Open **Heute** for live activity, approvals, today's routine report, model information and a local task board. Use **Ctrl/Cmd + K** to find a bot or action. Turn a task into a draft and confirm it in chat. The board tracks acknowledged submissions and marks matching replies for review. Status can also be updated manually.
+
+The outbox keeps queued texts until acknowledgment and retries transient failures with backoff. Private drafts and private queued messages are transient. Task notes, display settings and spending thresholds are stored on this device. Thresholds use reported costs for rolling 24-hour or 30-day windows. They do not stop billing.
 
 <p align="center">
   <img src="docs/screenshots/hero-overview.svg" alt="Hermes Bots Mobile &amp; Split-Screen Preview" width="100%" />

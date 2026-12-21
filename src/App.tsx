@@ -191,9 +191,16 @@ import {
 } from "./lib/unreadStore";
 import { useVisualViewport } from "./lib/useVisualViewport";
 
-type TabKey = "bots" | "feed" | "groups" | "routines" | "connectors";
+import { Sun as TodayIcon } from "lucide-react";
+import {finishTask} from "./lib/taskBoard";
+import {loadBotDraft, saveBotDraft} from "./lib/draftStore";
+import {quiet, readPref} from "./lib/localOptions";
+const Today = lazy(() => import("./components/Today").then(m=>({default:m.Today})));
+
+type TabKey = "today" | "bots" | "feed" | "groups" | "routines" | "connectors";
 
 const TAB_TITLES: Record<TabKey, string> = {
+  today: "Heute",
   bots: "Hermes Bots",
   feed: "Feed",
   groups: "Gruppen",
@@ -210,7 +217,7 @@ export const App: React.FC = () => {
   const [user, setUser] = useState<HermesAuthUser | null>(null);
   const [wsState, setWsState] = useState<WsConnectionState>("disconnected");
 
-  const [tab, setTab] = useState<TabKey>("bots");
+  const [tab, setTab] = useState<TabKey>("today");
   const [feedUnreadCount, setFeedUnreadCount] = useState(0);
   const [selectedBotName, setSelectedBotName] = useState<string | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
@@ -262,6 +269,7 @@ export const App: React.FC = () => {
     botName: string;
     text: string;
     id: number;
+    taskId?:string;
     /** Send right away once the chat is ready (an approval answer), instead of only filling the field. */
     autoSend?: boolean;
   } | null>(null);
@@ -405,22 +413,16 @@ export const App: React.FC = () => {
     setShowVaultSheet(false);
   }, []);
 
-  // Desktop keyboard shortcuts: Ctrl/Cmd+K focuses bot search; Esc closes open overlays/menus
+  // Desktop keyboard shortcuts: Ctrl/Cmd+K opens the command palette; Esc closes open overlays/menus
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         closeAllOverlays();
-        setTab("bots");
-        const focusSearch = () => {
-          const input = document.querySelector<HTMLInputElement>(".search-input");
-          if (input) {
-            input.focus();
-            input.select();
-          }
-        };
-        focusSearch();
-        window.setTimeout(focusSearch, 60);
+        setTab("today");
+        const focus = () => document.getElementById("today-search")?.focus();
+        window.setTimeout(focus,80);
+        window.setTimeout(focus,350);
         return;
       }
       if (event.key === "Escape") {
@@ -469,12 +471,28 @@ export const App: React.FC = () => {
     setNewMsgToast(null);
   }, []);
 
+  const batch = useRef({timer:0,count:0});
+  useEffect(()=>()=>window.clearTimeout(batch.current.timer),[]);
   const showNewMsgToast = useCallback(
     (botName: string, preview: string) => {
       const prof = profilesRef.current.find((p) => p.name === botName);
       if (!prof) return;
       if (isProfilePrivate(prof, loadLocalPrivateProfiles())) return;
       if (hiddenProfilesRef.current.includes(botName)) return;
+      const mode = readPref("alerts");
+      if (quiet(mode,new Date().getHours())) return;
+      if (mode==="bundle") {
+        batch.current.count++;
+        if (!batch.current.timer) batch.current.timer=window.setTimeout(()=>{
+          const count=batch.current.count;
+          batch.current={timer:0,count:0};
+          if(readPref("alerts")!=="bundle")return;
+          dismissNewMsgToast();
+          setNewMsgToast({id:Date.now(),botName:"",botLabel:"Posteingang",preview:count===1?"Eine neue Nachricht":count+" neue Nachrichten"});
+          toastTimerRef.current=window.setTimeout(dismissNewMsgToast,6000);
+        },60000);
+        return;
+      }
       const label = getBotVisual(prof).label;
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
@@ -1006,11 +1024,13 @@ export const App: React.FC = () => {
   );
 
   const handleForwardToBot = useCallback(
-    (targetBotName: string, text: string) => {
+    (targetBotName: string, text: string, taskId?:string) => {
+      if(taskId && loadBotDraft(targetBotName) && !confirm("Vorhandenen Entwurf durch die Aufgabe ersetzen?")) return;
+      setPushTargetSession(null);
       setTab("bots");
       setSelectedBotName(targetBotName);
       markBotRead(targetBotName);
-      setDraftPrefill({ botName: targetBotName, text, id: Date.now() });
+      setDraftPrefill({ botName: targetBotName, text, taskId, id: Date.now() });
     },
     [markBotRead]
   );
@@ -1055,7 +1075,8 @@ export const App: React.FC = () => {
   }, [loadApprovals, user]);
 
   const openApprovals = pendingApprovals(approvals);
-  const currentApproval = openApprovals[0] ?? null;
+  const [reviewId,setReviewId] = useState("");
+  const currentApproval = openApprovals.find(a=>a.id===reviewId) ?? (tab==="today" ? null : openApprovals[0] ?? null);
 
   const handleDecideApproval = useCallback(
     async (approval: ApprovalDto, decision: "approve" | "decline") => {
@@ -1126,6 +1147,10 @@ export const App: React.FC = () => {
     () => profiles.filter((p) => !isProfilePrivate(p, localPrivateProfiles)),
     [profiles, localPrivateProfiles]
   );
+
+  useEffect(() => {
+    for (const profile of privateProfiles) saveBotDraft(profile.name, "");
+  }, [privateProfiles]);
 
   const privateProfileNames = useMemo(
     () => privateProfiles.map((p) => p.name),
@@ -1550,6 +1575,9 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     return hermesWs.onEvent((ev) => {
+      if(ev.type==="message.complete" && ev.sessionId && typeof ev.payload.submission_id==="string"){
+        finishTask(ev.sessionId,ev.payload.submission_id,!!ev.payload.error);
+      }
       if (ev.type === "groups.changed") {
         void syncGroupUnreads();
         return;
@@ -1812,6 +1840,9 @@ export const App: React.FC = () => {
 
   const renderTabbar = (inline = false) => (
     <nav className={`tabbar ${inline ? "inline" : ""}`} aria-label="Hauptnavigation">
+      <button type="button" className={`tabbar-item ${tab==="today"?"active":""}`} aria-current={tab==="today"?"page":undefined} onClick={()=>setTab("today")}>
+        <span className="tabbar-icon-wrap"><TodayIcon size={21}/></span><span>Heute</span>
+      </button>
       <button
         type="button"
         className={`tabbar-item ${tab === "bots" ? "active" : ""}`}
@@ -1923,7 +1954,7 @@ export const App: React.FC = () => {
               dismissNewMsgToast();
               closeAllOverlays();
               setTab("bots");
-              handleSelectBot(target);
+              handleSelectBot(target || null);
             }}
           >
             <BotAvatar
@@ -2131,6 +2162,20 @@ export const App: React.FC = () => {
             )
           ) : (
             <main className="main-scroll">
+              {tab==="today" && <Suspense fallback={<p role="status">Übersicht lädt…</p>}>
+                <Today profiles={publicProfiles.filter(p=>!hiddenProfiles.includes(p.name))} avatars={avatars}
+                  providers={cachedModelProviders}
+                  unread={publicUnreadBotTotal}
+                  approvals={openApprovals.filter(a=>publicProfiles.some(p=>p.name===a.bot)&&!hiddenProfiles.includes(a.bot))}
+                  review={setReviewId} openBot={name=>{setTab("bots");handleSelectBot(name);}} assign={handleForwardToBot}
+                  actions={{
+                    Briefings:()=>setShowPagesArchive(true), Verbrauch:()=>setShowUsage(true),
+                    Einstellungen:()=>setShowAccountSheet(true), Pakete:()=>setShowPackages(true),
+                    Lesezeichen:()=>setShowBookmarks(true), Dateien:()=>setShowSharedFiles(true),
+                    Connectoren:()=>setTab("connectors"), Gruppen:()=>setTab("groups"),
+                    Routinen:()=>setTab("routines"), Feed:()=>setTab("feed"), Bots:()=>{setTab("bots");handleSelectBot(null);}
+                  }}/>
+              </Suspense>}
               {tab === "bots" && (
                 <BotsView
                   profiles={profiles}
@@ -2767,7 +2812,7 @@ export const App: React.FC = () => {
               }}
             />
           </label>
-          {autoHandoverStatus && autoHandoverStatus.history.length > 0 && (
+          {autoHandoverStatus && autoHandoverStatus.history?.length > 0 && (
             <div style={{ marginTop: 10 }}>
               <div style={{ fontWeight: 700, fontSize: "0.82rem", marginBottom: 6 }}>
                 Letzte Übergaben
