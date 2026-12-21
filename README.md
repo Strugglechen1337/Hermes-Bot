@@ -14,13 +14,20 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.51.1-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.52.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.52.0
+
+- **Today** aligns desktop navigation above the two columns. Mobile navigation stays at the bottom.
+- **Chat history** filters loaded titles and previews. Archive older conversations locally and restore them from the archive. Only session IDs are stored per account and bot on this device. Private bots, the main chat and the current chat cannot be archived.
+- **Media** supports filename search above six entries. Direct chats now report files exceeding the eight-attachment limit.
+- **Desktop** supports Ctrl or Cmd plus Alt and F for chat search, H for history or M for media.
 
 ## What's new in 4.51.1 &amp; 4.51.0
 

@@ -90,6 +90,7 @@ const ModelPickerSheet = lazy(() =>
 );
 
 interface BotsViewProps {
+  archiveAccount?: string;
   initialSearch?: string;
   searchWork?: WorkSearch;
   pendingBots?: string[];
@@ -155,6 +156,7 @@ const EMPTY_UNREAD_MAP: Record<string, BotUnreadInfo> = {};
 const DEFAULT_PUSH_PREFS: PushPreferences = { globalEnabled: true, disabledBots: [] };
 
 export const BotsView: React.FC<BotsViewProps> = ({
+  archiveAccount,
   initialSearch = "", searchWork, pendingBots = EMPTY_STRING_LIST,
   profiles,
   avatars,
@@ -885,6 +887,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
     return (
       <>
         <DirectChatView
+          archiveAccount={archiveAccount}
           key={chatInstanceKey + String(isPrivateSelected)}
           profile={selectedProfile}
           allProfiles={publicProfiles}

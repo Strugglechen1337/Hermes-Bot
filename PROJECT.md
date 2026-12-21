@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.51.1**
+Current Status: **v4.52.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.52.0** adds a desktop-only Today layout, local chat archive, session and media filters, direct chat shortcuts and attachment limit feedback. Archive keys isolate account and bot. Only IDs are stored, and private bots skip archiving.
 
 - **v4.51.1** replaces raw profile slugs with `getBotVisual` display labels across `Today`, `WorkBoard`, and `WorkMatches` (while matching both display label and profile slug in search) and replaces native `window.confirm` dialogs in `WorkBoard` with `ConfirmSheet`.
 

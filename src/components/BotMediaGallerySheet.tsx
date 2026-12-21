@@ -27,6 +27,7 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
   const [items, setItems] = useState<ProfileMediaGalleryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "images" | "files">("all");
   const [lightboxItem, setLightboxItem] = useState<ProfileMediaGalleryItem | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -48,6 +49,7 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
 
   useEffect(() => {
     if (open) {
+      setQuery("");
       setFilter("all");
       setActionError(null);
       void load();
@@ -62,8 +64,10 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
   const images = useMemo(() => items.filter((i) => i.kind === "image"), [items]);
   const otherFiles = useMemo(() => items.filter((i) => i.kind !== "image"), [items]);
 
-  const visibleImages = filter === "files" ? [] : images;
-  const visibleFiles = filter === "images" ? [] : otherFiles;
+  const term = query.trim().toLowerCase();
+  const matches = (item: ProfileMediaGalleryItem) => item.filename.toLowerCase().includes(term);
+  const visibleImages = filter === "files" ? [] : images.filter(matches);
+  const visibleFiles = filter === "images" ? [] : otherFiles.filter(matches);
 
   return (
     <>
@@ -86,6 +90,11 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
           </div>
         </div>
 
+        {(items.length > 6 || query) && (
+          <input type="search" className="input" style={{width: "100%", marginBottom: 10}}
+            aria-label="Medien durchsuchen" placeholder="Dateiname suchen"
+            value={query} onChange={event => setQuery(event.target.value)} />
+        )}
         {items.length > 0 && (
           <div className="media-gallery-tabs">
             <button
@@ -126,6 +135,7 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
           </div>
         ) : (
           <div className="media-gallery-body">
+            {!visibleImages.length && !visibleFiles.length && <p role="status">Keine passenden Medien.</p>}
             {visibleImages.length > 0 && (
               <div className="media-gallery-grid" aria-label="Bilder-Galerie">
                 {visibleImages.map((item) => (

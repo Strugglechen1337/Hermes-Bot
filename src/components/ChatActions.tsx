@@ -111,6 +111,7 @@ export function ChatActions({
             <ChevronDown size={16} />
           </summary>
           {more.map(row)}
+          <p className="chat-key-hint">Strg/⌘ + Alt + F · Suche<br/>Strg/⌘ + Alt + H · Verlauf<br/>Strg/⌘ + Alt + M · Medien</p>
         </details>
       </div>
     </div>

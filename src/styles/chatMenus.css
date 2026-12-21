@@ -217,3 +217,13 @@
     padding-inline: 11px;
   }
 }
+
+.chat-key-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .chat-key-hint { display: block; color: var(--text-secondary); font-size: .82rem; padding: 8px 16px; line-height: 1.65; }
+}
+.history-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.history-tools .input { flex: 1; min-width: 0; }
+.history-tools button { flex-shrink: 0; }
+.history-actions { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 0 8px; }
+.history-actions .remove { color: var(--status-err); }

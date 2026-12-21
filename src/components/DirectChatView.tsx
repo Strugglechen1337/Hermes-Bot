@@ -68,7 +68,7 @@ import { getBotVisual } from "../lib/botTheme";
 import { handoffFromArgs, resolveHandoffTarget, type BotHandoff } from "../lib/botHandoff";
 import { HandoffCard } from "./HandoffCard";
 import { SummaryCard } from "./SummaryCard";
-import { groupSessionsByDay } from "../lib/sessionGroups";
+import { ChatHistory, archiveKey, forgetSession } from "./ChatHistory";
 import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
 import { useBotActivity } from "../lib/useBotActivity";
 import { playReceiveSound, playSendSound } from "../lib/sounds";
@@ -99,7 +99,6 @@ import {
 import { FloatingMessageMenu, plainPreview } from "./MessageMenu";
 import {
   formatChatDividerTime,
-  formatRelativeTime,
   formatShortTime,
   randomClientId,
   toTimestampMs,
@@ -208,6 +207,7 @@ const BrowserDesktopView = lazy(() =>
 // ── Direct 1:1 Bot Chat Screen ────────────────────────────────────────────────
 
 export interface DirectChatViewProps {
+  archiveAccount?: string;
   profile: HermesProfile;
   allProfiles: HermesProfile[];
   isPrivateBot?: boolean;
@@ -295,6 +295,7 @@ function markClarifyAnswered(sessionId: string | null, req: HermesServerRequest 
 }
 
 export const DirectChatView: React.FC<DirectChatViewProps> = ({
+  archiveAccount,
   profile,
   allProfiles,
   isPrivateBot = false,
@@ -318,6 +319,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 }) => {
   const visual = getBotVisual(profile);
   const allProfileNames = useMemo(() => allProfiles.map((p) => p.name), [allProfiles]);
+  const archiveScope = archiveKey(archiveAccount, profile.name, isPrivateBot);
   const canonicalTitle = isPrivateBot ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE;
   const [showAvatarLightbox, setShowAvatarLightbox] = useState(false);
 
@@ -1688,7 +1690,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       try {
         // Start loading the session list in the background — do NOT block opening the main chat
         // on `fetchSessions(30)` when we already know the target session ID (~1-5ms via botChat cache).
-        const sessionsListPromise = fetchSessions(profile.name, 30, { excludeBackground: true });
+        const sessionsListPromise = fetchSessions(profile.name, autoOpenFirst ? 30 : 100, { excludeBackground: true });
 
         if (!autoOpenFirst) {
           const list = await sessionsListPromise;
@@ -1772,6 +1774,31 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       wsState,
     ]
   );
+
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.shiftKey ||
+          !(event.ctrlKey || event.metaKey) || !event.altKey || event.getModifierState("AltGraph") ||
+          document.querySelector('[role="dialog"]') || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+      switch (event.code) {
+        case "KeyH":
+          void refreshSessionsList(false);
+          setShowSessionsSheet(true);
+          break;
+        case "KeyM":
+          setShowMediaGallery(true);
+          break;
+        case "KeyF":
+          setInChatSearchOpen(true);
+          requestAnimationFrame(() => searchInputRef.current?.focus());
+          break;
+        default: return;
+      }
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [refreshSessionsList]);
 
   loadingChatRef.current = loadingChat;
 
@@ -2534,7 +2561,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   function handleAddFiles(fileList: FileList | File[] | null, forceImage = false) {
     if (!fileList || fileList.length === 0) return;
     const added: QueuedAttachment[] = [];
-    for (const file of Array.from(fileList).slice(0, 6)) {
+    const available = Math.max(0, 8 - attachments.length);
+    if (fileList.length > available) {
+      setChatError("Maximal 8 Anhänge. Nicht übernommen: " + (fileList.length - available));
+    }
+    for (const file of Array.from(fileList).slice(0, available)) {
       const isImage = forceImage || file.type.startsWith("image/");
       const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
       if (previewUrl) createdBlobUrlsRef.current.add(previewUrl);
@@ -2574,7 +2605,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     };
     window.addEventListener("paste", onWindowPaste);
     return () => window.removeEventListener("paste", onWindowPaste);
-  }, [showBrowserDesktop]);
+  }, [showBrowserDesktop, attachments.length]);
 
   function removeAttachment(id: string) {
     setAttachments((prev) => {
@@ -3130,6 +3161,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     setDeletingSession(true);
     try {
       await deleteSession(sessionToDelete.id, profile.name);
+      forgetSession(archiveScope, sessionToDelete.id);
       const next = sessions.filter((s) => s.id !== sessionToDelete.id);
       setSessions(next);
       if (activeSessionId === sessionToDelete.id) {
@@ -5037,54 +5069,19 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
           <MessageSquarePlus size={17} /> Neuen Chat starten
         </button>
 
-        {sessions.length === 0 ? (
-          <div className="empty-state">
-            <p>Noch keine gespeicherten Chats für {visual.label}.</p>
-          </div>
-        ) : (
-          <div className="history-groups">
-            {groupSessionsByDay(sessions).map((group) => (
-              <section key={group.label}>
-                <div className="task-section-title">{group.label}</div>
-                <div className="task-list">
-                  {group.items.map((s) => {
-                    const isCurrent = s.id === activeSessionId;
-                    return (
-                      <div key={s.id} className={`history-row${isCurrent ? " current" : ""}`}>
-                        <button
-                          type="button"
-                          className="history-row-main"
-                          onClick={() => {
-                            setShowSessionsSheet(false);
-                            void loadSessionHistory(s.id, s.title);
-                          }}
-                        >
-                          <span className="history-row-title">
-                            {(s.title || "").trim() === canonicalTitle
-                              ? "Hauptchat"
-                              : s.title?.trim() || `Chat ${s.id.slice(0, 8)}`}
-                          </span>
-                          <span className="history-row-sub">
-                            {s.message_count ? `${s.message_count} Nachrichten` : "leer"}
-                            {s.last_active ? ` · ${formatRelativeTime(s.last_active)}` : ""}
-                          </span>
-                        </button>
-                        {isCurrent && <span className="pill ok">Offen</span>}
-                        <button
-                          type="button"
-                          className="icon-btn ghost"
-                          aria-label="Chat löschen"
-                          onClick={() => setSessionToDelete(s)}
-                        >
-                          <Trash2 size={16} style={{ color: "var(--text-muted)" }} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          </div>
+        {showSessionsSheet && (
+          <ChatHistory
+            key={archiveScope || profile.name}
+            scope={archiveScope}
+            sessions={sessions}
+            canonicalTitle={canonicalTitle}
+            activeId={activeSessionId}
+            onOpen={s => {
+              setShowSessionsSheet(false);
+              void loadSessionHistory(s.id, s.title);
+            }}
+            onDelete={setSessionToDelete}
+          />
         )}
       </Sheet>
 

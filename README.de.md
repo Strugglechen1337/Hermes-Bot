@@ -14,13 +14,20 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.51.1-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.52.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.52.0
+
+- **Heute** bündelt auf dem PC die Navigation und beide Spalten oben. Auf dem Handy bleibt die Navigation unten.
+- **Chat → Verlauf** filtert geladene Chats nach Titel und Vorschau. Unter **… → Lokal archivieren** kannst du ältere Chats ausblenden und im Archiv wiederherstellen. Nur Sitzungs-IDs werden pro Konto und Bot auf diesem Gerät gespeichert. Private Bots, Hauptchat und aktuell geöffneter Chat sind vom Archivieren ausgenommen.
+- **Medien** bietet bei mehr als sechs Einträgen eine Dateisuche. Der Einzelchat nimmt bis zu acht Anhänge auf und meldet überzählige Dateien.
+- **Desktop** nutzt Strg oder ⌘ plus Alt und F für die Chatsuche, H für den Verlauf oder M für Medien.
 
 ## Neu in 4.51.1 &amp; 4.51.0
 

@@ -412,3 +412,80 @@
     font-size: 0.6rem;
   }
 }
+
+/* Desktop Today only. Keep the existing tab bar and its keyboard shortcuts. */
+@media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
+  .app-shell:has(> .main-scroll > .today) {
+    --today-width: clamp(840px, 66vw, 940px);
+  }
+  .app-shell:has(> .main-scroll > .today) > .topbar.topbar-clean {
+    max-width: var(--today-width);
+    padding-inline: 0;
+  }
+  .app-shell:has(> .main-scroll > .today) > .tabbar {
+    position: absolute;
+    inset: var(--header-top-pad) 0 auto;
+    width: fit-content;
+    display: flex;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .app-shell:has(> .main-scroll > .today) > .tabbar .tabbar-item {
+    flex-direction: row;
+    min-height: 40px;
+    padding: 0 13px;
+    gap: 7px;
+    border-radius: 12px;
+  }
+  .app-shell:has(> .main-scroll > .today) > .tabbar .tabbar-item:hover {
+    background: var(--bg-surface-elevated);
+    color: var(--text-primary);
+  }
+  .app-shell:has(> .main-scroll > .today) > .tabbar .tabbar-item > span:not(.tabbar-icon-wrap) {
+    font-size: 14px;
+  }
+  .app-shell:has(> .main-scroll > .today) > .tabbar svg {
+    width: 18px;
+    height: 18px;
+  }
+  .app-shell > .main-scroll:has(> .today) {
+    padding-block: 20px;
+  }
+  .app-shell .main-scroll > .today {
+    max-width: var(--today-width);
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    padding: 0;
+    gap: 18px;
+  }
+  .today .day-hero {
+    padding: 18px 20px 12px;
+    border-radius: 18px;
+  }
+  .today .day-hero h2 {
+    font-size: clamp(26px, 2.1vw, 30px);
+    margin-bottom: 12px;
+  }
+  .today .today-search {
+    margin-top: 10px;
+    min-height: 44px;
+  }
+  .today .day-body {
+    padding-inline: 18px;
+    border-radius: 18px;
+  }
+  .today .day-section {
+    padding-block: 10px 4px;
+  }
+  .today .day-section h3 {
+    margin-bottom: 2px;
+  }
+  .today .day-body :is(.day-row, .task-row) {
+    min-height: 44px;
+    padding-block: 6px;
+    font-size: clamp(15px, 0.93rem, 17px);
+  }
+}

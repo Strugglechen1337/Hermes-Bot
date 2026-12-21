@@ -1,3 +1,4 @@
+import { accountKey } from "../shared/board";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
@@ -2067,6 +2068,7 @@ export const App: React.FC = () => {
             {renderTopbar()}
             <div className="desktop-sidebar-scroll">
               <BotsView
+                archiveAccount={accountKey(user)}
                 {...searchProps}
                 profiles={profiles}
                 avatars={avatars}
@@ -2105,6 +2107,7 @@ export const App: React.FC = () => {
           </aside>
           <section className="desktop-main">
             <BotsView
+              archiveAccount={accountKey(user)}
               profiles={profiles}
               avatars={avatars}
               recentByProfile={recentByProfile}
@@ -2145,6 +2148,7 @@ export const App: React.FC = () => {
           {inFullscreenChat ? (
             tab === "bots" ? (
               <BotsView
+                archiveAccount={accountKey(user)}
                 profiles={profiles}
                 avatars={avatars}
                 recentByProfile={recentByProfile}
@@ -2217,6 +2221,7 @@ export const App: React.FC = () => {
               </Suspense>}
               {tab === "bots" && (
                 <BotsView
+                  archiveAccount={accountKey(user)}
                   {...searchProps}
                   profiles={profiles}
                   avatars={avatars}
