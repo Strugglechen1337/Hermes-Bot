@@ -20,7 +20,16 @@ function oldestRowId(list: HermesChatMessage[]): number | null {
 function sameAnchorMessage(a: HermesChatMessage, b: HermesChatMessage): boolean {
   if (a.role !== b.role) return false;
   if ((a.content || "") !== (b.content || "")) return false;
-  return (a.handoffs?.length ?? 0) === (b.handoffs?.length ?? 0);
+  // Same calls (targets, text, and ids where both sides know them), not just the same count.
+  // A WebSocket snapshot may lack ids the REST page has; outcomes may arrive later and are not compared.
+  const ha = a.handoffs || [];
+  const hb = b.handoffs || [];
+  if (ha.length !== hb.length) return false;
+  for (let i = 0; i < ha.length; i++) {
+    if (ha[i].targets.join(",") !== hb[i].targets.join(",") || ha[i].message !== hb[i].message) return false;
+    if (ha[i].callId && hb[i].callId && ha[i].callId !== hb[i].callId) return false;
+  }
+  return !(a.tool_call_id && b.tool_call_id && a.tool_call_id !== b.tool_call_id);
 }
 
 /**

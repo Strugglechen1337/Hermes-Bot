@@ -32,3 +32,22 @@ describe("messages loaded further back", () => {
     expect(olderThanShown([m("x")], [m(1)])).toEqual([]);
   });
 });
+
+describe("hand-off aware comparisons (v4.53.0)", () => {
+  const ho = (targets: string[], message: string, callId?: string): HermesChatMessage => ({
+    role: "assistant",
+    content: "",
+    handoffs: [{ targets, message, ...(callId ? { callId } : {}) }],
+  });
+  it("treats changed targets with the same count as a different anchor", () => {
+    const shown = [ho(["nina"], "A"), m("x")];
+    const page = [m("p"), ho(["mia"], "A"), ho(["nina"], "A")];
+    expect(olderThanShown(shown, page).length).toBe(2);
+  });
+  it("still anchors when only one side knows the call id", () => {
+    const shown = [ho(["nina"], "A", "c1"), m("x")];
+    const page = [m(1), ho(["nina"], "A")];
+    expect(olderThanShown(shown, page).length).toBe(1);
+    expect(olderThanShown([ho(["nina"], "A", "c1")], [m(1), ho(["nina"], "A", "c2")])).toEqual([]);
+  });
+});

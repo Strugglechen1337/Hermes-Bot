@@ -6657,3 +6657,25 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   font-size: 0.74rem;
   color: var(--text-muted);
 }
+
+/* v4.53.0: hand-off card with status per target */
+.handoff-card { padding: 8px 12px; }
+.handoff-head { min-width: 0; }
+.handoff-route { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handoff-count { flex: 0 0 auto; font-weight: 500; font-size: 12px; color: var(--text-secondary); }
+.handoff-status { margin-top: 6px; }
+.handoff-chip { max-width: 100%; min-height: 28px; }
+.handoff-chip-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14ch; }
+.handoff-chip-state { color: var(--text-secondary); white-space: nowrap; }
+.handoff-chip.state-answered { border-color: rgba(52, 211, 153, 0.55); }
+.handoff-chip.state-answered .handoff-chip-state { color: #34d399; }
+.handoff-chip.state-failed { border-color: rgba(248, 113, 113, 0.5); }
+.handoff-chip.state-failed .handoff-chip-state { color: #f87171; }
+.handoff-chip:disabled { opacity: 1; cursor: default; }
+.handoff-chip:focus-visible, .handoff-details summary:focus-visible { outline: 2px solid var(--accent, #f59e0b); outline-offset: 2px; }
+.handoff-details { margin-top: 6px; }
+.handoff-details summary { cursor: pointer; font-size: 12px; color: var(--text-secondary); list-style: none; }
+.handoff-details summary::-webkit-details-marker { display: none; }
+.handoff-details summary::before { content: "▸ "; }
+.handoff-details[open] summary::before { content: "▾ "; }
+.handoff-details .handoff-text { margin-top: 4px; }

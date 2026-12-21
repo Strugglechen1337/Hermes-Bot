@@ -107,3 +107,15 @@ it("caches the last 30 visible rows in chronological order across silent gaps", 
   expect(compact[0].content).toBe("40");
   expect(compact[29].content).toBe("98");
 });
+
+describe("hand-off status changes re-render (v4.53.0)", () => {
+  it("is not equivalent when an outcome or a call target changes with the same count", () => {
+    const base = { role: "assistant" as const, content: "", handoffs: [{ targets: ["nina"], message: "A", callId: "c1" }] };
+    expect(areMessageListsEquivalent([base], [{ ...base }])).toBe(true);
+    expect(areMessageListsEquivalent([base], [{ ...base, handoffs: [{ targets: ["mia"], message: "A", callId: "c1" }] }])).toBe(false);
+    const row = { role: "tool" as const, content: "" };
+    expect(
+      areMessageListsEquivalent([row], [{ ...row, delivery_outcomes: [{ deliveryId: "d1", status: "settled", replied: true }] }])
+    ).toBe(false);
+  });
+});

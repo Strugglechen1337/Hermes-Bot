@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HermesProfile } from "../../shared/types";
-import { extractHandoffs, resolveHandoffTarget } from "./botHandoff";
+import { extractDeliveryOutcomes, extractHandoffs, parseDeliveryAck, resolveHandoffTarget } from "./botHandoff";
 
 const calls = [
   {
@@ -16,7 +16,7 @@ const calls = [
 
 describe("bot hand-offs", () => {
   it("extracts message_agent calls from stored tool_calls (array or JSON string)", () => {
-    const expected = [{ targets: ["nina-recherche", "mia-einkauf"], message: "Finde den besten Preis" }];
+    const expected = [{ targets: ["nina-recherche", "mia-einkauf"], message: "Finde den besten Preis", callId: "c1" }];
     expect(extractHandoffs(calls)).toEqual(expected);
     expect(extractHandoffs(JSON.stringify(calls))).toEqual(expected);
   });
@@ -34,5 +34,44 @@ describe("bot hand-offs", () => {
     expect(resolveHandoffTarget("@mia-einkauf", profiles).profile).toBe("mia-einkauf");
     expect(resolveHandoffTarget("hermes", profiles).profile).toBe("default");
     expect(resolveHandoffTarget("unbekannt", profiles)).toEqual({ profile: null, label: "unbekannt" });
+  });
+  it("hides private targets: no name, no profile for activity or the jump", () => {
+    const profiles = [
+      { name: "geheim", display_name: "Geheim", ui_meta: { "hermes-pocket": { private: true } } },
+    ] as unknown as HermesProfile[];
+    expect(resolveHandoffTarget("@geheim", profiles)).toEqual({ profile: null, label: "Privater Bot", private: true });
+  });
+  it("parses single, fan-out and failed acks", () => {
+    expect(parseDeliveryAck('{"status":"queued","delivery_id":"d1","to":"@nina"}')).toEqual({
+      entries: [{ to: "nina", deliveryId: "d1", failed: false }],
+      failed: false,
+    });
+    expect(parseDeliveryAck('{"error":"NOT sent"}')).toEqual({ entries: [], failed: true });
+    const fan = parseDeliveryAck({
+      status: "queued",
+      fan_out: [{ to: "@nina", status: "queued", delivery_id: "d1" }, { to: "@mia", error: "NOT sent" }],
+    });
+    expect(fan?.entries).toEqual([
+      { to: "nina", deliveryId: "d1", failed: false },
+      { to: "mia", failed: true },
+    ]);
+    expect(parseDeliveryAck("kein json")).toBeNull();
+  });
+  it("finds outcomes inside a wrapped notification and never keeps reply text", () => {
+    const text =
+      'Background process done. Output: {"outcome": "@nina answered.", "reply": "Geheimer Inhalt {x}", "status": "settled", "delivery_id": "d1"} Ende';
+    expect(extractDeliveryOutcomes(text)).toEqual([{ deliveryId: "d1", status: "settled", replied: true }]);
+    const fan = JSON.stringify({
+      outcome: "@nina answered. @mia never answered within the wait",
+      replies: [
+        { to: "@nina", delivery_id: "d1", status: "settled", reply: "ja" },
+        { to: "@mia", delivery_id: "d2", status: "pending" },
+      ],
+    });
+    expect(extractDeliveryOutcomes(fan)).toEqual([
+      { deliveryId: "d1", status: "settled", replied: true },
+      { deliveryId: "d2", status: "pending", replied: false },
+    ]);
+    expect(JSON.stringify(extractDeliveryOutcomes(text))).not.toContain("Geheim");
   });
 });

@@ -1,4 +1,5 @@
 import type { HermesChatMessage } from "../../shared/types";
+import { handoffSignature } from "./handoffStatus";
 import { isContextCompactionMessage, isInternalBotNoiseMessage } from "./unreadStore";
 
 /** True when a stored message actually renders as a visible bubble (skips tool rows, [SILENT], internal cron noise). */
@@ -174,7 +175,7 @@ export function areMessageListsEquivalent(
       Boolean(ma.streaming) !== Boolean(mb.streaming) ||
       (ma.error || "") !== (mb.error || "") ||
       (ma.attachments?.length ?? 0) !== (mb.attachments?.length ?? 0) ||
-      (ma.handoffs?.length ?? 0) !== (mb.handoffs?.length ?? 0)
+      handoffSignature(ma) !== handoffSignature(mb)
     ) {
       return false;
     }

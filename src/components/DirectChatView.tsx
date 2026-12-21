@@ -65,7 +65,16 @@ import {
   pickPreferredBotSession,
 } from "../lib/botCollaboration";
 import { getBotVisual } from "../lib/botTheme";
-import { handoffFromArgs, resolveHandoffTarget, type BotHandoff } from "../lib/botHandoff";
+import { cleanId, handoffFromArgs, normalizeHandle, resolveHandoffTarget } from "../lib/botHandoff";
+import {
+  addLiveHandoff,
+  applyLiveResult,
+  isHumanTurn,
+  messageRounds,
+  pendingLiveHandoffs,
+  resolveHandoffStatuses,
+  type LiveHandoff,
+} from "../lib/handoffStatus";
 import { HandoffCard } from "./HandoffCard";
 import { SummaryCard } from "./SummaryCard";
 import { ChatHistory, archiveKey, forgetSession } from "./ChatHistory";
@@ -372,7 +381,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // Long chats render only the newest messages first (a phone struggles with 600 bubbles).
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
   const expandScrollRef = useRef<{ height: number; top: number } | null>(null);
-  const [liveHandoffs, setLiveHandoffs] = useState<BotHandoff[]>([]);
+  const [liveHandoffs, setLiveHandoffs] = useState<LiveHandoff[]>([]);
   const [botActivity, setBotActivity] = useState<BotActivityMap>({});
   const [pendingApproval, setPendingApproval] = useState<HermesPendingApproval | null>(null);
   const [pendingConnection, setPendingConnection] = useState<HermesConnectionRequest | null>(null);
@@ -1909,37 +1918,55 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [loadingChat, activeSessionId, initialSessionId]);
 
-  // Hand-offs to other bots: newest one from the history plus the ones seen live in this turn.
-  const latestHistoryHandoffIdx = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i--) if (messages[i].handoffs?.length) return i;
-    return -1;
+  // Hand-offs to other bots: status per stored call (matched by tool call id and delivery id)
+  // plus the calls seen live in this turn that the stored history does not show yet.
+  const handoffStatuses = useMemo(() => resolveHandoffStatuses(messages), [messages]);
+  const messageRoundList = useMemo(() => messageRounds(messages), [messages]);
+  const currentRound = messageRoundList.length ? messageRoundList[messageRoundList.length - 1] : 0;
+  const shownLiveHandoffs = useMemo(() => pendingLiveHandoffs(messages, liveHandoffs), [messages, liveHandoffs]);
+  const lastHumanText = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) if (isHumanTurn(messages[i])) return messages[i].content;
+    return "";
   }, [messages]);
-  const shownLiveHandoffs = useMemo(() => {
-    const known = new Set<string>();
-    for (const m of messages) for (const h of m.handoffs || []) known.add(h.message);
-    return liveHandoffs.filter((h) => !known.has(h.message));
-  }, [messages, liveHandoffs]);
   const activityProfiles = useMemo(() => {
-    const recent =
-      latestHistoryHandoffIdx >= 0 && messages.length - latestHistoryHandoffIdx <= 4
-        ? messages[latestHistoryHandoffIdx].handoffs || []
-        : [];
     const names = new Set<string>();
-    for (const h of [...recent, ...shownLiveHandoffs]) {
-      for (const t of h.targets) {
+    const add = (targets: string[], state: (t: string) => string | undefined) => {
+      for (const t of targets) {
+        if (state(t) !== "open") continue;
         const r = resolveHandoffTarget(t, allProfiles);
         if (r.profile && r.profile !== profile.name) names.add(r.profile);
       }
-    }
-    return Array.from(names);
-  }, [latestHistoryHandoffIdx, messages, shownLiveHandoffs, allProfiles, profile.name]);
+    };
+    messages.forEach((m, i) => {
+      if (messageRoundList[i] !== currentRound) return;
+      m.handoffs?.forEach((h, hi) => {
+        const st = handoffStatuses.get(`${i}:${hi}`);
+        add(h.targets, (t) => st?.targets[normalizeHandle(t)] ?? "open");
+      });
+    });
+    for (const x of shownLiveHandoffs) add(x.handoff.targets, (t) => x.status.targets[normalizeHandle(t)] ?? "open");
+    return Array.from(names).sort();
+  }, [messages, messageRoundList, currentRound, handoffStatuses, shownLiveHandoffs, allProfiles, profile.name]);
   const activityProfilesKey = activityProfiles.join(",");
   useEffect(() => {
     setLiveHandoffs([]);
     setBotActivity({});
   }, [profile.name, activeSessionId]);
+  // Stale live hints go with a new round or a lost connection; the stored history re-supplies them.
   useEffect(() => {
-    if (!activityProfilesKey) return;
+    setLiveHandoffs([]);
+  }, [lastHumanText]);
+  useEffect(() => {
+    if (wsState !== "connected") {
+      setLiveHandoffs([]);
+      setBotActivity({});
+    }
+  }, [wsState]);
+  useEffect(() => {
+    if (!activityProfilesKey) {
+      setBotActivity((prev) => (Object.keys(prev).length ? {} : prev));
+      return;
+    }
     const names = activityProfilesKey.split(",");
     let cancelled = false;
     let inFlight = false;
@@ -1968,7 +1995,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             });
           }
         })
-        .catch(() => {})
+        .catch(() => {
+          // Never keep an old "active" hint after a failed check.
+          if (!cancelled) setBotActivity((prev) => (Object.keys(prev).length ? {} : prev));
+        })
         .finally(() => {
           inFlight = false;
         });
@@ -1980,9 +2010,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       window.clearInterval(timer);
     };
   }, [activityProfilesKey]);
-  const workingLabels = activityProfiles
-    .filter((n) => botActivity[n]?.working)
-    .map((n) => resolveHandoffTarget(n, allProfiles).label);
 
   // Guarantee every chat opens scrolled all the way to the newest message
   // AFTER `loadingChat` turns false and the real message DOM is mounted.
@@ -2193,17 +2220,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         if (ev.type === "tool.start") setToolSteps((n) => n + 1);
         if (toolName === "message_agent") {
           const p = ev.payload as Record<string, unknown>;
-          const handoff = handoffFromArgs(p.args ?? p.arguments ?? p.input ?? p.params);
-          if (handoff) {
-            setLiveHandoffs((prev) =>
-              prev.some((h) => h.message === handoff.message && h.targets.join() === handoff.targets.join())
-                ? prev
-                : [...prev, handoff]
-            );
-          }
+          const handoff = handoffFromArgs(
+            p.args ?? p.arguments ?? p.input ?? p.params,
+            p.tool_call_id ?? p.tool_id ?? p.call_id
+          );
+          if (handoff) setLiveHandoffs((prev) => addLiveHandoff(prev, handoff));
         }
       } else if (ev.type === "tool.complete" || ev.type === "tool.end") {
         setActiveTool(null);
+        const p = ev.payload as Record<string, unknown>;
+        const doneName = p.tool_name ?? p.name;
+        if (doneName === "message_agent") {
+          const callId = cleanId(p.tool_call_id ?? p.tool_id ?? p.call_id);
+          // An error result without parseable JSON still means nothing reliable was sent.
+          const result = p.is_error === true && typeof p.result === "string" && !p.result.trim().startsWith("{")
+            ? { error: "failed" }
+            : p.result;
+          if (callId) setLiveHandoffs((prev) => applyLiveResult(prev, callId, result));
+        }
       } else if (ev.type === "status.update") {
         if (typeof ev.payload.text === "string" && ev.payload.text) {
           setLiveStatus(ev.payload.text);
@@ -3489,8 +3523,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       key={`ho-${stableMessageKeys[i]}-${hi}`}
                       fromLabel={visual.label}
                       handoff={h}
+                      status={handoffStatuses.get(`${i}:${hi}`)}
                       profiles={allProfiles}
-                      live={i === latestHistoryHandoffIdx && hi === msg.handoffs!.length - 1}
+                      live={messageRoundList[i] === currentRound}
                       activity={botActivity}
                       onOpenBot={onOpenBot}
                     />
@@ -3979,26 +4014,18 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           })
         )}
 
-        {shownLiveHandoffs.map((h, hi) => (
+        {shownLiveHandoffs.map((x, hi) => (
           <HandoffCard
-            key={`live-ho-${hi}`}
+            key={`live-ho-${x.handoff.callId ?? hi}`}
             fromLabel={visual.label}
-            handoff={h}
+            handoff={x.handoff}
+            status={x.status}
             profiles={allProfiles}
-            live={hi === shownLiveHandoffs.length - 1}
+            live
             activity={botActivity}
             onOpenBot={onOpenBot}
           />
         ))}
-
-        {workingLabels.length > 0 && !isStreaming && (
-          <div style={{ alignSelf: "flex-start" }}>
-            <span className="pill accent">
-              <span className="pulse-dot" />
-              {workingLabels.join(", ")} {workingLabels.length > 1 ? "arbeiten" : "arbeitet"} gerade…
-            </span>
-          </div>
-        )}
 
         {(activeTool || liveStatus) && (
           <div className="live-strip" role="status" aria-live="polite">
