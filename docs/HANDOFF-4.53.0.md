@@ -1,5 +1,11 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.53.1 (Claude, 21.12.2026)
+
+**Strukturprüfung echter Daten** (nur lesend auf dem Server, ausschließlich Anzahlen, Feldnamen und Statuswerte, keine Texte, keine Namen): 235 `message_agent`-Aufrufe in allen Bot-Datenbanken, alle mit ID, alle 235 Tool-Zeilen mit passender `tool_call_id`. 16 ältere Tool-Zeilen sind kein JSON (`[message_agent] target=…`, gekürzte Form) und bleiben „Status offen“. Quittungen enthalten zusätzlich `target_state` (idle/working zum Zeitpunkt des Versands, wird nicht angezeigt). Rückmeldungen sind `user`-Zeilen mit `display_kind` `process_complete` oder leer, Text beginnt mit `[IMPORTANT: Background process …]`. Eine Sammelvariante `[IMPORTANT: N background process results arrived …]` wurde bisher nicht als intern erkannt; behoben in `unreadStore.ts`, `server/pushWatcher.ts`, `mediaLifecycle.ts`. Die Sessions-API liefert `tool_call_id` mit; Tool-Inhalte werden nur mit `tool_preview_chars` gekürzt (Pocket setzt das nicht).
+
+**Neu:** Grund für offenen Status aus `target_state` der Rückmeldung (Allowlist), `ambiguous` bleibt offen („Zustellung unklar“), „Keine Rückmeldung“ für offene Anfragen aus früheren Runden älter als 15 Min. (`HANDOFF_STALE_MS`), Cache behält Status-Zeilen nur als IDs (`delivery_ack`, `delivery_outcomes`). Offen bleibt: Komponententest von `DirectChatView` mit simuliertem WebSocket, Auslagerung der Übergabe-Logik in einen Hook.
+
 ## Abschluss v4.53.0 (Claude, 21.12.2026) – ZUERST LESEN
 
 **Umgesetzt und released.** Alle Punkte 1–5 unten („Offen“) sind erledigt: `HandoffCard` mit Status je Ziel, Zähler und aufklappbarer Anfrage; `DirectChatView` mit `resolveHandoffStatuses`, Live-Abgleich per Call-ID, Verwerfen bei neuer Runde/Verbindungsverlust/Sitzungswechsel, Aktivität nur an offenen Zielen der aktuellen Runde (separate Pill entfernt, bei Abfragefehler geleert); Cache-/Paging-Vergleich per Signatur (Anker: IDs nur verglichen, wenn beide Seiten sie kennen); Version 4.53.0, README/PROJECT.

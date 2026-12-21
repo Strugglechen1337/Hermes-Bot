@@ -81,13 +81,28 @@ export function loadCachedChat(profile: string): CachedChat | null {
 /** Trims a chat down to what is worth showing at once. */
 export function compactForCache(messages: HermesChatMessage[]): HermesChatMessage[] {
   const newest: HermesChatMessage[] = [];
-  for (let i = messages.length - 1; i >= 0 && newest.length < MAX_MESSAGES; i--) {
+  let shown = 0;
+  for (let i = messages.length - 1; i >= 0 && shown < MAX_MESSAGES; i--) {
     const m = messages[i];
-    if (!m.streaming && (m.role === "user" || m.role === "assistant" || m.role === "system") && isVisibleHistoryMessage(m)) {
+    if (m.streaming) continue;
+    if ((m.role === "user" || m.role === "assistant" || m.role === "system") && isVisibleHistoryMessage(m)) {
       newest.push(m);
+      shown++;
+    } else if (m.delivery_ack || m.delivery_outcomes?.length) {
+      // Hand-off status rows: keep ids and status only, never their text, so cards open settled.
+      newest.push({
+        id: m.id,
+        ...(m.row_id !== undefined ? { row_id: m.row_id } : {}),
+        role: "tool",
+        content: "",
+        ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
+        ...(m.delivery_ack ? { delivery_ack: m.delivery_ack } : {}),
+        ...(m.delivery_outcomes?.length ? { delivery_outcomes: m.delivery_outcomes } : {}),
+      });
     }
   }
   return newest.reverse().map((m) => {
+      if (m.role === "tool") return m;
       let content = m.content;
       if (content.length > MAX_CHARS) {
         const trailingTags = content

@@ -6679,3 +6679,10 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .handoff-details summary::before { content: "▸ "; }
 .handoff-details[open] summary::before { content: "▾ "; }
 .handoff-details .handoff-text { margin-top: 4px; }.handoff-head svg { flex: 0 0 auto; }
+/* v4.53.1: open reason and quiet state on hand-off chips */
+.handoff-chip { min-width: 0; }
+.handoff-chip-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.handoff-chip.state-quiet { border-style: dashed; }
+.handoff-chip.state-quiet .handoff-chip-state { opacity: 0.75; }
+.handoff-chip.needs-user { border-color: rgba(245, 158, 11, 0.7); }
+.handoff-chip.needs-user .handoff-chip-state { color: var(--accent, #f59e0b); }

@@ -119,3 +119,21 @@ describe("hand-off status changes re-render (v4.53.0)", () => {
     ).toBe(false);
   });
 });
+
+describe("v4.53.1 hand-off status survives the cache", () => {
+  it("keeps status rows as ids only and resolves the same status after a reload", async () => {
+    const { normalizeMessages } = await import("./hermesApi");
+    const { resolveHandoffStatuses } = await import("./handoffStatus");
+    const rows = normalizeMessages([
+      { id: 1, role: "user", content: "Frag Nina" },
+      { id: 2, role: "assistant", content: "", tool_calls: [{ id: "c1", function: { name: "message_agent", arguments: '{"target":"@nina","message":"Hallo"}' } }] },
+      { id: 3, role: "tool", tool_name: "message_agent", tool_call_id: "c1", content: '{"status":"queued","delivery_id":"d1","to":"@nina","detail":"lang"}' },
+      { id: 4, role: "user", display_kind: "process_complete", content: '[IMPORTANT: Background process p1 completed normally] {"outcome": "@nina answered.", "reply": "privat", "status": "settled", "delivery_id": "d1"}' },
+    ]);
+    const cached = compactForCache(rows);
+    expect(JSON.stringify(cached)).not.toContain("privat");
+    expect(JSON.stringify(cached)).not.toContain("lang");
+    expect(cached.filter((m) => m.role === "tool")).toHaveLength(2);
+    expect(resolveHandoffStatuses(cached).get("1:0")?.targets.nina).toBe("answered");
+  });
+});

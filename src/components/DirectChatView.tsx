@@ -75,7 +75,7 @@ import {
   resolveHandoffStatuses,
   type LiveHandoff,
 } from "../lib/handoffStatus";
-import { HandoffCard } from "./HandoffCard";
+import { HANDOFF_STALE_MS, HandoffCard } from "./HandoffCard";
 import { SummaryCard } from "./SummaryCard";
 import { ChatHistory, archiveKey, forgetSession } from "./ChatHistory";
 import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
@@ -3526,6 +3526,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       status={handoffStatuses.get(`${i}:${hi}`)}
                       profiles={allProfiles}
                       live={messageRoundList[i] === currentRound}
+                      stale={
+                        messageRoundList[i] < currentRound &&
+                        Date.now() - (toTimestampMs(msg.timestamp) ?? Date.now()) > HANDOFF_STALE_MS
+                      }
                       activity={botActivity}
                       onOpenBot={onOpenBot}
                     />

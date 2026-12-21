@@ -1,4 +1,4 @@
-import type { HermesDeliveryOutcome, HermesHandoff, HermesProfile } from "../../shared/types";
+import type { HermesDeliveryAck, HermesDeliveryOutcome, HermesHandoff, HermesProfile } from "../../shared/types";
 import { getBotVisual } from "./botTheme";
 import { isProfilePrivate } from "./privateVault";
 
@@ -70,12 +70,7 @@ export function extractHandoffs(rawToolCalls: unknown): BotHandoff[] {
 }
 
 /** What the `message_agent` tool returned at once: a hand-off ack, never a reply. */
-export interface DeliveryAck {
-  /** Per target (normalized handle, or "" when the ack names none). */
-  entries: { to: string; deliveryId?: string; failed: boolean }[];
-  /** The whole call failed (`{"error": …}` without per-target entries). */
-  failed: boolean;
-}
+export type DeliveryAck = HermesDeliveryAck;
 
 function ackEntry(obj: Record<string, unknown>): { to: string; deliveryId?: string; failed: boolean } {
   const to = typeof obj.to === "string" ? normalizeHandle(obj.to) : "";
@@ -124,8 +119,17 @@ function outcomeFrom(obj: Record<string, unknown>): HermesDeliveryOutcome | null
   const status = typeof obj.status === "string" ? obj.status : "";
   if (!deliveryId || !status) return null;
   const reply = obj.reply;
-  return { deliveryId, status, replied: status === "settled" && typeof reply === "string" && reply.trim() !== "" };
+  const ts = obj.target_state;
+  const targetState = TARGET_STATES.find((s) => s === ts);
+  return {
+    deliveryId,
+    status,
+    replied: status === "settled" && typeof reply === "string" && reply.trim() !== "",
+    ...(targetState && status !== "settled" ? { targetState } : {}),
+  };
 }
+
+const TARGET_STATES = ["waiting_approval", "waiting_clarify", "unreachable", "paused", "working"] as const;
 
 /**
  * Delivery outcomes inside one stored row (the runner's JSON line, possibly wrapped by a

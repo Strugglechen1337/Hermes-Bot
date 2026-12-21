@@ -52,3 +52,19 @@ it("does not show activity for older rounds and defaults to 'Status offen'", () 
   expect(screen.queryByText(/Antworten$/)).toBeNull();
   expect(screen.queryByText("Anfrage anzeigen")).toBeNull();
 });
+
+it("shows Hermes' open reason and 'Keine Rückmeldung' for stale open requests", () => {
+  render(
+    <HandoffCard
+      fromLabel="Hermes"
+      handoff={{ targets: ["mia-einkauf", "nina-recherche"], message: "" }}
+      status={{ targets: { "mia-einkauf": "open", "nina-recherche": "open" }, reasons: { "mia-einkauf": "waiting_approval" } }}
+      profiles={profiles}
+      live={false}
+      stale
+      activity={{}}
+    />
+  );
+  expect(screen.getByRole("button", { name: "Mia: Status offen · wartet auf Freigabe" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /: Keine Rückmeldung$/ })).toBeTruthy();
+});

@@ -1,4 +1,4 @@
-import { cleanId, extractDeliveryOutcomes, extractHandoffs } from "./botHandoff";
+import { cleanId, extractDeliveryOutcomes, extractHandoffs, parseDeliveryAck } from "./botHandoff";
 import type {
   HermesAuthUser,
   HermesChatMessage,
@@ -413,12 +413,17 @@ export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
     const reasoning = typeof obj.reasoning === "string" ? obj.reasoning : null;
     const handoffs = role === "assistant" ? extractHandoffs(obj.tool_calls) : [];
     const toolCallId = role === "tool" ? cleanId(obj.tool_call_id) : undefined;
+    const deliveryAck =
+      toolCallId && (obj.tool_name === "message_agent" || obj.name === "message_agent")
+        ? parseDeliveryAck(content)
+        : null;
     if (!content.trim() && !reasoning && handoffs.length === 0 && (role === "tool" || role === "assistant")) continue;
     result.push({
       id,
       row_id: typeof obj.row_id === "number" ? obj.row_id : undefined,
       role,
       ...(toolCallId ? { tool_call_id: toolCallId } : {}),
+      ...(deliveryAck ? { delivery_ack: deliveryAck } : {}),
       ...(deliveryOutcomes.length ? { delivery_outcomes: deliveryOutcomes } : {}),
       content,
       reasoning,

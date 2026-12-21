@@ -1,4 +1,4 @@
-import type { HermesChatMessage } from "../../shared/types";
+import type { HermesChatMessage, HermesDeliveryOutcome } from "../../shared/types";
 import { normalizeHandle, parseDeliveryAck, type BotHandoff, type DeliveryAck } from "./botHandoff";
 import { isInternalBotNoiseMessage } from "./unreadStore";
 
@@ -8,9 +8,14 @@ import { isInternalBotNoiseMessage } from "./unreadStore";
  */
 export type HandoffTargetState = "open" | "answered" | "finished" | "failed";
 
+/** Why a target is still open, as Hermes reports it (`target_state`), or "unclear" for an ambiguous delivery. */
+export type HandoffOpenReason = NonNullable<HermesDeliveryOutcome["targetState"]> | "unclear";
+
 export interface HandoffStatus {
   /** Keyed by normalized handle (lower-case, no "@"). */
   targets: Record<string, HandoffTargetState>;
+  /** Only for open targets with a reported reason. */
+  reasons?: Record<string, HandoffOpenReason>;
 }
 
 /** A human turn starts a new conversation round (internal wake-ups and bot DMs do not). */
@@ -26,8 +31,22 @@ export function messageRounds(messages: HermesChatMessage[]): number[] {
 
 function outcomeState(status: string, replied: boolean): HandoffTargetState {
   if (status === "settled") return replied ? "answered" : "finished";
-  if (status === "failed" || status === "cancelled" || status === "ambiguous") return "failed";
+  if (status === "failed" || status === "cancelled") return "failed";
+  // queued, claimed, pending, and ambiguous (Hermes: "it may still run") stay open.
   return "open";
+}
+
+function applyOutcome(status: HandoffStatus, target: string, o: HermesDeliveryOutcome): void {
+  const state = outcomeState(o.status, o.replied);
+  status.targets[target] = state;
+  const reason: HandoffOpenReason | undefined =
+    state !== "open" ? undefined : o.targetState ?? (o.status === "ambiguous" ? "unclear" : undefined);
+  if (reason) status.reasons = { ...(status.reasons || {}), [target]: reason };
+  else if (status.reasons?.[target]) {
+    const rest = { ...status.reasons };
+    delete rest[target];
+    status.reasons = rest;
+  }
 }
 
 function openStatus(h: BotHandoff): HandoffStatus {
@@ -86,7 +105,7 @@ export function resolveHandoffStatuses(messages: HermesChatMessage[]): Map<strin
     if (m.role === "tool" && m.tool_call_id) {
       const call = byCall.get(`${rounds[i]}|${m.tool_call_id}`);
       if (call && !call.dup && !call.acked) {
-        const ack = parseDeliveryAck(m.content);
+        const ack = m.delivery_ack ?? parseDeliveryAck(m.content);
         const status = result.get(call.key);
         if (ack && status) {
           call.acked = true;
@@ -99,7 +118,7 @@ export function resolveHandoffStatuses(messages: HermesChatMessage[]): Map<strin
     }
     for (const o of m.delivery_outcomes || []) {
       const hit = byDelivery.get(o.deliveryId);
-      if (hit) hit.status.targets[hit.target] = outcomeState(o.status, o.replied);
+      if (hit) applyOutcome(hit.status, hit.target, o);
     }
   });
   return result;
@@ -177,6 +196,9 @@ export function pendingLiveHandoffs(messages: HermesChatMessage[], live: LiveHan
 /** Comparable fingerprint of a message's hand-off data (cache and paging checks). */
 export function handoffSignature(m: HermesChatMessage): string {
   const h = (m.handoffs || []).map((x) => `${x.callId || ""}>${x.targets.join(",")}>${x.message}`).join("|");
-  const o = (m.delivery_outcomes || []).map((x) => `${x.deliveryId}=${x.status}${x.replied ? "+" : ""}`).join("|");
-  return `${h}#${o}#${m.tool_call_id || ""}`;
+  const o = (m.delivery_outcomes || [])
+    .map((x) => `${x.deliveryId}=${x.status}${x.replied ? "+" : ""}${x.targetState || ""}`)
+    .join("|");
+  const a = m.delivery_ack ? JSON.stringify(m.delivery_ack) : "";
+  return `${h}#${o}#${m.tool_call_id || ""}#${a}`;
 }

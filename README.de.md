@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.53.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.53.1-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.53.1
+
+- **Bot-Karten** zeigen, warum eine Anfrage noch offen ist, zum Beispiel „wartet auf Freigabe“ oder „nicht erreichbar“. Offene Anfragen aus einer früheren Unterhaltung heißen „Keine Rückmeldung“.
+- Die Karten öffnen gleich mit ihrem Status statt kurz „Status offen“ anzuzeigen. Eine gesammelte Hintergrund-Meldung von Hermes gilt nicht mehr als deine Nachricht.
 
 ## Neu in 4.53.0
 

@@ -90,6 +90,16 @@ export interface HermesDeliveryOutcome {
   status: string;
   /** True only for a settled delivery that carried a reply. The reply text itself is never kept. */
   replied: boolean;
+  /** Why a delivery is still open (Hermes `target_state`, allowlisted values only). */
+  targetState?: "waiting_approval" | "waiting_clarify" | "unreachable" | "paused" | "working";
+}
+
+/** A parsed `message_agent` tool result: a hand-off ack per target, never a reply. */
+export interface HermesDeliveryAck {
+  /** Per target (normalized handle, or "" when the ack names none). */
+  entries: { to: string; deliveryId?: string; failed: boolean }[];
+  /** The whole call failed (`{"error": …}` without per-target entries). */
+  failed: boolean;
 }
 
 export interface HermesChatMessage {
@@ -101,6 +111,8 @@ export interface HermesChatMessage {
   tool_name?: string | null;
   /** Tool rows: the assistant tool call this row answers. */
   tool_call_id?: string;
+  /** Tool rows of `message_agent`: the parsed ack (ids only), so the cache can keep it without the raw text. */
+  delivery_ack?: HermesDeliveryAck;
   timestamp?: number | string | null;
   display_kind?: string | null;
   /** `message_agent` calls made in this assistant turn (who was asked what). */

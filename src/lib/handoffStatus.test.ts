@@ -190,3 +190,33 @@ describe("live hand-offs", () => {
     expect(pendingLiveHandoffs([user("alt"), call(["mia"], "B"), user("neu")], live.slice(1, 2))).toHaveLength(1);
   });
 });
+
+describe("v4.53.1: open reasons, parsed acks and cache", () => {
+  it("shows Hermes' reason for an open target and clears it once settled", () => {
+    const base = [
+      user("x"),
+      call(["nina"], "A", "c1"),
+      { role: "tool", content: "", tool_call_id: "c1", delivery_ack: { entries: [{ to: "", deliveryId: "d1", failed: false }], failed: false } } as HermesChatMessage,
+      { role: "tool", content: "", delivery_outcomes: [{ deliveryId: "d1", status: "claimed", replied: false, targetState: "waiting_approval" }] } as HermesChatMessage,
+    ];
+    const open = resolveHandoffStatuses(base).get("1:0");
+    expect(open?.targets.nina).toBe("open");
+    expect(open?.reasons?.nina).toBe("waiting_approval");
+    const done = resolveHandoffStatuses([...base, outcome("d1", "settled", true)]).get("1:0");
+    expect(done?.targets.nina).toBe("answered");
+    expect(done?.reasons?.nina).toBeUndefined();
+  });
+
+  it("keeps an ambiguous delivery open as 'unclear' instead of failed", () => {
+    const msgs = [user("x"), call(["nina"], "A", "c1"), ack("c1", { status: "queued", delivery_id: "d1" }), outcome("d1", "ambiguous", false)];
+    const s = resolveHandoffStatuses(msgs).get("1:0");
+    expect(s?.targets.nina).toBe("open");
+    expect(s?.reasons?.nina).toBe("unclear");
+  });
+
+  it("does not treat a combined background-process notice as a human turn", () => {
+    const notice: HermesChatMessage = { role: "user", content: "[IMPORTANT: 2 background process results arrived while this session was busy]" };
+    const msgs = [user("x"), call(["nina"], "A", "c1"), notice, ack("c1", { status: "queued", delivery_id: "d1" }), outcome("d1", "settled", true)];
+    expect(resolveHandoffStatuses(msgs).get("1:0")?.targets.nina).toBe("answered");
+  });
+});

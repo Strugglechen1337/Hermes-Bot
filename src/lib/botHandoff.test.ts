@@ -75,3 +75,12 @@ describe("bot hand-offs", () => {
     expect(JSON.stringify(extractDeliveryOutcomes(text))).not.toContain("Geheim");
   });
 });
+
+describe("v4.53.1 outcome reasons", () => {
+  it("keeps an allowlisted target_state only for unsettled outcomes", () => {
+    const open = JSON.stringify({ outcome: "x", status: "claimed", delivery_id: "d1", target_state: "waiting_clarify" });
+    expect(extractDeliveryOutcomes(open)).toEqual([{ deliveryId: "d1", status: "claimed", replied: false, targetState: "waiting_clarify" }]);
+    const odd = JSON.stringify({ outcome: "x", status: "claimed", delivery_id: "d1", target_state: "<b>" });
+    expect(extractDeliveryOutcomes(odd)[0].targetState).toBeUndefined();
+  });
+});
