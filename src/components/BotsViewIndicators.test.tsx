@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HermesProfile } from "../../shared/types";
 import { BotsView } from "./BotsView";
@@ -86,6 +86,89 @@ describe("BotsView unread indicators and Chief showcase", () => {
     expect(onSelectBot).toHaveBeenCalledWith("nova");
   });
 
+  it("keeps unavailable personality text untouched when editing the description", async () => {
+    const refresh = vi.fn();
+    const writes: string[]=[];
+    const api=vi.spyOn(globalThis,"fetch").mockImplementation(async (url,options)=>{
+      if(options?.method==="PUT")writes.push(String(url));
+      if(String(url).endsWith("/soul"))return Response.json({detail:"not available"},{status:503});
+      return Response.json({});
+    });
+    try {
+      render(<BotsView profiles={[makeProfile("nova","Nova")]} avatars={{}} loading={false} error={null}
+        wsState="connected" selectedBotName={null} onSelectBot={vi.fn()} onRefreshProfiles={refresh} onAvatarChange={vi.fn()}/>);
+      fireEvent.click(screen.getByRole("button",{name:"Nova verwalten"}));
+      fireEvent.click(await screen.findByText("Persönlichkeit"));
+      expect(await screen.findByText("Erneut laden")).toBeTruthy();
+      expect(screen.getByLabelText("Persönlichkeit und Anweisungen")).toBeDisabled();
+      expect(screen.queryByText("Profil speichern")).toBeNull();
+      fireEvent.click(screen.getByText("Name & Beschreibung"));
+      fireEvent.change(screen.getByLabelText("Kurzbeschreibung"),{target:{value:"Neu"}});
+      fireEvent.click(screen.getByText("Profil speichern"));
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(writes).toEqual(["/api/profiles/nova/description"]);
+    } finally {api.mockRestore();}
+  });
+
+  function openNova() {
+    const refresh = vi.fn();
+    render(<BotsView profiles={[makeProfile("nova", "Nova")]} avatars={{}} loading={false}
+      error={null} wsState="connected" selectedBotName={null} onSelectBot={vi.fn()}
+      onRefreshProfiles={refresh} onAvatarChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Nova verwalten" }));
+    return refresh;
+  }
+
+  it("retries only the failed personality write after saving the description", async () => {
+    const writes: string[] = [];
+    const api = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
+      if (options?.method === "PUT") {
+        writes.push(String(url));
+        if (writes.length === 2) return Response.json({ detail: "Fehler" }, { status: 503 });
+      }
+      return Response.json({ soul: "Original" });
+    });
+    try {
+      const refresh = openNova();
+      fireEvent.click(await screen.findByText("Name & Beschreibung"));
+      fireEvent.change(screen.getByLabelText("Kurzbeschreibung"), { target: { value: "Neu" } });
+      fireEvent.click(screen.getByText("Persönlichkeit"));
+      fireEvent.change(await screen.findByDisplayValue("Original"), { target: { value: "Anders" } });
+      fireEvent.click(screen.getByText("Profil speichern"));
+      expect(await screen.findByText(/Bereits gespeichert: Kurzbeschreibung/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Profil speichern"));
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+      expect(writes).toEqual(["/api/profiles/nova/description", "/api/profiles/nova/soul", "/api/profiles/nova/soul"]);
+    } finally { api.mockRestore(); }
+  });
+
+  it("preserves a style draft across profile saves and checks before discarding it", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const api = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ soul: "Original", style: { tone: "standard", length: "normal", emoji: "auto", custom: "" } }));
+    try {
+      const refresh = openNova();
+      fireEvent.click(await screen.findByText("Schreibstil"));
+      await waitFor(() => expect(screen.getByText("Herzlich")).toBeEnabled());
+      fireEvent.click(screen.getByText("Herzlich"));
+      fireEvent.click(screen.getByText("Name & Beschreibung"));
+      fireEvent.change(screen.getByLabelText("Kurzbeschreibung"), { target: { value: "Neu" } });
+      fireEvent.click(screen.getByText("Profil speichern"));
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      fireEvent.click(screen.getByLabelText("Schließen"));
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Schreibstil"));
+      expect(screen.getByText("Herzlich")).toHaveClass("on");
+      fireEvent.click(screen.getByText("Speichern"));
+      await screen.findByText(/Neue Chats nutzen den Stil/);
+      fireEvent.click(screen.getByLabelText("Schließen"));
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("Bot-Einstellungen")).toBeNull();
+    } finally {
+      confirm.mockRestore();
+      api.mockRestore();
+    }
+  });
+
   it("allows marking any bot as Chief directly from the bot list manage menu (⋯)", async () => {
     const profiles = [
       makeProfile("nova", "Nova"),
@@ -109,6 +192,7 @@ describe("BotsView unread indicators and Chief showcase", () => {
     // Open manage sheet from the bot list row
     fireEvent.click(screen.getByRole("button", { name: "Nova verwalten" }));
 
+    fireEvent.click(await screen.findByText("Anzeige & Mitteilungen"));
     const chiefBtn = await screen.findByRole("switch", { name: "Chef-Bot" });
     expect(chiefBtn).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: /Oben anheften/i })).toBeInTheDocument();

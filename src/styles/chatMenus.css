@@ -1,0 +1,219 @@
+.chat-actions {
+  display: grid;
+  gap: 12px;
+}
+.menu-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.menu-shortcuts button,
+.menu-block {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.menu-shortcuts button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 77px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.shortcut-search svg {
+  color: #ffd087;
+}
+.shortcut-history svg {
+  color: #b4bdff;
+}
+.shortcut-media svg {
+  color: #83d9bf;
+}
+.menu-line {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 50px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: var(--text-primary);
+  font-size: 0.94rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.menu-line::-webkit-details-marker {
+  display: none;
+}
+.menu-line > span {
+  flex: 1;
+}
+.menu-line > svg,
+.menu-line small {
+  color: var(--text-secondary);
+}
+.menu-line > svg {
+  flex-shrink: 0;
+}
+.menu-line > svg:last-child {
+  color: var(--text-muted);
+}
+.menu-line small {
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.79rem;
+}
+.menu-line + .menu-line,
+.menu-block details + details,
+.menu-block summary + .menu-line {
+  border-top: 1px solid var(--border-subtle);
+}
+.menu-block details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.menu-block details[open] summary {
+  color: #ffcb77;
+}
+.menu-block details button.menu-line {
+  padding-left: 24px;
+  font-size: 0.88rem;
+}
+.menu-peers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+.menu-peers button {
+  min-height: 40px;
+  padding: 6px 13px;
+  border-radius: 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  cursor: pointer;
+}
+.menu-line:active,
+.menu-shortcuts button:active,
+.menu-peers button:active {
+  background: var(--bg-surface-hover);
+}
+@media (hover: hover) {
+  .menu-line:hover,
+  .menu-shortcuts button:hover,
+  .menu-peers button:hover {
+    background: var(--bg-surface-hover);
+  }
+}
+.bot-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 4px 6px;
+}
+.bot-identity > div {
+  flex: 1;
+  min-width: 0;
+}
+.bot-identity strong {
+  display: block;
+  font-size: 1.2rem;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.bot-identity p {
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.bot-identity .avatar-edit-btn {
+  flex-shrink: 0;
+}
+.bot-identity .avatar-camera-badge {
+  width: 24px;
+  height: 24px;
+}
+.bot-identity .bot-hero-model {
+  display: flex;
+  min-height: 38px;
+  max-width: 100%;
+  border: 0;
+  padding: 4px 0;
+  margin-top: 1px;
+  background: none;
+  color: #f7c679;
+  text-align: left;
+  cursor: pointer;
+}
+.bot-identity .bot-hero-model svg {
+  flex-shrink: 0;
+}
+.bot-identity .bot-hero-model span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bot-preferences .ui-group-wrap {
+  margin-top: 12px;
+}
+.bot-preferences .ui-group {
+  border-radius: 18px;
+}
+.bot-preferences .ui-group .settings-section-head,
+.bot-preferences .ui-row {
+  min-height: 50px;
+  padding: 9px 14px;
+  gap: 10px;
+}
+.bot-preferences .ui-group .settings-section-title,
+.bot-preferences .ui-row-label {
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+.bot-preferences .settings-section-inner .ui-row {
+  padding-inline: 0;
+}
+.bot-preferences .settings-section-inner .settings-hint {
+  margin-bottom: 10px;
+}
+.bot-preferences .profile-save {
+  margin-top: 10px;
+}
+.bot-preferences .sound-seg {
+  flex-wrap: wrap;
+}
+.bot-preferences .settings-section-head .pill {
+  max-width: 34%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 365px) {
+  .bot-preferences .ui-group .settings-section-head,
+  .bot-preferences .ui-row {
+    padding-inline: 9px;
+    gap: 7px;
+  }
+  .menu-line {
+    padding-inline: 11px;
+  }
+}

@@ -34,7 +34,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
         {status && <span className={`pill ${statusTone}`}>{status}</span>}
         <ChevronDown className="settings-section-chevron" size={18} />
       </button>
-      <div className="settings-section-body">
+      <div className="settings-section-body" inert={!open}>
         <div className="settings-section-inner">{children}</div>
       </div>
     </section>

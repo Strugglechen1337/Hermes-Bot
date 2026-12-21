@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {ChatActions,type ChatAction as Tile} from "./ChatActions";
 import { ChatBackground } from "./ChatBackground";
 import { createPortal } from "react-dom";
 import {
@@ -4892,7 +4893,6 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
         </div>
 
         {(() => {
-          type Tile = { key: string; icon: React.ReactNode; label: string; sub?: string; run: () => void };
           const sendTiles: Tile[] = [
             { key: "photo", icon: <ImageIcon size={20} />, label: "Foto", run: () => imagePickerRef.current?.click() },
             { key: "file", icon: <Paperclip size={20} />, label: "Datei / PDF", run: () => filePickerRef.current?.click() },
@@ -4971,69 +4971,16 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
             ...(onOpenConnectors
               ? [{ key: "connectors", icon: <Plug size={20} />, label: "Verbindungen", run: () => onOpenConnectors() }]
               : []),
-            { key: "settings", icon: <Settings2 size={20} />, label: "Profil", sub: "Name, Bild, Stimme", run: () => onOpenBotSettings() },
+            { key: "settings", icon: <Settings2 size={20} />, label: "Bot-Einstellungen", run: () => onOpenBotSettings() },
           ];
-          const grid = (tiles: Tile[]) => (
-            <div className="action-grid">
-              {tiles.map((tile) => (
-                <button
-                  key={tile.key}
-                  type="button"
-                  className="action-tile"
-                  onClick={() => {
-                    setShowActionsSheet(false);
-                    tile.run();
-                  }}
-                >
-                  <span className="action-tile-icon">{tile.icon}</span>
-                  <span className="action-tile-label">{tile.label}</span>
-                  {tile.sub && <span className="action-tile-sub">{tile.sub}</span>}
-                </button>
-              ))}
-            </div>
-          );
-          if (actionsMode === "attach") {
-            return (
-              <div className="card-stack">
-                {grid(sendTiles)}
-                <button type="button" className="btn ghost sm actions-more-btn" onClick={() => setActionsMode("all")}>
-                  Alle Aktionen
-                </button>
-              </div>
-            );
-          }
-          return (
-            <div className="card-stack">
-              <div className="actions-section-title">Senden</div>
-              {grid(sendTiles)}
-              <div className="actions-section-title">Chat</div>
-              {grid(chatTiles)}
-              <div className="actions-section-title">{visual.label}</div>
-              {grid(botTiles)}
-              {teammates.length > 0 && (
-                <>
-                  <div className="actions-section-title">Anderen Bot fragen</div>
-                  <div className="chip-row">
-                    {teammates.map((tm) => (
-                      <button
-                        key={tm.name}
-                        type="button"
-                        className="chip"
-                        style={{ minHeight: 32, fontSize: "0.78rem" }}
-                        onClick={() => {
-                          setShowActionsSheet(false);
-                          setInput((prev) => (prev.trim() ? `${prev.trim()} ${tm.label} ` : `Frag ${tm.label}: `));
-                          requestAnimationFrame(() => textareaRef.current?.focus());
-                        }}
-                      >
-                        {tm.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          );
+          return showActionsSheet ? (
+            <ChatActions mode={actionsMode} send={sendTiles} chat={chatTiles} bot={botTiles}
+              teammates={teammates} close={()=>setShowActionsSheet(false)}
+              onMention={(label)=>{
+                setInput(prev=>prev.trim() ? `${prev.trim()} ${label} ` : `Frag ${label}: `);
+                requestAnimationFrame(()=>textareaRef.current?.focus());
+              }}/>
+          ) : null;
         })()}
       </Sheet>
 

@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.46.1**
+Current Status: **v4.46.2**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.46.2** separates attachment actions and conversation commands in `ChatActions`. Both chat and list views share one bot settings form. Save only changed fields. A failed personality read must never trigger an empty SOUL write.
 
 - **v4.46.1** keeps Today compact. The daily report and board open on demand. The account menu owns per-device landing page, notification, model and memory controls. README screenshots are from isolated browser fixtures.
 

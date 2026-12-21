@@ -248,6 +248,8 @@ export const BotsView: React.FC<BotsViewProps> = ({
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editSoul, setEditSoul] = useState("");
+  const [originalSoul, setOriginalSoul] = useState<string | null>(null);
+  const soulRequest = useRef(0);
   const [loadingSoul, setLoadingSoul] = useState(false);
   const [savingBot, setSavingBot] = useState(false);
   const [manageError, setManageError] = useState<string | null>(null);
@@ -523,22 +525,34 @@ export const BotsView: React.FC<BotsViewProps> = ({
     };
   }, [onOpenPrivateVault, privateSet, publicProfiles, query]);
 
-  async function openManageSheet(profile: HermesProfile) {
-    setManageProfile(profile);
-    const vis = getBotVisual(profile);
-    setEditTitle(profile.bot_title?.trim() || profile.display_name?.trim() || vis.label);
-    setEditDesc(profile.description || "");
-    setEditSoul("");
-    setManageError(null);
+  function initialTitle(profile: HermesProfile) {
+    return profile.bot_title?.trim() || profile.display_name?.trim() || getBotVisual(profile).label;
+  }
+
+  async function loadPersonality(name: string) {
+    const request = ++soulRequest.current;
     setLoadingSoul(true);
+    setOriginalSoul(null);
+    setEditSoul("");
     try {
-      const soul = await fetchProfileSoul(profile.name);
-      setEditSoul(soul);
+      const soul = await fetchProfileSoul(name);
+      if (request === soulRequest.current) {
+        setOriginalSoul(soul);
+        setEditSoul(soul);
+      }
     } catch {
-      setEditSoul("");
+      // A failed read is distinct from an intentionally empty personality.
     } finally {
-      setLoadingSoul(false);
+      if (request === soulRequest.current) setLoadingSoul(false);
     }
+  }
+
+  function openManageSheet(profile: HermesProfile) {
+    setManageProfile(profile);
+    setEditTitle(initialTitle(profile));
+    setEditDesc(profile.description || "");
+    setManageError(null);
+    void loadPersonality(profile.name);
   }
 
   async function handleCreatePickImage(e: React.ChangeEvent<HTMLInputElement>) {
@@ -648,7 +662,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
   }
 
   async function handleClearAvatar() {
-    if (!manageProfile) return;
+    if (!manageProfile || savingBot) return;
     setSavingBot(true);
     setManageError(null);
     try {
@@ -661,11 +675,21 @@ export const BotsView: React.FC<BotsViewProps> = ({
     }
   }
 
-  async function handleSaveBotDetails(e: React.FormEvent) {
+  const titleChanged = !!manageProfile && editTitle.trim() !== initialTitle(manageProfile);
+  const descriptionChanged = !!manageProfile && editDesc.trim() !== (manageProfile.description || "").trim();
+  const soulChanged = originalSoul !== null && editSoul !== originalSoul;
+  const dirty = titleChanged || descriptionChanged || soulChanged;
+
+  async function handleSaveBotDetails(e: React.FormEvent, keepOpen: boolean) {
     e.preventDefault();
-    if (!manageProfile) return;
+    if (!manageProfile || savingBot || !dirty) return;
+    if (titleChanged && (!editTitle.trim() || wsState !== "connected")) {
+      setManageError(!editTitle.trim() ? "Bitte einen Rufnamen eingeben." : "Der Rufname kann nur online geändert werden.");
+      return;
+    }
     setSavingBot(true);
     setManageError(null);
+    const saved: string[] = [];
     try {
       const cleanTitle = editTitle.trim();
       const existingBotsMeta =
@@ -674,29 +698,40 @@ export const BotsView: React.FC<BotsViewProps> = ({
         manageProfile.ui_meta["hermes-bots"] !== null
           ? (manageProfile.ui_meta["hermes-bots"] as Record<string, unknown>)
           : {};
-      await Promise.all([
-        updateProfileDescription(manageProfile.name, editDesc.trim()),
-        updateProfileSoul(manageProfile.name, editSoul),
-        wsState === "connected" && cleanTitle
-          ? hermesWs
-              .call("profiles.configure", {
-                name: manageProfile.name,
-                ui_meta: {
-                  "hermes-bots": {
-                    ...existingBotsMeta,
-                    title: cleanTitle,
-                  },
-                },
-              })
-              .catch(() => null)
-          : Promise.resolve(),
-      ]);
-      setManageProfile(null);
-      await onRefreshProfiles();
+      // Only submit edited fields. In particular never write an unloaded SOUL.
+      if (titleChanged) {
+        await hermesWs.call("profiles.configure", {
+          name: manageProfile.name,
+          ui_meta: { "hermes-bots": { ...existingBotsMeta, title: cleanTitle } },
+        });
+        setManageProfile(p => p && { ...p, bot_title: cleanTitle });
+        saved.push("Rufname");
+      }
+      if (descriptionChanged) {
+        await updateProfileDescription(manageProfile.name, editDesc.trim());
+        setManageProfile(p => p && { ...p, description: editDesc.trim() });
+        saved.push("Kurzbeschreibung");
+      }
+      if (soulChanged) {
+        await updateProfileSoul(manageProfile.name, editSoul);
+        setOriginalSoul(editSoul);
+        saved.push("Persönlichkeit");
+      }
+      if (!keepOpen) setManageProfile(null);
     } catch (err) {
-      setManageError(err instanceof Error ? err.message : "Änderungen konnten nicht gespeichert werden.");
+      const reason = err instanceof Error ? err.message : "Änderungen konnten nicht gespeichert werden.";
+      setManageError(saved.length
+        ? `Bereits gespeichert: ${saved.join(", ")}. Bitte die übrigen Änderungen erneut speichern. ${reason}`
+        : reason);
     } finally {
       setSavingBot(false);
+      if (saved.length) {
+        try {
+          await onRefreshProfiles();
+        } catch (error) {
+          console.warn("Profilliste konnte nicht aktualisiert werden.", error);
+        }
+      }
     }
   }
 
@@ -719,6 +754,92 @@ export const BotsView: React.FC<BotsViewProps> = ({
       setDeletingBot(false);
     }
   }
+
+  const manageSheet = manageProfile && (
+    <BotManageSheet
+      profile={manageProfile}
+      avatarUrl={avatars[manageProfile.name] || null}
+      wsState={wsState}
+      editTitle={editTitle}
+      editDesc={editDesc}
+      editSoul={editSoul}
+      loadingSoul={loadingSoul}
+      saving={savingBot}
+      error={manageError}
+      onChangeTitle={setEditTitle}
+      onChangeDesc={setEditDesc}
+      onChangeSoul={setEditSoul}
+      onPickImage={() => editFileInputRef.current?.click()}
+      onGeneratedAvatar={handleGeneratedAvatar}
+      onClearImage={() => void handleClearAvatar()}
+      onOpenModelPicker={() => {
+        const target = manageProfile;
+        setManageProfile(null);
+        setModelPickerProfile(target);
+      }}
+      onSave={handleSaveBotDetails}
+      onReloadSoul={() => void loadPersonality(manageProfile.name)}
+      dirty={dirty}
+      soulChanged={soulChanged}
+      soulUnavailable={!loadingSoul && originalSoul === null}
+      onRequestDelete={() => setConfirmDeleteBot(manageProfile)}
+      isPrivate={privateSet.has(manageProfile.name)}
+      isChief={chiefBotName === manageProfile.name}
+      isPinned={pinnedBotNames.includes(manageProfile.name)}
+      pushEnabled={
+        !privateSet.has(manageProfile.name) &&
+        pushPreferences.globalEnabled &&
+        !pushPreferences.disabledBots.includes(manageProfile.name)
+      }
+      pushGlobalEnabled={pushPreferences.globalEnabled}
+      browserKind={manageBrowser}
+      ownBrowserLabel={manageOwnBrowser}
+      onChangeBrowserKind={(kind) => {
+        const target = manageProfile;
+        const previous = manageBrowser;
+        setManageBrowser(kind);
+        void assignBrowser(target.name, kind).catch(() => setManageBrowser(previous));
+      }}
+      onTogglePush={
+        !privateSet.has(manageProfile.name) && onToggleBotPush
+          ? () => {
+              const currentlyOn = !pushPreferences.disabledBots.includes(manageProfile.name);
+              void onToggleBotPush(manageProfile.name, !currentlyOn);
+            }
+          : undefined
+      }
+      onToggleChief={
+        !privateSet.has(manageProfile.name)
+          ? () => void handleToggleChiefBot(manageProfile)
+          : undefined
+      }
+      onTogglePin={
+        !privateSet.has(manageProfile.name) && chiefBotName !== manageProfile.name
+          ? () => void handleTogglePinBot(manageProfile)
+          : undefined
+      }
+      onTogglePrivate={
+        onToggleBotPrivate && !manageProfile.is_default
+          ? async () => {
+              const target = manageProfile;
+              const makePriv = !privateSet.has(target.name);
+              setManageProfile(null);
+              await onToggleBotPrivate(target, makePriv);
+            }
+          : undefined
+      }
+      onRequestHide={
+        onToggleHideProfile
+          ? () => {
+              onToggleHideProfile(manageProfile.name);
+              if (selectedBotName === manageProfile.name) onSelectBot(null);
+              setManageProfile(null);
+            }
+          : undefined
+      }
+      onClose={() => setManageProfile(null)}
+    />
+  );
 
   if (layoutMode === "chat-only" && !selectedProfile) {
     return (
@@ -792,91 +913,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
           style={{ display: "none" }}
           onChange={(e) => void handleEditPickImage(e)}
         />
-        {manageProfile && (
-          <BotManageSheet
-            profile={manageProfile}
-            avatarUrl={avatars[manageProfile.name] || null}
-            wsState={wsState}
-            editTitle={editTitle}
-            editDesc={editDesc}
-            editSoul={editSoul}
-            loadingSoul={loadingSoul}
-            saving={savingBot}
-            error={manageError}
-            onChangeTitle={setEditTitle}
-            onChangeDesc={setEditDesc}
-            onChangeSoul={setEditSoul}
-            onPickImage={() => editFileInputRef.current?.click()}
-            onGeneratedAvatar={handleGeneratedAvatar}
-            onClearImage={() => void handleClearAvatar()}
-            onOpenModelPicker={() => {
-              const target = manageProfile;
-              setManageProfile(null);
-              setModelPickerProfile(target);
-            }}
-            onSave={handleSaveBotDetails}
-            onReloadSoul={() => {
-              const target = manageProfile;
-              void fetchProfileSoul(target.name).then(setEditSoul).catch(() => undefined);
-            }}
-            onRequestDelete={() => setConfirmDeleteBot(manageProfile)}
-            isPrivate={privateSet.has(manageProfile.name)}
-            isChief={chiefBotName === manageProfile.name}
-            isPinned={pinnedBotNames.includes(manageProfile.name)}
-            pushEnabled={
-              !privateSet.has(manageProfile.name) &&
-              pushPreferences.globalEnabled &&
-              !pushPreferences.disabledBots.includes(manageProfile.name)
-            }
-            pushGlobalEnabled={pushPreferences.globalEnabled}
-            browserKind={manageBrowser}
-            ownBrowserLabel={manageOwnBrowser}
-            onChangeBrowserKind={(kind) => {
-              const target = manageProfile;
-              const previous = manageBrowser;
-              setManageBrowser(kind);
-              void assignBrowser(target.name, kind).catch(() => setManageBrowser(previous));
-            }}
-            onTogglePush={
-              !privateSet.has(manageProfile.name) && onToggleBotPush
-                ? () => {
-                    const currentlyOn = !pushPreferences.disabledBots.includes(manageProfile.name);
-                    void onToggleBotPush(manageProfile.name, !currentlyOn);
-                  }
-                : undefined
-            }
-            onToggleChief={
-              !privateSet.has(manageProfile.name)
-                ? () => void handleToggleChiefBot(manageProfile)
-                : undefined
-            }
-            onTogglePin={
-              !privateSet.has(manageProfile.name) && chiefBotName !== manageProfile.name
-                ? () => void handleTogglePinBot(manageProfile)
-                : undefined
-            }
-            onTogglePrivate={
-              onToggleBotPrivate && !manageProfile.is_default
-                ? async () => {
-                    const target = manageProfile;
-                    const makePriv = !privateSet.has(target.name);
-                    setManageProfile(null);
-                    await onToggleBotPrivate(target, makePriv);
-                  }
-                : undefined
-            }
-            onRequestHide={
-              onToggleHideProfile
-                ? () => {
-                    onToggleHideProfile(manageProfile.name);
-                    if (selectedBotName === manageProfile.name) onSelectBot(null);
-                    setManageProfile(null);
-                  }
-                : undefined
-            }
-            onClose={() => setManageProfile(null)}
-          />
-        )}
+        {manageSheet}
         <ConfirmSheet
           open={Boolean(confirmDeleteBot)}
           title="Bot wirklich entfernen?"
@@ -1489,90 +1526,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
         </form>
       </Sheet>
 
-      {manageProfile && (
-        <BotManageSheet
-          profile={manageProfile}
-          avatarUrl={avatars[manageProfile.name] || null}
-          wsState={wsState}
-          editTitle={editTitle}
-          editDesc={editDesc}
-          editSoul={editSoul}
-          loadingSoul={loadingSoul}
-          saving={savingBot}
-          error={manageError}
-          onChangeTitle={setEditTitle}
-          onChangeDesc={setEditDesc}
-          onChangeSoul={setEditSoul}
-          onPickImage={() => editFileInputRef.current?.click()}
-            onGeneratedAvatar={handleGeneratedAvatar}
-          onClearImage={() => void handleClearAvatar()}
-          onOpenModelPicker={() => {
-            const target = manageProfile;
-            setManageProfile(null);
-            setModelPickerProfile(target);
-          }}
-          onSave={handleSaveBotDetails}
-          onReloadSoul={() => {
-            const target = manageProfile;
-            void fetchProfileSoul(target.name).then(setEditSoul).catch(() => undefined);
-          }}
-          onRequestDelete={() => setConfirmDeleteBot(manageProfile)}
-          isPrivate={privateSet.has(manageProfile.name)}
-          isChief={chiefBotName === manageProfile.name}
-          isPinned={pinnedBotNames.includes(manageProfile.name)}
-          pushEnabled={
-            !privateSet.has(manageProfile.name) &&
-            pushPreferences.globalEnabled &&
-            !pushPreferences.disabledBots.includes(manageProfile.name)
-          }
-          pushGlobalEnabled={pushPreferences.globalEnabled}
-          browserKind={manageBrowser}
-          ownBrowserLabel={manageOwnBrowser}
-          onChangeBrowserKind={(kind) => {
-            const target = manageProfile;
-            const previous = manageBrowser;
-            setManageBrowser(kind);
-            void assignBrowser(target.name, kind).catch(() => setManageBrowser(previous));
-          }}
-          onTogglePush={
-            !privateSet.has(manageProfile.name) && onToggleBotPush
-              ? () => {
-                  const currentlyOn = !pushPreferences.disabledBots.includes(manageProfile.name);
-                  void onToggleBotPush(manageProfile.name, !currentlyOn);
-                }
-              : undefined
-          }
-          onToggleChief={
-            !privateSet.has(manageProfile.name)
-              ? () => void handleToggleChiefBot(manageProfile)
-              : undefined
-          }
-          onTogglePin={
-            !privateSet.has(manageProfile.name) && chiefBotName !== manageProfile.name
-              ? () => void handleTogglePinBot(manageProfile)
-              : undefined
-          }
-          onTogglePrivate={
-            onToggleBotPrivate && !manageProfile.is_default
-              ? async () => {
-                  const target = manageProfile;
-                  const makePriv = !privateSet.has(target.name);
-                  setManageProfile(null);
-                  await onToggleBotPrivate(target, makePriv);
-                }
-              : undefined
-          }
-          onRequestHide={
-            onToggleHideProfile
-              ? () => {
-                  onToggleHideProfile(manageProfile.name);
-                  setManageProfile(null);
-                }
-              : undefined
-          }
-          onClose={() => setManageProfile(null)}
-        />
-      )}
+      {manageSheet}
 
       {showImportSheet && (
         <Suspense fallback={null}>

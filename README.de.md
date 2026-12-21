@@ -14,13 +14,24 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.46.1-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.46.2-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.46.2
+
+Im Chat öffnet **+** Anhänge, Browser und Geheimnisse. Unter **…** erreichst du Suche, Verlauf, Medien, Modell und Bot-Einstellungen. „Weitere Optionen“ enthält auch „Verlauf neu laden“. Tippe in den Bot-Einstellungen auf das Bild für die Fotoauswahl oder auf den Modellnamen zum Wechseln. Profiländerungen speichern nur die bearbeiteten Felder.
+
+Beispielansichten mit Testdaten
+
+<p align="center">
+  <img src="docs/screenshots/chat-menu-462.png" width="270" alt="Chatmenü" />
+  <img src="docs/screenshots/bot-profile-462.png" width="270" alt="Bot-Einstellungen" />
+</p>
 
 ## Neu in 4.46.1
 

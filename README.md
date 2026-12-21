@@ -14,13 +14,24 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.46.1-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.46.2-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.46.2
+
+Use **+** for attachments, browser access and secrets. **…** opens search, history, media, model and bot settings. Reload history under **Weitere Optionen**. In bot settings, tap the avatar to change the picture or the model name to choose a model. Saving a profile updates only edited fields.
+
+Sample screens with test data
+
+<p align="center">
+  <img src="docs/screenshots/chat-menu-462.png" width="270" alt="Chatmenü" />
+  <img src="docs/screenshots/bot-profile-462.png" width="270" alt="Bot-Einstellungen" />
+</p>
 
 ## What's new in 4.46.1
 

@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import "./styles/app.css";
 import "./styles/today.css";
+import "./styles/chatMenus.css";
 import {readPref} from "./lib/localOptions";
 document.documentElement.classList.toggle("compact",readPref("compact")==="1");
 

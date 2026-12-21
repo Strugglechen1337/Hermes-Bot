@@ -22,7 +22,7 @@ describe("BotStyleEditor", () => {
   it("saves the chosen tone, length and emojis for this bot and reloads the SOUL text", async () => {
     const onSoulChanged = vi.fn();
     render(<BotStyleEditor profile="mia" onSoulChanged={onSoulChanged} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Wie dieser Bot schreibt/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Schreibstil/ }));
     fireEvent.click(screen.getByRole("button", { name: "Herzlich" }));
     fireEvent.click(screen.getByRole("button", { name: "Kurz" }));
     fireEvent.click(screen.getByRole("button", { name: "Wenige" }));
@@ -36,7 +36,7 @@ describe("BotStyleEditor", () => {
 
   it("offers a free text for the own style and can apply the style to all bots", async () => {
     render(<BotStyleEditor profile="mia" />);
-    fireEvent.click(await screen.findByRole("button", { name: /Wie dieser Bot schreibt/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Schreibstil/ }));
     fireEvent.click(screen.getByRole("button", { name: "Eigener Stil" }));
     fireEvent.change(screen.getByLabelText("Eigener Stil"), { target: { value: "wie ein trockener Butler" } });
     fireEvent.click(screen.getByRole("button", { name: "Für alle Bots übernehmen" }));
