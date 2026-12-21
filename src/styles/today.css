@@ -441,6 +441,10 @@
     gap: 7px;
     border-radius: 12px;
   }
+  /* the unread badge sticks out 11 px to the right of the icon: keep it off the label */
+  .app-shell:has(> .main-scroll > .today) > .tabbar .tabbar-item:has(.tabbar-badge) > .tabbar-icon-wrap {
+    margin-right: 8px;
+  }
   .app-shell:has(> .main-scroll > .today) > .tabbar .tabbar-item:hover {
     background: var(--bg-surface-elevated);
     color: var(--text-primary);

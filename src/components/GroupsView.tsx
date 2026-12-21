@@ -27,11 +27,19 @@ import type {
   HermesRoom,
   HermesRoomContext,
   HermesRoomEvent,
+  HermesRoomMember,
   HermesRoomMemberActivity,
   HermesRoomState,
 } from "../../shared/types";
 import { buildGroupMembersPayload } from "../lib/botCollaboration";
 import { getBotVisual, getProfileAvatarByName } from "../lib/botTheme";
+
+/** Members as the bot names the user knows (not internal profile ids). */
+function memberNames(members: HermesRoomMember[], profiles: HermesProfile[]): string {
+  return members
+    .map((m) => m.display_name || (m.profile ? getProfileAvatarByName(m.profile, profiles).label : "") || m.member_id || "Bot")
+    .join(" · ");
+}
 import { formatRelativeTime, formatShortTime, randomClientId, toTimestampMs } from "../lib/format";
 import { transcribeAudioBlob } from "../lib/hermesApi";
 import {
@@ -387,7 +395,7 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
                   </div>
                   <div className={`bot-card-meta ${unread ? "unread" : ""}`}>
                     {roomPreviews[room.room_id]?.text ||
-                      room.members.map((m) => m.display_name || m.profile || m.member_id || "Bot").join(" · ")}
+                      memberNames(room.members, profiles)}
                   </div>
                 </div>
                 <ChevronRight size={18} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
@@ -1117,6 +1125,11 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [events]
   );
+  // Like the direct chat: the action row only under the newest bot message (others: long-press menu).
+  const newestMemberEventId = useMemo(() => {
+    for (let k = visibleEvents.length - 1; k >= 0; k--) if (visibleEvents[k].kind === "message.member") return visibleEvents[k].event_id;
+    return null;
+  }, [visibleEvents]);
   const botReactionsByEvent = useMemo(() => {
     const map: Record<string, string[]> = {};
     let lastUser: string | null = null;
@@ -1391,12 +1404,13 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                     ))}
                   </div>
                   {renderReactionPills(ev.event_id)}
-                  {cleanText && (
-                    <div className="msg-actions-row">
+                  {cleanText && (ev.event_id === newestMemberEventId || speakingKey === `grp-${ev.event_id}`) && (
+                    <div className="msg-actions-row compact">
                       <button
                         type="button"
                         className="msg-action-btn"
                         aria-label="Auf Nachricht antworten"
+                        title="Antworten"
                         onClick={() => {
                           const flat = cleanText.replace(/\s+/g, " ").trim();
                           setReplyTo({
@@ -1406,7 +1420,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                           requestAnimationFrame(() => textareaRef.current?.focus());
                         }}
                       >
-                        <Reply size={12} /> Antworten
+                        <Reply size={15} />
                       </button>
                       {isTtsSupported() && (
                         <button
@@ -1417,14 +1431,14 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                             toggleSpeakText(`grp-${ev.event_id}`, cleanText, ev.actor.profile ? { bot: ev.actor.profile } : {})
                           }
                         >
-                          {speakingKey === `grp-${ev.event_id}` ? <Square size={11} /> : <Volume2 size={12} />}{" "}
-                          {speakingKey === `grp-${ev.event_id}` ? "Stopp" : "Vorlesen"}
+                          {speakingKey === `grp-${ev.event_id}` ? <Square size={13} /> : <Volume2 size={15} />}
                         </button>
                       )}
                       <button
                         type="button"
                         className="msg-action-btn"
                         aria-label="Nachricht kopieren"
+                        title="Kopieren"
                         onClick={() => {
                           void navigator.clipboard?.writeText(cleanText).then(() => {
                             setCopiedEventId(ev.event_id);
@@ -1434,15 +1448,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                           });
                         }}
                       >
-                        {copiedEventId === ev.event_id ? (
-                          <>
-                            <Check size={12} /> Kopiert
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={12} /> Kopieren
-                          </>
-                        )}
+                        {copiedEventId === ev.event_id ? <Check size={15} /> : <Copy size={15} />}
                       </button>
                       {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
                         <button
@@ -1529,7 +1535,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                 ? "Sprich jetzt… (Mikrofon zum Beenden tippen)"
                 : voiceState === "transcribing"
                   ? "Transkribiere…"
-                  : `An ${room.name} schreiben…`
+                  : "Nachricht an die Gruppe…"
             }
           />
           <button
@@ -1736,7 +1742,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
               <div>
                 <div style={{ fontSize: "1.2rem", fontWeight: 700 }}>{room.name}</div>
                 <p style={{ margin: "6px 0 0", fontSize: "0.85rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-                  {room.members.map((m) => m.display_name || m.profile || m.member_id || "Bot").join(" · ")}
+                  {memberNames(room.members, profiles)}
                 </p>
               </div>
               <div style={{ display: "flex", gap: 10 }}>

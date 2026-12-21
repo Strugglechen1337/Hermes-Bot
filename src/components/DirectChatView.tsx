@@ -4233,55 +4233,88 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           canInterrupt={wsState === "connected"}
           onInterrupt={() => void handleInterrupt()}
         />
-        {(() => {
-          // Used up but the fallback keeps the chat running: a note, not an alarm.
-          const usedUp = limitSummary.mode === "remaining" && limitSummary.remainingPercent === 0;
-          const coveredByFallback = usedUp && hasAnthropicFallback;
-          const severity = coveredByFallback && limitSummary.severity === "critical" ? "warn" : limitSummary.severity;
-          return (
-        <button
-          type="button"
-          className={`chat-limit-bar ${severity === "normal" ? "" : severity}`}
-          onClick={() => {
-            void refreshAccountUsage(activeSessionId);
-            setShowLimitSheet(true);
-          }}
-        >
-          <span className="chat-limit-left">
-            <Gauge size={13} style={{ flexShrink: 0 }} />
-            <span className="chat-limit-text">
-              {coveredByFallback
-                ? `${formatCompactWindowLabel(limitSummary.label)} 0% · Fallback`
-                : limitSummary.mode === "remaining" && limitSummary.remainingPercent !== null
-                ? `${formatCompactWindowLabel(limitSummary.label)} ${limitSummary.remainingPercent}%`
-                : limitSummary.mode === "context" && limitSummary.usedPercent !== null
-                  ? `Kontext ${limitSummary.usedPercent}%`
-                  : `${currentActiveModel}`}
+        {/* Model/limit and quick actions share one row: two rows cost the chat a lot of height on a phone. */}
+        <div className="composer-meta-row">
+          {(() => {
+            // Used up but the fallback keeps the chat running: a note, not an alarm.
+            const usedUp = limitSummary.mode === "remaining" && limitSummary.remainingPercent === 0;
+            const coveredByFallback = usedUp && hasAnthropicFallback;
+            const severity = coveredByFallback && limitSummary.severity === "critical" ? "warn" : limitSummary.severity;
+            return (
+          <button
+            type="button"
+            className={`chat-limit-bar ${severity === "normal" ? "" : severity}`}
+            onClick={() => {
+              void refreshAccountUsage(activeSessionId);
+              setShowLimitSheet(true);
+            }}
+          >
+            <span className="chat-limit-left">
+              <Gauge size={13} style={{ flexShrink: 0 }} />
+              <span className="chat-limit-text">
+                {coveredByFallback
+                  ? `${formatCompactWindowLabel(limitSummary.label)} 0% · Fallback`
+                  : limitSummary.mode === "remaining" && limitSummary.remainingPercent !== null
+                  ? `${formatCompactWindowLabel(limitSummary.label)} ${limitSummary.remainingPercent}%`
+                  : limitSummary.mode === "context" && limitSummary.usedPercent !== null
+                    ? `Kontext ${limitSummary.usedPercent}%`
+                    : `${currentActiveModel}`}
+              </span>
+              {limitSummary.barPercent !== null && !coveredByFallback && (
+                <span className="chat-limit-meter" aria-hidden="true">
+                  <span
+                    className={`chat-limit-meter-fill ${severity === "normal" ? "" : severity}`}
+                    style={{ width: `${limitSummary.barPercent}%` }}
+                  />
+                </span>
+              )}
             </span>
-            {limitSummary.barPercent !== null && !coveredByFallback && (
-              <span className="chat-limit-meter" aria-hidden="true">
-                <span
-                  className={`chat-limit-meter-fill ${severity === "normal" ? "" : severity}`}
-                  style={{ width: `${limitSummary.barPercent}%` }}
-                />
-              </span>
-            )}
-          </span>
-          <span className="chat-limit-right">
-            {usage.contextPercent !== null && limitSummary.mode !== "context" && (
-              <span>Kontext {usage.contextPercent}%</span>
-            )}
-            {hasAnthropicFallback && !coveredByFallback && (
-              <span className="chat-limit-fallback-dot" title="Anthropic-Fallback aktiv">
-                <ShieldCheck size={11} />
-                Fallback
-              </span>
-            )}
-            <ChevronRight size={13} />
-          </span>
-        </button>
-          );
-        })()}
+            <span className="chat-limit-right">
+              {usage.contextPercent !== null && limitSummary.mode !== "context" && (
+                <span>Kontext {usage.contextPercent}%</span>
+              )}
+              {hasAnthropicFallback && !coveredByFallback && (
+                <span className="chat-limit-fallback-dot" title="Anthropic-Fallback aktiv">
+                  <ShieldCheck size={11} />
+                  Fallback
+                </span>
+              )}
+              <ChevronRight size={13} />
+            </span>
+          </button>
+            );
+          })()}
+          {!isStreaming && (botQuickPrompts.length > 0 || !input.trim()) && (
+            <div className="quick-prompts-bar" aria-label="Schnell-Aktionen">
+              {botQuickPrompts.map((qp, idx) => (
+                <button
+                  key={`${qp.label}-${idx}`}
+                  type="button"
+                  className="quick-prompt-chip"
+                  onClick={() => {
+                    setInput(qp.prompt);
+                    requestAnimationFrame(() => {
+                      if (textareaRef.current) {
+                        textareaRef.current.focus();
+                        autoResizeInput(textareaRef.current);
+                      }
+                    });
+                  }}
+                >
+                  {qp.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="quick-prompt-chip"
+                aria-label="Schnell-Aktion hinzufügen"
+                onClick={() => setShowQuickPromptEditor(true)}
+              >
+                <Plus size={12} /> {botQuickPrompts.length === 0 ? "Schnell-Aktion" : ""}
+              </button>
+            </div>
+          )}
+        </div>
 
         {attachments.length > 0 && !input.trim() && (
           <div className="quick-prompts-bar" aria-label="Vorschläge für den Anhang">
@@ -4376,36 +4409,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           </div>
         )}
 
-        {!isStreaming && (botQuickPrompts.length > 0 || !input.trim()) && (
-          <div className="quick-prompts-bar" aria-label="Schnell-Aktionen">
-            {botQuickPrompts.map((qp, idx) => (
-              <button
-                key={`${qp.label}-${idx}`}
-                type="button"
-                className="quick-prompt-chip"
-                onClick={() => {
-                  setInput(qp.prompt);
-                  requestAnimationFrame(() => {
-                    if (textareaRef.current) {
-                      textareaRef.current.focus();
-                      autoResizeInput(textareaRef.current);
-                    }
-                  });
-                }}
-              >
-                {qp.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="quick-prompt-chip"
-              aria-label="Schnell-Aktion hinzufügen"
-              onClick={() => setShowQuickPromptEditor(true)}
-            >
-              <Plus size={12} /> {botQuickPrompts.length === 0 ? "Schnell-Aktion" : ""}
-            </button>
-          </div>
-        )}
 
         {replyTo && (
           <div className="reply-preview-bar" role="status">

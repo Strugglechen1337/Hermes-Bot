@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.55.2**
+Current Status: **v4.56.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.56.0** compacts the GUI: the model/limit button and the quick actions share one row above the composer (`.composer-meta-row`, soft right fade on the chips); the feed category chips get the same fade and the wish input a short placeholder (`Feed-Thema wünschen …`, full hint in `title`/`aria-label`). Group chat: the action row is icon-only (`compact`, like the direct chat) and only under the newest bot message (others via long-press menu), the composer placeholder no longer contains the group name (long names wrapped it to three lines), group list and header show bot names instead of profile ids (`memberNames`). Desktop Today top nav: unread badges no longer overlap the tab label (`today.css`). Checked with extended sample data at 375 px and 1440 px: feed cards with picture, group chat with members, picture message, new messages since last open (chat opens at the bottom).
 
 - **v4.55.2** centers the `ChatSkeleton` title like the chat's title pill, so the name does not jump when the chat appears. Visual check at 375 px with invented sample data (local mock of the BFF + WebSocket, not in the repo): Heute, Bots, Feed, Gruppen, Routinen, direct chat (markdown, table, long link, long own message, hand-off card, action row, composer), chat menu, Zentrale, Pakete, Konto & Verbindung, bot settings and the skeleton. No overlaps or overflow found; long names are truncated with an ellipsis. Note for testers: a hand-off from an earlier round stays `Status offen` without live state on purpose (`bot_delivery.list` is only asked for the current round).
 

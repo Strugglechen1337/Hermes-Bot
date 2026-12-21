@@ -310,7 +310,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
             className="feed-wish-input"
             value={wishInput}
             onChange={(e) => setWishInput(e.target.value)}
-            placeholder="Thema für deinen Feed wünschen (z. B. Wochenendtipps OWL)…"
+            placeholder="Feed-Thema wünschen …"
+            title="Thema für deinen Feed wünschen, z. B. Wochenendtipps OWL"
+            aria-label="Thema für deinen Feed wünschen"
             maxLength={140}
           />
           {wishInput.trim() && (

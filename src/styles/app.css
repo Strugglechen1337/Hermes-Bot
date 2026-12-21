@@ -6593,3 +6593,38 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
     background-color: rgba(0, 0, 0, 0.72) !important;
   }
 }
+
+/* v4.56.0: model/limit button and quick actions in one row above the composer */
+.composer-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  min-width: 0;
+}
+.composer-meta-row > .chat-limit-bar {
+  width: auto;
+  flex: 0 1 auto;
+  max-width: 58%;
+  margin-bottom: 0;
+}
+.composer-meta-row > .chat-limit-bar:only-child {
+  width: 100%;
+  max-width: none;
+  flex: 1 1 auto;
+}
+.composer-meta-row > .quick-prompts-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 18px 0 0; /* the end never sits under the fade */
+  /* a soft right edge shows there is more to scroll */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+}
+
+/* v4.56.0: the category chips scroll sideways; a soft right edge shows there is more */
+.feed-filters {
+  padding-right: 18px;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+}

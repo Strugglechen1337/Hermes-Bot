@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.56.0 (Claude, 21.12.2026)
+
+GUI kompakter: Modell/Limit und Schnell-Aktionen in einer Zeile über der Eingabe (weicher Rand rechts). Feed: Filter mit weichem Rand, kurzer Platzhalter. Gruppenchat: Aktionen nur als Symbole und nur unter der neuesten Bot-Nachricht (Rest per langem Tippen), Platzhalter ohne Gruppennamen (lange Namen machten die Eingabe dreizeilig), Teilnehmer mit Bot-Namen statt Profil-IDs. Desktop „Heute“: Zähler überdecken die Tab-Beschriftung nicht mehr. Geprüft mit erweiterten Beispieldaten bei 375 px und 1440 px (Feed mit Bild, Gruppe mit Teilnehmern, neue Nachrichten seit dem letzten Öffnen). Ein Scrollsprung im Test kam von einer unrealistischen Nachrichten-ID (6.5) in den Testdaten, nicht von der App.
+
 ## Nachtrag v4.55.2 (Claude, 21.12.2026)
 
 Oberflächen-Check bei 375 px mit Beispieldaten (lokaler Ersatzserver, nicht im Repo, kein Zugriff auf echte Daten): Heute, Bots, Feed, Gruppen, Routinen, Direktchat (Markdown, Tabelle, langer Link, lange eigene Nachricht, Anfrage-Karte, Aktionsleiste, Eingabe), Chat-Menü, Zentrale, Pakete, Konto & Verbindung, Bot-Einstellungen, Chat-Platzhalter. Keine Überlappungen oder Überläufe gefunden. Einzige Korrektur: Platzhalter-Titel mittig wie im echten Chat. Hinweis: Eine Anfrage aus einer früheren Runde zeigt bewusst nur „Status offen“, der Live-Status wird nur für die aktuelle Runde abgefragt. Anmeldung bleibt wie sie ist: Hermes hält Geräte 30 Tage ab letzter Nutzung angemeldet (fest im Hermes-Code), vom Nutzer so bestätigt.
