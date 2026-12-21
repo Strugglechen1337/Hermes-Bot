@@ -23,9 +23,6 @@ const REASON_LABEL: Record<HandoffOpenReason, string> = {
   queued: "in Warteschlange",
 };
 
-/** Open requests from an earlier round that is older than this read as "Keine Rückmeldung". */
-export const HANDOFF_STALE_MS = 15 * 60 * 1000;
-
 interface HandoffCardProps {
   fromLabel: string;
   handoff: BotHandoff;

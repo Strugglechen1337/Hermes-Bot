@@ -65,26 +65,8 @@ import {
   pickPreferredBotSession,
 } from "../lib/botCollaboration";
 import { getBotVisual } from "../lib/botTheme";
-import { cleanId, handoffFromArgs, normalizeHandle, resolveHandoffTarget } from "../lib/botHandoff";
-import {
-  addLiveHandoff,
-  applyLiveResult,
-  isHumanTurn,
-  messageRounds,
-  pendingLiveHandoffs,
-  overlayLiveDeliveries,
-  resolveHandoffStatuses,
-  type HandoffStatus,
-  type LiveHandoff,
-} from "../lib/handoffStatus";
-import { HANDOFF_STALE_MS, HandoffCard } from "./HandoffCard";
-import {
-  fetchLiveDeliveries,
-  isUnsupportedMethodError,
-  NO_LIVE_DELIVERIES,
-  sameLiveDeliveries,
-  type LiveDelivery,
-} from "../lib/botDeliveries";
+import { HandoffCard } from "./HandoffCard";
+import { useHandoffs } from "../lib/useHandoffs";
 import { SummaryCard } from "./SummaryCard";
 import { ChatHistory, archiveKey, forgetSession } from "./ChatHistory";
 import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
@@ -129,9 +111,7 @@ import {
   fetchSessionMessages,
   fetchChatStamp,
   fetchOlderMessages,
-  fetchBotActivity,
   fetchBotChatId,
-  type BotActivityMap,
   fetchSessionReactions,
   fetchSessions,
   normalizeMessages,
@@ -390,10 +370,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // Long chats render only the newest messages first (a phone struggles with 600 bubbles).
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
   const expandScrollRef = useRef<{ height: number; top: number } | null>(null);
-  const [liveHandoffs, setLiveHandoffs] = useState<LiveHandoff[]>([]);
-  const [botActivity, setBotActivity] = useState<BotActivityMap>({});
-  const [liveDeliveries, setLiveDeliveries] = useState<Map<string, LiveDelivery>>(NO_LIVE_DELIVERIES);
-  const [deliveryListOk, setDeliveryListOk] = useState(true);
   const [pendingApproval, setPendingApproval] = useState<HermesPendingApproval | null>(null);
   const [pendingConnection, setPendingConnection] = useState<HermesConnectionRequest | null>(null);
   const [pendingClarify, setPendingClarify] = useState<HermesServerRequest | null>(null);
@@ -1929,130 +1905,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [loadingChat, activeSessionId, initialSessionId]);
 
-  // Hand-offs to other bots: status per stored call (matched by tool call id and delivery id)
-  // plus the calls seen live in this turn that the stored history does not show yet.
-  const handoffStatuses = useMemo(() => resolveHandoffStatuses(messages), [messages]);
-  const messageRoundList = useMemo(() => messageRounds(messages), [messages]);
-  const currentRound = messageRoundList.length ? messageRoundList[messageRoundList.length - 1] : 0;
-  const shownLiveHandoffs = useMemo(() => pendingLiveHandoffs(messages, liveHandoffs), [messages, liveHandoffs]);
-  const lastHumanText = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i--) if (isHumanTurn(messages[i])) return messages[i].content;
-    return "";
-  }, [messages]);
-  // Open targets of the current round. With a delivery id, Hermes' own read-only list of open
-  // requests (`bot_delivery.list`) says per request whether it is queued, running or waiting on the
-  // user. Without one (ack not seen yet, or an older gateway) profile activity is only a rough hint.
-  const { activityProfiles, openDeliveryKey } = useMemo(() => {
-    const names = new Set<string>();
-    const ids = new Set<string>();
-    const add = (targets: string[], st: HandoffStatus | undefined) => {
-      for (const t of targets) {
-        const key = normalizeHandle(t);
-        if ((st?.targets[key] ?? "open") !== "open") continue;
-        const id = st?.deliveries?.[key];
-        if (id && deliveryListOk) {
-          ids.add(id);
-          continue;
-        }
-        const r = resolveHandoffTarget(t, allProfiles);
-        if (r.profile && r.profile !== profile.name) names.add(r.profile);
-      }
-    };
-    messages.forEach((m, i) => {
-      if (messageRoundList[i] !== currentRound) return;
-      m.handoffs?.forEach((h, hi) => add(h.targets, handoffStatuses.get(`${i}:${hi}`)));
-    });
-    for (const x of shownLiveHandoffs) add(x.handoff.targets, x.status);
-    return { activityProfiles: Array.from(names).sort(), openDeliveryKey: Array.from(ids).sort().join(",") };
-  }, [messages, messageRoundList, currentRound, handoffStatuses, shownLiveHandoffs, allProfiles, profile.name, deliveryListOk]);
-  const activityProfilesKey = activityProfiles.join(",");
-  useEffect(() => {
-    setLiveHandoffs([]);
-    setBotActivity({});
-    setLiveDeliveries(NO_LIVE_DELIVERIES);
-    setDeliveryListOk(true);
-  }, [profile.name, activeSessionId]);
-  // Stale live hints go with a new round or a lost connection; the stored history re-supplies them.
-  useEffect(() => {
-    setLiveHandoffs([]);
-  }, [lastHumanText]);
-  useEffect(() => {
-    if (wsState !== "connected") {
-      setLiveHandoffs([]);
-      setBotActivity({});
-      setLiveDeliveries(NO_LIVE_DELIVERIES);
-    }
-  }, [wsState]);
-  // One loop for both: Hermes' request list and, where needed, the activity hint.
-  useEffect(() => {
-    const askList = Boolean(openDeliveryKey) && deliveryListOk && !isPrivateBot && wsState === "connected";
-    const names = activityProfilesKey ? activityProfilesKey.split(",") : [];
-    if (!askList) setLiveDeliveries((prev) => (prev.size ? NO_LIVE_DELIVERIES : prev));
-    if (!names.length) setBotActivity((prev) => (Object.keys(prev).length ? {} : prev));
-    if (!askList && !names.length) return;
-    let cancelled = false;
-    let inFlight = false;
-    let listFailures = 0;
-    const tick = () => {
-      if (inFlight || document.visibilityState === "hidden") return;
-      inFlight = true;
-      const jobs: Promise<unknown>[] = [];
-      if (askList) {
-        jobs.push(
-          fetchLiveDeliveries(profile.name)
-            .then((map) => {
-              listFailures = 0;
-              if (!cancelled) setLiveDeliveries((prev) => (sameLiveDeliveries(prev, map) ? prev : map));
-            })
-            .catch((err) => {
-              if (cancelled) return;
-              // Never keep old live states after a failed read; an older gateway is asked no more.
-              setLiveDeliveries((prev) => (prev.size ? NO_LIVE_DELIVERIES : prev));
-              // Three failures in a row: fall back to the activity hint until the chat is reopened.
-              if (isUnsupportedMethodError(err) || ++listFailures >= 3) setDeliveryListOk(false);
-            })
-        );
-      }
-      if (names.length) {
-        jobs.push(
-          fetchBotActivity(names)
-            .then((m) => {
-              if (cancelled) return;
-              setBotActivity((prev) => {
-                const prevKeys = Object.keys(prev);
-                const nextKeys = Object.keys(m);
-                if (
-                  prevKeys.length === nextKeys.length &&
-                  prevKeys.every(
-                    (k) =>
-                      m[k] &&
-                      prev[k].working === m[k].working &&
-                      prev[k].lastMs === m[k].lastMs &&
-                      prev[k].kind === m[k].kind
-                  )
-                ) {
-                  return prev;
-                }
-                return m;
-              });
-            })
-            .catch(() => {
-              // Never keep an old "active" hint after a failed check.
-              if (!cancelled) setBotActivity((prev) => (Object.keys(prev).length ? {} : prev));
-            })
-        );
-      }
-      void Promise.allSettled(jobs).finally(() => {
-        inFlight = false;
-      });
-    };
-    tick();
-    const timer = window.setInterval(tick, 5000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [activityProfilesKey, openDeliveryKey, deliveryListOk, isPrivateBot, wsState, profile.name]);
+  // Hand-offs to other bots (status per request, live calls, Hermes' open-request list).
+  const handoffs = useHandoffs({
+    messages,
+    profileName: profile.name,
+    isPrivateBot,
+    activeSessionId,
+    wsState,
+    allProfiles,
+  });
+  // Stable (useCallback without deps), safe inside the long-lived WebSocket event handler.
+  const handoffsToolEvent = handoffs.onToolEvent;
 
   // Guarantee every chat opens scrolled all the way to the newest message
   // AFTER `loadingChat` turns false and the real message DOM is mounted.
@@ -2261,26 +2124,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           "Werkzeug";
         setActiveTool(toolName);
         if (ev.type === "tool.start") setToolSteps((n) => n + 1);
-        if (toolName === "message_agent") {
-          const p = ev.payload as Record<string, unknown>;
-          const handoff = handoffFromArgs(
-            p.args ?? p.arguments ?? p.input ?? p.params,
-            p.tool_call_id ?? p.tool_id ?? p.call_id
-          );
-          if (handoff) setLiveHandoffs((prev) => addLiveHandoff(prev, handoff));
-        }
+        handoffsToolEvent(ev.type, ev.payload as Record<string, unknown>);
       } else if (ev.type === "tool.complete" || ev.type === "tool.end") {
         setActiveTool(null);
-        const p = ev.payload as Record<string, unknown>;
-        const doneName = p.tool_name ?? p.name;
-        if (doneName === "message_agent") {
-          const callId = cleanId(p.tool_call_id ?? p.tool_id ?? p.call_id);
-          // An error result without parseable JSON still means nothing reliable was sent.
-          const result = p.is_error === true && typeof p.result === "string" && !p.result.trim().startsWith("{")
-            ? { error: "failed" }
-            : p.result;
-          if (callId) setLiveHandoffs((prev) => applyLiveResult(prev, callId, result));
-        }
+        handoffsToolEvent(ev.type, ev.payload as Record<string, unknown>);
       } else if (ev.type === "status.update") {
         if (typeof ev.payload.text === "string" && ev.payload.text) {
           setLiveStatus(ev.payload.text);
@@ -3566,14 +3413,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       key={`ho-${stableMessageKeys[i]}-${hi}`}
                       fromLabel={visual.label}
                       handoff={h}
-                      status={overlayLiveDeliveries(handoffStatuses.get(`${i}:${hi}`), liveDeliveries)}
+                      {...handoffs.cardFor(i, hi)}
                       profiles={allProfiles}
-                      live={messageRoundList[i] === currentRound}
-                      stale={
-                        messageRoundList[i] < currentRound &&
-                        Date.now() - (toTimestampMs(msg.timestamp) ?? Date.now()) > HANDOFF_STALE_MS
-                      }
-                      activity={botActivity}
+                      activity={handoffs.activity}
                       onOpenBot={onOpenBot}
                     />
                   ))
@@ -4061,15 +3903,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           })
         )}
 
-        {shownLiveHandoffs.map((x, hi) => (
+        {handoffs.liveCards.map((x) => (
           <HandoffCard
-            key={`live-ho-${x.handoff.callId ?? hi}`}
+            key={`live-ho-${x.key}`}
             fromLabel={visual.label}
             handoff={x.handoff}
-            status={overlayLiveDeliveries(x.status, liveDeliveries)}
+            status={x.status}
             profiles={allProfiles}
             live
-            activity={botActivity}
+            activity={handoffs.activity}
             onOpenBot={onOpenBot}
           />
         ))}

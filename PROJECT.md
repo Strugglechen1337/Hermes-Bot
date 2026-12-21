@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.54.1**
+Current Status: **v4.54.2**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.54.2** moves all bot hand-off state out of `DirectChatView` into `src/lib/useHandoffs.ts` (live calls, stored status, the one 5 s poll of `bot_delivery.list` / activity, resets on session, round and connection changes; API `cardFor`, `liveCards`, `activity`, `onToolEvent`). Behaviour unchanged except that a private chat no longer asks other bots' activity either. Tests: `src/lib/useHandoffs.test.ts` (hook with simulated WebSocket events and fake timers) and `src/components/DirectChatView.handoff.test.tsx` (the real chat with a fake gateway: live card, ack → Hermes live state, events of other sessions ignored, failed call not polled).
 
 - **v4.54.1** writes backup archives by plain file name with `cwd` set to the backup folder (`server/appBackup.ts`). GNU tar (e.g. from Git for Windows, first on PATH in Git Bash) read `D:\...` archive paths as host `D`, tried a DNS lookup (~3 s), failed and only then succeeded with `--force-local`; ten test backups took ~58 s. Linux behaviour is unchanged. The backup test spawns ~22 tar processes and has its own 30 s limit.
 

@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.54.2 (Claude, 21.12.2026)
+
+Erledigt: `useHandoffs`-Hook ausgelagert (`src/lib/useHandoffs.ts`, DirectChatView −180 Zeilen). Direktchat-Komponententest mit simulierter Verbindung (`src/components/DirectChatView.handoff.test.tsx`, Fake-`hermesWs` + `fetch`-Stub). Gegenprobe: Mit abgeschalteter Live-Erkennung bzw. abgeschaltetem Sitzungsfilter schlagen die Tests fehl. Einzige Verhaltensänderung: Private Chats fragen auch keine Bot-Aktivität mehr ab. Aus der Liste offener Punkte sind damit nur noch übrig: `bot_delivery.list` wurde nie gegen das Live-Gateway aufgerufen (nur nach Quelltext umgesetzt).
+
 ## Nachtrag v4.54.1 (Claude, 21.12.2026)
 
 Langsamer Backup-Test geklärt: In der Git-Bash steht Gits GNU-`tar` vor `C:\Windows\System32\tar.exe` im PATH. GNU-`tar` deutete den absoluten Archivpfad `D:\…` als Rechner „D“ (DNS-Versuch ~2,8 s, dann Fehler, dann zweiter Versuch mit `--force-local`). Unter PowerShell (bsdtar) trat das nicht auf, daher wirkte es sporadisch. Behoben durch relativen Archivnamen mit `cwd` = Backup-Ordner. Test: GNU-`tar` 58 s → 2,3 s, bsdtar 0,6 s; unter voller Parallel-Last ~5,7 s, daher eigenes Limit 30 s für diesen Test. Gesamtsuite läuft wieder mit Standard-Zeitlimit grün.
