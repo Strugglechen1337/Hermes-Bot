@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.58.4**
+Current Status: **v4.58.5**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.58.5** Performance measured (production build, sample data): start ~198 KB gzip, first paint ~0.12 s locally, no long tasks on tab switches or opening a chat, server session check ~2 ms. Only idle polling stood out: the inline 'Als Naechstes' list on Today now checks bot activity every 10 s instead of 4 s (15 -> 6 requests/min); the open tasks sheet stays at 4 s.
 
 - **v4.58.4** Security: server review (auth on every route, path checks, SSRF guard, SQL quoting, sandboxed pages/files all fine); media route now also refuses login material by name (token/secret/credential/oauth/_auth_ etc.) and the state-snapshots folder.
 

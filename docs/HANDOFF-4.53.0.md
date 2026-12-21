@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.58.5 (Claude, 21.12.2026)
+
+Performance gemessen (Produktions-Build, Beispieldaten): Start ca. 198 KB komprimiert, erste Anzeige lokal ca. 0,12 s, keine blockierenden Aufgaben beim Tabwechsel oder Chat-Öffnen, Anmeldeprüfung am Server ca. 2 ms. Auffällig war nur das Abfragen im Leerlauf. Die Liste „Als Nächstes“ auf Heute prüft die Bot-Aktivität jetzt alle 10 statt 4 Sekunden (15 → 6 Anfragen pro Minute). Das offene Aufgaben-Blatt bleibt bei 4 Sekunden.
+
 ## Nachtrag v4.58.4 (Claude, 21.12.2026)
 
 Sicherheit: Server-Review. In Ordnung: Anmeldung auf jeder Route, Pfadprüfungen, Schutz der Link-Vorschau vor internen Adressen, SQL-Maskierung, Sandbox für Bot-Seiten und geteilte Dateien. Behoben: Die Medienroute hätte Zugangsdateien im Bot-Ordner ausgeliefert, etwa google_token.json, google_client_secret.json oder shared/nous_auth.json, nur für Angemeldete. Jetzt werden Namen mit token/secret/credential/oauth/_auth_ usw. abgelehnt, ebenso der Ordner state-snapshots.

@@ -53,7 +53,8 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({
   const [todayError, setTodayError] = useState(false);
   const [error, setError] = useState(false);
   const names = useMemo(() => profiles.map((p) => p.name), [profiles]);
-  const activity = useBotActivity(names, 4000, open);
+  // v4.58.5: the inline list on Today is only glanced at; the open sheet keeps the quick 4 s pace.
+  const activity = useBotActivity(names, inline ? 10_000 : 4000, open);
   // what the bots did today: every routine run (reported, silent, skipped, failed) and your chat messages
   const [today, setToday] = useState<{
     runs: TodayRunDto[];
