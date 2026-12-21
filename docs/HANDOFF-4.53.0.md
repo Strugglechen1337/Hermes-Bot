@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.58.6 (Claude, 21.12.2026)
+
+Umbau: DirectChatView von 5179 auf 5051 Zeilen. Schnell-Aktionen, Chat-Verlauf und Weiterleiten sind eigene Komponenten (QuickPromptEditorSheet, ChatSessionsSheet, ForwardToBotSheet), mit Tests. Das Verhalten ist unverändert, im Browser geprüft. Das Chat-Menü bleibt drin, weil es an zu vielen Stellen des Chats hängt (nutzt bereits ChatActions).
+
 ## Nachtrag v4.58.5 (Claude, 21.12.2026)
 
 Performance gemessen (Produktions-Build, Beispieldaten): Start ca. 198 KB komprimiert, erste Anzeige lokal ca. 0,12 s, keine blockierenden Aufgaben beim Tabwechsel oder Chat-Öffnen, Anmeldeprüfung am Server ca. 2 ms. Auffällig war nur das Abfragen im Leerlauf. Die Liste „Als Nächstes“ auf Heute prüft die Bot-Aktivität jetzt alle 10 statt 4 Sekunden (15 → 6 Anfragen pro Minute). Das offene Aufgaben-Blatt bleibt bei 4 Sekunden.

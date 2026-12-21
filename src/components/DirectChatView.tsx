@@ -37,7 +37,6 @@ import {
   Share2,
   ShieldCheck,
   Square,
-  Trash2,
   Volume2,
   X,
 } from "lucide-react";
@@ -75,7 +74,7 @@ import { memoByText } from "../lib/memoByText";
 const scrollBehavior = (): ScrollBehavior =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 import { SummaryCard } from "./SummaryCard";
-import { ChatHistory, archiveKey, forgetSession } from "./ChatHistory";
+import { archiveKey, forgetSession } from "./ChatHistory";
 import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
 import { useBotActivity } from "../lib/useBotActivity";
 import { playReceiveSound, playSendSound } from "../lib/sounds";
@@ -192,6 +191,9 @@ import {
 } from "./InChatPromptCards";
 import { SafeMarkdown } from "./SafeMarkdown";
 import { Sheet } from "./Sheet";
+import { ChatSessionsSheet } from "./ChatSessionsSheet";
+import { ForwardToBotSheet } from "./ForwardToBotSheet";
+import { QuickPromptEditorSheet } from "./QuickPromptEditorSheet";
 
 // Text parsers used per message on every render; finished messages keep their text.
 const cachedStripSecretRequestTag = memoByText(stripSecretRequestTag);
@@ -803,8 +805,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [voiceActive, setVoiceActive] = useState<"idle" | "recording" | "transcribing">("idle");
   const [allQuickPrompts, setAllQuickPrompts] = useState<Record<string, QuickPromptItem[]>>({});
   const [showQuickPromptEditor, setShowQuickPromptEditor] = useState(false);
-  const [newQuickLabel, setNewQuickLabel] = useState("");
-  const [newQuickPrompt, setNewQuickPrompt] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -820,17 +820,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   const botQuickPrompts = allQuickPrompts[profile.name] || [];
 
-  const handleSaveQuickPrompt = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const label = newQuickLabel.trim();
-    const prompt = newQuickPrompt.trim();
-    if (!label || !prompt) return;
-    const nextList = [...botQuickPrompts, { label, prompt }].slice(0, 8);
+  const handleAddQuickPrompt = (item: QuickPromptItem) => {
+    const nextList = [...botQuickPrompts, item].slice(0, 8);
     const nextMap = { ...allQuickPrompts, [profile.name]: nextList };
     setAllQuickPrompts(nextMap);
-    setNewQuickLabel("");
-    setNewQuickPrompt("");
-    setShowQuickPromptEditor(false);
     void updateServerUiPreferences({ quickPrompts: nextMap }).catch(() => null);
   };
 
@@ -4724,84 +4717,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         }
       />
 
-      <Sheet open={showQuickPromptEditor} onClose={() => setShowQuickPromptEditor(false)}>
-        <div className="sheet-header">
-          <h2 className="sheet-title">Schnell-Aktionen · {visual.label}</h2>
-          <button
-            type="button"
-            className="icon-btn ghost"
-            aria-label="Schließen"
-            onClick={() => setShowQuickPromptEditor(false)}
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {botQuickPrompts.length > 0 && (
-          <div className="card-stack" style={{ marginBottom: 14 }}>
-            {botQuickPrompts.map((qp, idx) => (
-              <div
-                key={`${qp.label}-${idx}`}
-                className="card"
-                style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px" }}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: "0.86rem" }}>{qp.label}</div>
-                  <div
-                    style={{
-                      fontSize: "0.76rem",
-                      color: "var(--text-muted)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {qp.prompt}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="icon-btn ghost"
-                  aria-label={`${qp.label} entfernen`}
-                  onClick={() => handleRemoveQuickPrompt(idx)}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <form onSubmit={handleSaveQuickPrompt}>
-          <div className="field">
-            <label htmlFor="qp-label">Button-Titel (kurz)</label>
-            <input
-              id="qp-label"
-              className="input"
-              value={newQuickLabel}
-              onChange={(e) => setNewQuickLabel(e.target.value)}
-              placeholder="z. B. Tages-Update, Einkaufsliste, Server-Check"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="qp-prompt">Nachricht an {visual.label}</label>
-            <textarea
-              id="qp-prompt"
-              className="textarea"
-              value={newQuickPrompt}
-              onChange={(e) => setNewQuickPrompt(e.target.value)}
-              placeholder="Welche Aufgabe soll beim Antippen eingefügt werden?"
-            />
-          </div>
-          <button
-            type="submit"
-            className="btn primary full"
-            disabled={!newQuickLabel.trim() || !newQuickPrompt.trim()}
-          >
-            Schnell-Aktion speichern
-          </button>
-        </form>
-      </Sheet>
+      <QuickPromptEditorSheet
+        open={showQuickPromptEditor}
+        botLabel={visual.label}
+        prompts={botQuickPrompts}
+        onAdd={handleAddQuickPrompt}
+        onRemove={handleRemoveQuickPrompt}
+        onClose={() => setShowQuickPromptEditor(false)}
+      />
 
       <input
         ref={imagePickerRef}
@@ -4972,43 +4895,22 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
         })()}
       </Sheet>
 
-      <Sheet open={showSessionsSheet} onClose={() => setShowSessionsSheet(false)}>
-        <div className="sheet-header">
-          <h2 className="sheet-title">Chats mit {visual.label}</h2>
-          <button
-            type="button"
-            className="icon-btn ghost"
-            aria-label="Schließen"
-            onClick={() => setShowSessionsSheet(false)}
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="btn primary full"
-          style={{ marginBottom: 12 }}
-          onClick={() => void startNewChat()}
-        >
-          <MessageSquarePlus size={17} /> Neuen Chat starten
-        </button>
-
-        {showSessionsSheet && (
-          <ChatHistory
-            key={archiveScope || profile.name}
-            scope={archiveScope}
-            sessions={sessions}
-            canonicalTitle={canonicalTitle}
-            activeId={activeSessionId}
-            onOpen={s => {
-              setShowSessionsSheet(false);
-              void loadSessionHistory(s.id, s.title);
-            }}
-            onDelete={setSessionToDelete}
-          />
-        )}
-      </Sheet>
+      <ChatSessionsSheet
+        open={showSessionsSheet}
+        botLabel={visual.label}
+        historyKey={archiveScope || profile.name}
+        onNewChat={() => void startNewChat()}
+        onClose={() => setShowSessionsSheet(false)}
+        scope={archiveScope}
+        sessions={sessions}
+        canonicalTitle={canonicalTitle}
+        activeId={activeSessionId}
+        onOpen={(s) => {
+          setShowSessionsSheet(false);
+          void loadSessionHistory(s.id, s.title);
+        }}
+        onDelete={setSessionToDelete}
+      />
 
       {showLimitSheet && (
         <Suspense fallback={null}>
@@ -5053,42 +4955,12 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
         </Suspense>
       )}
 
-      <Sheet open={Boolean(forwardText)} onClose={() => setForwardText(null)}>
-        <div className="sheet-header">
-          <h2 className="sheet-title">An Bot weiterleiten</h2>
-          <button
-            type="button"
-            className="icon-btn ghost"
-            aria-label="Schließen"
-            onClick={() => setForwardText(null)}
-          >
-            <X size={20} />
-          </button>
-        </div>
-        <p style={{ margin: "0 0 12px", fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-          Wähle einen Bot – die Nachricht wird in dessen Eingabefeld übernommen, damit du vor dem
-          Senden noch etwas ergänzen kannst.
-        </p>
-        <div className="card-stack">
-          {teammates.map((tm) => (
-            <button
-              key={tm.name}
-              type="button"
-              className="btn full"
-              style={{ justifyContent: "space-between" }}
-              onClick={() => {
-                if (forwardText && onForwardToBot) {
-                  onForwardToBot(tm.name, forwardText);
-                }
-                setForwardText(null);
-              }}
-            >
-              <span>{tm.label}</span>
-              <Forward size={15} style={{ color: "var(--accent-send)" }} />
-            </button>
-          ))}
-        </div>
-      </Sheet>
+      <ForwardToBotSheet
+        text={forwardText}
+        teammates={teammates}
+        onPick={(botName, text) => onForwardToBot?.(botName, text)}
+        onClose={() => setForwardText(null)}
+      />
 
       <ConfirmSheet
         open={Boolean(sessionToDelete)}

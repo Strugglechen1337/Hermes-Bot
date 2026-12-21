@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.58.5**
+Current Status: **v4.58.6**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.58.6** Refactor: DirectChatView 5179 -> 5051 lines; quick-action editor, chat history and forward sheets are own components (QuickPromptEditorSheet, ChatSessionsSheet, ForwardToBotSheet) with tests; behaviour unchanged (checked in the browser).
 
 - **v4.58.5** Performance measured (production build, sample data): start ~198 KB gzip, first paint ~0.12 s locally, no long tasks on tab switches or opening a chat, server session check ~2 ms. Only idle polling stood out: the inline 'Als Naechstes' list on Today now checks bot activity every 10 s instead of 4 s (15 -> 6 requests/min); the open tasks sheet stays at 4 s.
 
