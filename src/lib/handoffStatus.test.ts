@@ -3,6 +3,8 @@ import type { HermesChatMessage } from "../../shared/types";
 import { normalizeMessages } from "./hermesApi";
 import {
   addLiveHandoff,
+  openDeliveryIds,
+  overlayLiveDeliveries,
   applyLiveResult,
   pendingLiveHandoffs,
   resolveHandoffStatuses,
@@ -239,5 +241,65 @@ describe("v4.53.2: wait over per Hermes", () => {
   it("does not mark an ambiguous delivery as wait-over", () => {
     const msgs = [user("x"), call(["nina"], "A", "c1"), ack("c1", { status: "queued", delivery_id: "d1" }), outcome("d1", "ambiguous", false)];
     expect(resolveHandoffStatuses(msgs).get("1:0")?.expired).toBeUndefined();
+  });
+});
+
+describe("v4.54.0: Hermes' live request list", () => {
+  const live = (rows: Record<string, unknown>[]) =>
+    new Map(rows.map((r) => [String(r.deliveryId), r as { state: string; waitingOn?: "approval" | "clarify"; unknownOutcome?: boolean }]));
+  const fan = () => {
+    const msgs = [
+      user("x"),
+      call(["nina", "mia", "lea", "tom"], "A", "c1"),
+      ack("c1", {
+        status: "queued",
+        fan_out: [
+          { to: "@nina", delivery_id: "d1", status: "queued" },
+          { to: "@mia", delivery_id: "d2", status: "queued" },
+          { to: "@lea", delivery_id: "d3", status: "queued" },
+          { to: "@tom", delivery_id: "d4", status: "queued" },
+        ],
+      }),
+      outcome("d4", "settled", true),
+    ];
+    return resolveHandoffStatuses(msgs).get("1:0");
+  };
+
+  it("records the delivery id per target and lists only open ones", () => {
+    const s = fan();
+    expect(s?.deliveries).toEqual({ nina: "d1", mia: "d2", lea: "d3", tom: "d4" });
+    expect(openDeliveryIds(s).sort()).toEqual(["d1", "d2", "d3"]);
+  });
+
+  it("overlays queued, running, waiting and failed states by delivery id", () => {
+    const s = overlayLiveDeliveries(
+      fan(),
+      live([
+        { deliveryId: "d1", state: "waiting_on_you", waitingOn: "approval" },
+        { deliveryId: "d2", state: "working" },
+        { deliveryId: "d3", state: "failed" },
+        { deliveryId: "d4", state: "working" }, // already answered: untouched
+        { deliveryId: "d9", state: "working" }, // not ours: ignored
+      ])
+    );
+    expect(s?.targets).toEqual({ nina: "open", mia: "open", lea: "failed", tom: "answered" });
+    expect(s?.reasons).toEqual({ nina: "waiting_approval", mia: "working" });
+  });
+
+  it("keeps an unknown outcome open and a request missing from the list unchanged", () => {
+    const base = fan();
+    const s = overlayLiveDeliveries(base, live([{ deliveryId: "d1", state: "failed", unknownOutcome: true }]));
+    expect(s?.targets.nina).toBe("open");
+    expect(s?.reasons?.nina).toBe("unclear");
+    expect(s?.targets.mia).toBe("open");
+    expect(s?.reasons?.mia).toBeUndefined();
+    expect(overlayLiveDeliveries(base, new Map())).toBe(base);
+  });
+
+  it("gives live calls their delivery ids from the live tool result", () => {
+    let l = addLiveHandoff([], { targets: ["nina"], message: "A", callId: "c1" });
+    l = applyLiveResult(l, "c1", '{"status":"queued","delivery_id":"d7","to":"@nina"}');
+    expect(l[0].status.deliveries).toEqual({ nina: "d7" });
+    expect(overlayLiveDeliveries(l[0].status, live([{ deliveryId: "d7", state: "queued" }]))?.reasons).toEqual({ nina: "queued" });
   });
 });

@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.53.2**
+Current Status: **v4.54.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.54.0** reads Hermes' own list of a bot's open requests (`bot_delivery.list` over the existing gateway WebSocket, routed by `profile`, read-only, the same source as the Hermes desktop teammate-wait strip) in `src/lib/botDeliveries.ts`. Rows are matched to card targets only by the `delivery_id` from the call's ack (`HandoffStatus.deliveries`, `overlayLiveDeliveries`): queued ("In Warteschlange"), working ("Arbeitet daran"), waiting on the user for an approval or a clarification, or failed (an unknown outcome stays open as "Zustellung unklar"). Only ids and states are kept, never the row preview or error text. It replaces the profile activity poll for targets with a delivery id: still ONE loop (5 s, like the desktop strip, only while open targets exist in the current round, not while hidden or disconnected). Profile activity remains the fallback for targets without an id yet, for gateways answering `unknown method` and after three failed reads in a row (until the chat is reopened). A request missing from the list keeps its stored status.
 
 - **v4.53.2** reads "Keine Rückmeldung" as soon as Hermes reports the wait is over (outcome `pending`/`queued`/`claimed`, `HandoffStatus.expired`); the 15-minute earlier-round rule is only the fallback when no outcome exists. Chips show the reason alone ("Wartet auf Freigabe") so it fits 375 px; the accessible label keeps the full text.
 

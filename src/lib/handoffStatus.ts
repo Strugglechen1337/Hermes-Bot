@@ -9,7 +9,7 @@ import { isInternalBotNoiseMessage } from "./unreadStore";
 export type HandoffTargetState = "open" | "answered" | "finished" | "failed";
 
 /** Why a target is still open, as Hermes reports it (`target_state`), or "unclear" for an ambiguous delivery. */
-export type HandoffOpenReason = NonNullable<HermesDeliveryOutcome["targetState"]> | "unclear";
+export type HandoffOpenReason = NonNullable<HermesDeliveryOutcome["targetState"]> | "unclear" | "queued";
 
 export interface HandoffStatus {
   /** Keyed by normalized handle (lower-case, no "@"). */
@@ -21,6 +21,8 @@ export interface HandoffStatus {
    * is still on their side, but its answer will not wake the asking bot.
    */
   expired?: Record<string, true>;
+  /** Delivery id per target, from the call's ack (links live `bot_delivery.list` rows). */
+  deliveries?: Record<string, string>;
 }
 
 /** A human turn starts a new conversation round (internal wake-ups and bot DMs do not). */
@@ -82,9 +84,58 @@ export function applyAck(h: BotHandoff, status: HandoffStatus, ack: DeliveryAck)
     const target = e.to && handles.includes(e.to) ? e.to : !e.to && handles.length === 1 ? handles[0] : null;
     if (!target) continue;
     if (e.failed) status.targets[target] = "failed";
-    if (e.deliveryId) ids.set(e.deliveryId, target);
+    if (e.deliveryId) {
+      ids.set(e.deliveryId, target);
+      status.deliveries = { ...(status.deliveries || {}), [target]: e.deliveryId };
+    }
   }
   return ids;
+}
+
+/** Delivery ids of the targets that are still open (to ask Hermes about them). */
+export function openDeliveryIds(status: HandoffStatus | undefined): string[] {
+  if (!status?.deliveries) return [];
+  return Object.entries(status.deliveries)
+    .filter(([t]) => status.targets[t] === "open")
+    .map(([, id]) => id);
+}
+
+/**
+ * Hermes' live view (`bot_delivery.list`) on top of the stored status: only for open targets whose
+ * delivery id the list names. A request missing from the list stays as it is (it may have just
+ * settled; the stored outcome decides, nothing is invented).
+ */
+export function overlayLiveDeliveries(
+  status: HandoffStatus | undefined,
+  live: Map<string, { state: string; waitingOn?: "approval" | "clarify"; unknownOutcome?: boolean }>
+): HandoffStatus | undefined {
+  if (!status?.deliveries || live.size === 0) return status;
+  let next: HandoffStatus | null = null;
+  for (const [target, id] of Object.entries(status.deliveries)) {
+    const row = live.get(id);
+    if (!row || status.targets[target] !== "open") continue;
+    next ??= {
+      targets: { ...status.targets },
+      reasons: { ...(status.reasons || {}) },
+      ...(status.expired ? { expired: status.expired } : {}),
+      deliveries: status.deliveries,
+    };
+    const reasons = next.reasons!;
+    if (row.state === "failed") {
+      if (row.unknownOutcome) reasons[target] = "unclear";
+      else {
+        next.targets[target] = "failed";
+        delete reasons[target];
+      }
+    } else if (row.state === "waiting_on_you") {
+      reasons[target] = row.waitingOn === "clarify" ? "waiting_clarify" : "waiting_approval";
+    } else if (row.state === "working") {
+      reasons[target] = "working";
+    } else {
+      reasons[target] = "queued";
+    }
+  }
+  return next ?? status;
 }
 
 /**

@@ -14,13 +14,17 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.53.2-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.54.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.54.0
+
+- **Live status per request:** while a bot waits for its teammates, each card shows what Hermes knows about that very request: queued, working on it, or waiting for your approval or answer in that bot's chat. Before, the card could only tell whether the other bot was busy at all.
 
 ## What's new in 4.53.2
 

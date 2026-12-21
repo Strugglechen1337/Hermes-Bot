@@ -14,13 +14,17 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.53.2-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.54.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.54.0
+
+- **Live-Status pro Anfrage:** Solange ein Bot auf seine Kollegen wartet, zeigt jede Karte, was Hermes über genau diese Anfrage weiß: in Warteschlange, arbeitet daran oder wartet auf deine Freigabe bzw. Antwort im Chat des anderen Bots. Vorher war nur erkennbar, ob der andere Bot überhaupt beschäftigt ist.
 
 ## Neu in 4.53.2
 

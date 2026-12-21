@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.54.0 (Claude, 21.12.2026)
+
+Live-Status pro Anfrage über Hermes `bot_delivery.list` (Quelle nur gelesen: `gateway/session_teammate_waits.py`, `bots/delivery_status.py`; dieselbe Abfrage nutzt die Hermes-Desktop-App alle 5 s). Aufruf `hermesWs.call("bot_delivery.list", { profile })`, die BFF reicht ihn unverändert durch, Hermes leitet per `profile` an den Bot weiter, ein Bot sieht nur eigene Anfragen. Neues Modul `src/lib/botDeliveries.ts`, Überlagerung `overlayLiveDeliveries` in `handoffStatus.ts`, Zuordnung nur per `delivery_id` aus der Quittung. Ersetzt die Aktivitätsabfrage für Ziele mit ID (weiterhin EINE Schleife); Aktivität bleibt Rückfall ohne ID, bei `unknown method` und nach drei Fehlern in Folge. **Nicht live gegen das echte Gateway aufgerufen** (dafür wäre eine angemeldete Sitzung nötig); bei Problemen greift der Rückfall. Beim nächsten echten Bot-zu-Bot-Auftrag prüfen, ob „In Warteschlange“/„Arbeitet daran“ erscheint. Weiter offen: `useHandoffs`-Hook und Komponententest von `DirectChatView` mit simuliertem WebSocket; `server/appBackup.test.ts` läuft auf dem Windows-Rechner derzeit ~58 s (Ursache ungeklärt, nicht durch diese Arbeit).
+
 ## Nachtrag v4.53.2 (Claude, 21.12.2026)
 
 „Keine Rückmeldung“ kommt jetzt aus Hermes' eigener Rückmeldung (Wartezeit abgelaufen: `pending`/`queued`/`claimed` → `HandoffStatus.expired`); die 15-Minuten-Regel greift nur noch ohne Rückmeldung. Chips zeigen nur den Grund, das `aria-label` den vollen Text. Sichtprüfung bei 375 und 1596 px mit synthetischen Daten. Nächster Schritt: v4.54.0 mit Hermes `bot_delivery.list` für Live-Status pro Anfrage (siehe unten, falls schon begonnen).

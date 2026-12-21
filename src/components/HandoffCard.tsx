@@ -18,8 +18,9 @@ const REASON_LABEL: Record<HandoffOpenReason, string> = {
   waiting_clarify: "wartet auf Rückfrage",
   unreachable: "nicht erreichbar",
   paused: "startet neu",
-  working: "arbeitet noch",
+  working: "arbeitet daran",
   unclear: "Zustellung unklar",
+  queued: "in Warteschlange",
 };
 
 /** Open requests from an earlier round that is older than this read as "Keine Rückmeldung". */
