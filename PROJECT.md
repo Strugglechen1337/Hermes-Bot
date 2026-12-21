@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.52.0**
+Current Status: **v4.53.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.53.0** shows one compact card per `message_agent` call in the direct chat with a status per target ("Antwort erhalten", "Ohne Antwort beendet", "Nicht beantwortet", "Status offen"). `src/lib/handoffStatus.ts` links a tool result to its call only by `tool_call_id` within the same session and round, and a later outcome to a target only by the `delivery_id` the ack returned (`fan_out` / `replies` per target). Duplicate or missing IDs stay "Status offen"; "Antwort erhalten" means a reply arrived, not that the task is done. Reply text is never stored; private targets show as "Privater Bot" without jump or activity. Live calls merge with stored ones by call id (else targets+text in the latest round, one-to-one) and are dropped on a new round, a lost connection or a session switch. General bot activity only marks open targets of the current round; the separate "arbeitet gerade" pill is gone. Cache and paging comparisons use hand-off signatures instead of counts.
 
 - **v4.52.0** adds a desktop-only Today layout, local chat archive, session and media filters, direct chat shortcuts and attachment limit feedback. Archive keys isolate account and bot. Only IDs are stored, and private bots skip archiving.
 

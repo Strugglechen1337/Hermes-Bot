@@ -6678,4 +6678,4 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .handoff-details summary::-webkit-details-marker { display: none; }
 .handoff-details summary::before { content: "▸ "; }
 .handoff-details[open] summary::before { content: "▾ "; }
-.handoff-details .handoff-text { margin-top: 4px; }
+.handoff-details .handoff-text { margin-top: 4px; }.handoff-head svg { flex: 0 0 auto; }

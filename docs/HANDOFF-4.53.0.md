@@ -1,8 +1,20 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
-## Aktueller Zwischenstand (Claude, 21.12.2026) – ZUERST LESEN
+## Abschluss v4.53.0 (Claude, 21.12.2026) – ZUERST LESEN
 
-Teilumsetzung (WIP) auf `feat/team-453`, Typecheck grün, Tests noch nicht angepasst, keine Versionsänderung, kein Deployment.
+**Umgesetzt und released.** Alle Punkte 1–5 unten („Offen“) sind erledigt: `HandoffCard` mit Status je Ziel, Zähler und aufklappbarer Anfrage; `DirectChatView` mit `resolveHandoffStatuses`, Live-Abgleich per Call-ID, Verwerfen bei neuer Runde/Verbindungsverlust/Sitzungswechsel, Aktivität nur an offenen Zielen der aktuellen Runde (separate Pill entfernt, bei Abfragefehler geleert); Cache-/Paging-Vergleich per Signatur (Anker: IDs nur verglichen, wenn beide Seiten sie kennen); Version 4.53.0, README/PROJECT.
+
+**Prüfung:** `npm run typecheck`, `npm test` (436 Tests in 108 Dateien), `npm run build`, `git diff --check` grün. Neue Tests: `handoffStatus.test.ts`, `HandoffCard.test.tsx`, Ergänzungen in `botHandoff.test.ts`, `chatCache.test.ts`, `olderMessages.test.ts`. Sichtprüfung mit synthetischen Daten in einer temporären Vorschauseite (nicht im Repo) bei 375 px und 1596 px: lange Namen werden gekürzt, mehrere Ziele umbrechen, Tab-Reihenfolge und Fokus-Ring ok, „Anfrage anzeigen“ per Enter, private Chips deaktiviert.
+
+**Verbleibende Grenzen:**
+- Das Zusammenspiel mit echten Hermes-Zeilen ist nur gegen den gelesenen Hermes-Quellcode geprüft, nicht gegen echte Nachrichten (bewusst keine ausgelöst). Falls die Wake-up-Zeile die JSON-Ausgabe gekürzt oder anders verpackt liefert, bleibt die Karte ehrlich auf „Status offen“.
+- Der lokale Chat-Cache speichert keine `tool`-Zeilen; direkt nach dem Öffnen aus dem Cache steht kurz „Status offen“, bis der Verlauf nachgeladen ist.
+- Ohne `tool_call_id` (ältere Verläufe) gibt es nur „Status offen“.
+- Kein Komponententest von `DirectChatView` mit simuliertem WebSocket (Datei ist sehr groß); die Live-Logik steckt dafür in reinen, getesteten Funktionen in `handoffStatus.ts`.
+
+## Zwischenstand während der Arbeit (historisch)
+
+Teilumsetzung (WIP) auf `feat/team-453`.
 
 **Verifiziertes Hermes-Format** (nur gelesen im Hermes-Quellcode, `bots/dm_delivery.py`, `bots/dm_coordination.py`, `bots/dm_chain.py`, `bots/dm_outcome.py`, `hermes_cli/gateway_agent.py`; keine Nachrichten gelesen oder ausgelöst):
 - Sofortiges Tool-Ergebnis von `message_agent` (Zeile `role: tool` mit `tool_call_id`) ist nur eine Quittung: Einzelziel `{"status":"queued","delivery_id":…,"to":…}`, Fehler `{"error":…}`, mehrere Ziele `{"status":…,"fan_out":[{"to":"@ziel","status":"queued","delivery_id":…} | {"to":"@ziel","error":…}]}`.

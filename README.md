@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.52.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.53.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.53.0
+
+- **Bot collaboration** in the direct chat: one compact card per request shows who asked whom and a status per bot (reply received, finished without reply, not answered, status open). The request text folds out on demand, and each bot name jumps to that bot.
+- **Honest status:** "reply received" appears only when Hermes returns an outcome that matches the request by ID. It does not confirm the task is done. Without a reliable match the card says "status open". Reply text is not stored, and private bots show as "Private bot".
 
 ## What's new in 4.52.0
 
