@@ -213,23 +213,26 @@ a {
 /* ── Floating Frosted-Glass Bottom Dock (native iOS feel, zero dead bottom slab) ── */
 
 .tabbar {
+  /* v4.58.1: the one definition of the dock (used to be spread over four rules in two files) */
   position: fixed;
   bottom: max(var(--safe-bottom), 12px);
   left: calc(16px + var(--safe-left));
   right: calc(16px + var(--safe-right));
-  max-width: 520px;
+  width: min(520px, calc(100vw - 24px));
+  max-width: 100%;
+  box-sizing: border-box;
   margin: 0 auto;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   padding: 5px;
-  border-radius: var(--radius-pill);
-  background: rgba(24, 26, 33, 0.84);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
+  border-radius: 28px;
+  background: rgba(20, 23, 30, 0.78);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.10);
   -webkit-user-select: none;
   user-select: none;
 }
@@ -245,18 +248,34 @@ a {
   align-items: center;
   justify-content: center;
   gap: 2px;
+  min-width: 0;
   min-height: 46px;
-  border-radius: var(--radius-pill);
+  padding: 4px 2px;
+  border-radius: 22px;
+  overflow: visible;
   color: var(--text-muted);
   font-size: 0.67rem;
   font-weight: 600;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition: color 0.2s ease, background-color 0.25s ease, transform 0.16s var(--ease-out);
 }
+
+.tabbar-item > span:not(.tabbar-icon-wrap) {
+  font-size: 0.72rem; /* v4.58.0: 10.7 -> 11.5 px */
+  font-weight: 600;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tabbar-item svg { transition: transform 0.3s var(--ease-out); }
 
 .tabbar-item.active {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.07));
 }
+
+.tabbar-item.active svg { transform: translateY(-1px) scale(1.08); }
 
 /* ── Segmented Control ─────────────────────────────────────────────────────── */
 
@@ -3124,6 +3143,7 @@ a {
   left: auto;
   right: auto;
   bottom: auto;
+  width: 100%;
   max-width: none;
   margin: 0;
   box-shadow: none;
@@ -4095,7 +4115,6 @@ a {
 .icon-btn,
 .glass-circle-btn,
 .bot-card,
-.tabbar-item,
 .settings-section-head,
 .handoff-chip {
   transition: transform 0.16s var(--ease-out), background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
@@ -4301,12 +4320,6 @@ a {
 .live-strip-main strong { color: var(--accent-send); }
 .live-strip-page { font-size: 0.72rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
-/* Tab bar: calmer, rounder, active tab glows softly */
-.tabbar { border-radius: 30px; padding: 6px; }
-.tabbar-item { border-radius: 24px; transition: color 0.2s ease, background-color 0.25s ease, transform 0.16s var(--ease-out); }
-.tabbar-item svg { transition: transform 0.3s var(--ease-out); }
-.tabbar-item.active { background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.07)); }
-.tabbar-item.active svg { transform: translateY(-1px) scale(1.08); }
 .quick-prompt-chip { border-radius: 999px; transition: transform 0.16s var(--ease-out), background-color 0.18s ease; }
 .quick-prompt-chip:active { transform: scale(0.95); }
 
@@ -6323,41 +6336,6 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 }
 
 /* Single-row sleek 4-tab floating glass dock — dynamically fits every viewport & desktop sidebar */
-.tabbar {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  width: min(520px, calc(100vw - 24px));
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: 5px;
-  border-radius: 28px;
-  background: rgba(20, 23, 30, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-}
-
-.tabbar.inline {
-  width: 100%;
-}
-
-.tabbar-item {
-  min-width: 0;
-  min-height: 46px;
-  padding: 4px 2px;
-  border-radius: 22px;
-  overflow: visible;
-}
-
-.tabbar-item > span:not(.tabbar-icon-wrap) {
-  font-size: 0.72rem; /* v4.58.0: 10.7 -> 11.5 px */
-  font-weight: 600;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Dynamic wide desktop layout for Feed, Routines & Connectors */
 @media (min-width: 900px) {
   .app-shell:not(.wide-split) {

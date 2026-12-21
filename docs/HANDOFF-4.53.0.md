@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.58.1 (Claude, 21.12.2026)
+
+CSS aufgeräumt ohne sichtbare Änderung: Die Tab-Leiste war an vier Stellen in zwei Dateien definiert (inkl. zweier gegensätzlicher `!important`); jetzt je eine Regel, kein `!important`. Geprüft mit Vorher/Nachher-Aufnahmen aller Tab-Leisten-Elemente (36 Eigenschaften inkl. Position und Größe) bei 375, 360 und 1440 px auf Heute/Bots/Feed: identisch.
+
 ## Nachtrag v4.58.0 (Claude, 21.12.2026)
 
 Lesbarkeit und Desktop-„Heute“: Schriftgröße und Kontrast aller sichtbaren Texte gemessen. Kontrast war fast überall gut; nur pausierte Routinen waren zu blass (jetzt lesbar, weiterhin gedimmt). Tab-Namen und Uhrzeiten im Chat 10,7 → 11,5 px, alle Tab-Namen passen weiter. Desktop „Heute“: neue Karte „Deine Bots“ in der linken Spalte (Chefin, angepinnte, dann weitere öffentliche Bots, max. 8; keine neue Abfrage, keine privaten Bots, auf dem Handy ausgeblendet). Gruppen-Tab: bei ein bis zwei Gruppen ein kurzer Satz, wofür Gruppen gut sind.
