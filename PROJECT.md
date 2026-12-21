@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.58.6**
+Current Status: **v4.58.7**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.58.7** Desktop: Bots and Groups already show list + chat side by side, Today has two columns, Feed is a card grid. Only Routines stretched over the full width; it now sits in a centred column (clamp 720-880 px) with the top bar aligned, like Today. Phone unchanged. Status after the review round: no open items.
 
 - **v4.58.6** Refactor: DirectChatView 5179 -> 5051 lines; quick-action editor, chat history and forward sheets are own components (QuickPromptEditorSheet, ChatSessionsSheet, ForwardToBotSheet) with tests; behaviour unchanged (checked in the browser).
 

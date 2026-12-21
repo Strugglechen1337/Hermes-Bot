@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.58.7 (Claude, 21.12.2026)
+
+Desktop: Bots und Gruppen zeigen schon Liste und Chat nebeneinander, Heute hat zwei Spalten, der Feed ist ein Kachelraster. Nur Routinen zog sich über die volle Breite. Jetzt steht die Seite mittig (720–880 px), die Kopfzeile bündig darüber, wie bei Heute. Handy unverändert. Stand nach dieser Prüfrunde (Sicherheit, Performance, Umbau, Desktop): keine offenen Punkte. Möglicher nächster Schritt, wenn gewünscht: weitere Teile aus DirectChatView lösen (Nachrichten-Menü, Verlaufsliste).
+
 ## Nachtrag v4.58.6 (Claude, 21.12.2026)
 
 Umbau: DirectChatView von 5179 auf 5051 Zeilen. Schnell-Aktionen, Chat-Verlauf und Weiterleiten sind eigene Komponenten (QuickPromptEditorSheet, ChatSessionsSheet, ForwardToBotSheet), mit Tests. Das Verhalten ist unverändert, im Browser geprüft. Das Chat-Menü bleibt drin, weil es an zu vielen Stellen des Chats hängt (nutzt bereits ChatActions).

@@ -526,3 +526,19 @@
     white-space: nowrap;
   }
 }
+
+/* v4.58.7 Desktop Routines: a readable column like Today, so a routine's switch sits next to its name. */
+@media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
+  .app-shell:has(> .main-scroll > .routines-view) {
+    --routines-width: clamp(720px, 60vw, 880px);
+  }
+  .app-shell:has(> .main-scroll > .routines-view) > .topbar.topbar-clean {
+    max-width: var(--routines-width);
+    padding-inline: 0;
+  }
+  .app-shell .main-scroll > .routines-view {
+    width: 100%;
+    max-width: var(--routines-width);
+    margin-inline: auto;
+  }
+}

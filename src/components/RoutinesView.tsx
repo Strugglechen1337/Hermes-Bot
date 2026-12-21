@@ -376,7 +376,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
   }
 
   return (
-    <div>
+    <div className="routines-view">
       {(term || jobs.length > 3) && <input className="input work-search" type="search" aria-label="Routinen durchsuchen" placeholder="Routine oder Bot suchen" value={term} onChange={e => setTerm(e.target.value)} />}
       <p className="routine-hint">
         <ShieldAlert size={14} /> Neue und importierte Routinen bleiben pausiert, bis du sie einschaltest.
