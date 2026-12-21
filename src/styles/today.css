@@ -275,24 +275,11 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  flex-wrap: wrap;
-  margin-top: 12px;
 }
 .today-links button {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.today-welcome small {
-  color: #fbbf56;
-  font-size: 0.81rem;
-  font-weight: 600;
-}
-.today-welcome h2 {
-  margin: 12px 0 5px;
-  color: var(--text-primary);
-  letter-spacing: -0.04em;
-  font-size: clamp(1.7rem, 5vw, 2.4rem);
 }
 .today-links {
   margin-top: 14px;
@@ -399,9 +386,6 @@
   }
 }
 @media (max-width: 365px) {
-  .today-welcome {
-    padding: 14px;
-  }
   .today-links button {
     padding-inline: 8px;
   }

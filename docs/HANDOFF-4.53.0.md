@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.58.2 (Claude, 21.12.2026)
+
+Rest der CSS aufgeräumt, ohne sichtbare Änderung: 31 wirkungslose Angaben entfernt (von einer späteren Regel mit exakt gleichem Selektor überschrieben, Fallbacks für neuere CSS-Funktionen behalten) und die Regeln zweier nicht mehr genutzter Klassen. Danach 0 wirkungslose Angaben, 0 ungenutzte Klassen. Geprüft: alle Elemente (Position, Größe, 40 Eigenschaften) in 9 Ansichten bei 375 und 1440 px, alte und neue CSS direkt hintereinander – identisch.
+
 ## Nachtrag v4.58.1 (Claude, 21.12.2026)
 
 CSS aufgeräumt ohne sichtbare Änderung: Die Tab-Leiste war an vier Stellen in zwei Dateien definiert (inkl. zweier gegensätzlicher `!important`); jetzt je eine Regel, kein `!important`. Geprüft mit Vorher/Nachher-Aufnahmen aller Tab-Leisten-Elemente (36 Eigenschaften inkl. Position und Größe) bei 375, 360 und 1440 px auf Heute/Bots/Feed: identisch.

@@ -30,8 +30,6 @@
   --status-err: #fb7185;
   --status-err-soft: rgba(251, 113, 133, 0.14);
   --radius-sm: 12px;
-  --radius-md: 18px;
-  --radius-lg: 24px;
   --radius-pill: 999px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -133,7 +131,6 @@ a {
   z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   padding: var(--header-top-pad) calc(16px + var(--safe-right)) 12px calc(16px + var(--safe-left));
   background: var(--bg-canvas);
@@ -166,8 +163,6 @@ a {
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
 }
 
 .icon-btn {
@@ -371,9 +366,7 @@ a {
 }
 
 .card {
-  background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
   padding: 14px;
 }
 
@@ -490,7 +483,6 @@ a {
   font-size: 0.96rem;
   color: #090b10;
   flex-shrink: 0;
-  position: relative;
   overflow: visible;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
@@ -676,23 +668,6 @@ a {
   transform: scale(0.94);
 }
 
-.glass-title-pill {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  max-width: 62%;
-  min-height: 42px;
-  padding: 5px 15px 5px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: var(--text-primary);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
-}
-
 .glass-title-pill-label {
   font-size: 0.94rem;
   font-weight: 700;
@@ -786,7 +761,6 @@ a {
   max-width: 100%;
   min-width: 0;
   padding: 11px 15px;
-  border-radius: 20px;
   font-size: 0.94rem;
   line-height: 1.5;
   word-break: break-word;
@@ -1252,8 +1226,6 @@ a {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 44px;
-  padding: 0 16px;
   border-radius: var(--radius-pill);
   font-size: 0.9rem;
   font-weight: 600;
@@ -1275,8 +1247,6 @@ a {
 }
 
 .btn.sm {
-  min-height: 36px;
-  padding: 0 13px;
   font-size: 0.81rem;
 }
 
@@ -1327,7 +1297,6 @@ a {
   align-items: flex-start;
   gap: 10px;
   padding: 11px 13px;
-  border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   font-size: 0.83rem;
@@ -1379,9 +1348,6 @@ a {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(0, 0, 0, 0.76);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1405,7 +1371,6 @@ a {
   touch-action: pan-y;
   background: var(--bg-surface);
   border-top: 1px solid var(--border-strong);
-  border-radius: 26px 26px 0 0;
   padding: 18px calc(18px + var(--safe-right)) calc(var(--safe-bottom) + 28px) calc(18px + var(--safe-left));
 }
 
@@ -1416,7 +1381,6 @@ a {
   }
   .sheet {
     max-height: 86dvh;
-    border-radius: 24px;
     border: 1px solid var(--border-strong);
   }
   .kb-open .sheet-backdrop {
@@ -1452,7 +1416,6 @@ a {
   gap: 6px;
   min-height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-pill);
   font-size: 0.81rem;
   font-weight: 600;
   background: var(--bg-surface);
@@ -2565,10 +2528,6 @@ a {
   border-radius: 50%;
 }
 
-.bot-showcase-btn.is-chief .avatar.xl {
-  box-shadow: 0 8px 26px rgba(245, 158, 11, 0.24), 0 0 0 2px rgba(245, 158, 11, 0.35);
-}
-
 .chief-star-badge {
   position: absolute;
   right: -1px;
@@ -3118,11 +3077,6 @@ a {
 }
 
 /* Foldable / Dual-Screen hinge alignment (e.g. iPhone Duo / Fold unfolded) */
-@media (horizontal-viewport-segments: 2) {
-  .desktop-sidebar {
-    width: env(viewport-segment-width 0 0, 50%);
-  }
-}
 
 .desktop-sidebar-scroll {
   flex: 1;
@@ -3420,8 +3374,6 @@ a {
   position: relative;
   z-index: 26;
   display: flex;
-  align-items: center;
-  gap: 6px;
   margin: calc(var(--header-top-pad) + 52px) max(12px, var(--safe-right)) 4px max(12px, var(--safe-left));
   padding: 6px 10px;
   border-radius: 14px;
@@ -3652,7 +3604,6 @@ a {
   align-items: center;
   gap: 4px;
   padding: 5px 10px;
-  border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-secondary);
@@ -4045,15 +3996,13 @@ a {
 .handoff-card {
   align-self: stretch;
   margin: 6px 0;
-  padding: 10px 12px;
-  border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(18, 21, 29, 0.8);
   font-size: 13px;
 }
 .handoff-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .handoff-text { margin: 6px 0 0; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
-.handoff-status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.handoff-status { display: flex; flex-wrap: wrap; gap: 6px; }
 .handoff-chip {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, 0.3);
@@ -4182,7 +4131,6 @@ a {
 }
 .settings-section-head .pill {
   flex-shrink: 0;
-  white-space: nowrap;
 }
 .settings-section-chevron { color: var(--text-muted); transition: transform 0.3s var(--ease-out); flex-shrink: 0; }
 .settings-section.open .settings-section-chevron { transform: rotate(180deg); }
@@ -6552,7 +6500,6 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 @media (prefers-reduced-transparency: reduce) {
   .tabbar,
   .glass-circle-btn,
-  .glass-title-pill,
   .glass-title-pill-group,
   .chat-pin-bar,
   .msg-float-reactions,

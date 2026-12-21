@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.58.1**
+Current Status: **v4.58.2**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.58.2** CSS tidy-up of the rest, without visible change: 31 dead declarations removed (an earlier declaration of the same property for the exact same single selector in the same @media context, overridden by a later rule — e.g. the original `.btn`/`.sheet`/`.card` radii and paddings, `:root` radius tokens, `.sheet-backdrop` blur; fallback pairs for newer CSS features were kept) and the rules for two classes no longer used anywhere (`.glass-title-pill` itself, `.today-welcome`). 7469 -> 7372 lines; afterwards 0 dead declarations and 0 unused classes. Verified with computed-style snapshots of every element (position, size, 40 properties) on 9 views (Heute, Bots, Feed, Gruppen, Routinen, direct chat, group chat, Konto, Zentrale) at 375 and 1440 px, old and new CSS back to back: identical. The remaining multi-block selectors are intentional shared lists (e.g. touch feedback), not overrides.
 
 - **v4.58.1** CSS tidy-up without visible change: the tab bar was defined in four places across two files (`.tabbar` base, a v4.x "calmer, rounder" override, a late override with `repeat(4) !important` and `today.css` forcing `repeat(5) !important`); now one `.tabbar`, one `.tabbar-item`, one label rule and one `.tabbar.inline` in `app.css`, no `!important`. `.tabbar-item` left the generic touch-feedback transition list so it keeps its own transition as before. Verified by computed-style snapshots of every tab bar element (36 properties each, incl. position/size) at 375, 360 and 1440 px on Heute/Bots/Feed before and after: identical.
 
