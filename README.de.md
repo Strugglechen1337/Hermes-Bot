@@ -14,13 +14,17 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.53.1-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.53.2-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.53.2
+
+- Bot-Karten zeigen „Keine Rückmeldung“, sobald Hermes meldet, dass die Wartezeit abgelaufen ist, und den Grund in kurzer Form, die auch aufs Handy passt.
 
 ## Neu in 4.53.1
 

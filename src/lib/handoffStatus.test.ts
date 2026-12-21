@@ -220,3 +220,24 @@ describe("v4.53.1: open reasons, parsed acks and cache", () => {
     expect(resolveHandoffStatuses(msgs).get("1:0")?.targets.nina).toBe("answered");
   });
 });
+
+describe("v4.53.2: wait over per Hermes", () => {
+  it("marks open targets whose wait ended, and clears it when the answer still arrives", () => {
+    const base = [
+      user("x"),
+      call(["nina"], "A", "c1"),
+      ack("c1", { status: "queued", delivery_id: "d1" }),
+      { role: "tool", content: "", delivery_outcomes: [{ deliveryId: "d1", status: "claimed", replied: false, targetState: "working" }] } as HermesChatMessage,
+    ];
+    const s = resolveHandoffStatuses(base).get("1:0");
+    expect(s?.expired?.nina).toBe(true);
+    expect(s?.reasons?.nina).toBe("working");
+    const later = resolveHandoffStatuses([...base, outcome("d1", "settled", true)]).get("1:0");
+    expect(later?.targets.nina).toBe("answered");
+    expect(later?.expired?.nina).toBeUndefined();
+  });
+  it("does not mark an ambiguous delivery as wait-over", () => {
+    const msgs = [user("x"), call(["nina"], "A", "c1"), ack("c1", { status: "queued", delivery_id: "d1" }), outcome("d1", "ambiguous", false)];
+    expect(resolveHandoffStatuses(msgs).get("1:0")?.expired).toBeUndefined();
+  });
+});

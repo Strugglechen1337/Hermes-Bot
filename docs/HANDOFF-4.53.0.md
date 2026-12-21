@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.53.2 (Claude, 21.12.2026)
+
+„Keine Rückmeldung“ kommt jetzt aus Hermes' eigener Rückmeldung (Wartezeit abgelaufen: `pending`/`queued`/`claimed` → `HandoffStatus.expired`); die 15-Minuten-Regel greift nur noch ohne Rückmeldung. Chips zeigen nur den Grund, das `aria-label` den vollen Text. Sichtprüfung bei 375 und 1596 px mit synthetischen Daten. Nächster Schritt: v4.54.0 mit Hermes `bot_delivery.list` für Live-Status pro Anfrage (siehe unten, falls schon begonnen).
+
 ## Nachtrag v4.53.1 (Claude, 21.12.2026)
 
 **Strukturprüfung echter Daten** (nur lesend auf dem Server, ausschließlich Anzahlen, Feldnamen und Statuswerte, keine Texte, keine Namen): 235 `message_agent`-Aufrufe in allen Bot-Datenbanken, alle mit ID, alle 235 Tool-Zeilen mit passender `tool_call_id`. 16 ältere Tool-Zeilen sind kein JSON (`[message_agent] target=…`, gekürzte Form) und bleiben „Status offen“. Quittungen enthalten zusätzlich `target_state` (idle/working zum Zeitpunkt des Versands, wird nicht angezeigt). Rückmeldungen sind `user`-Zeilen mit `display_kind` `process_complete` oder leer, Text beginnt mit `[IMPORTANT: Background process …]`. Eine Sammelvariante `[IMPORTANT: N background process results arrived …]` wurde bisher nicht als intern erkannt; behoben in `unreadStore.ts`, `server/pushWatcher.ts`, `mediaLifecycle.ts`. Die Sessions-API liefert `tool_call_id` mit; Tool-Inhalte werden nur mit `tool_preview_chars` gekürzt (Pocket setzt das nicht).

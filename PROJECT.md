@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.53.1**
+Current Status: **v4.53.2**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.53.2** reads "Keine Rückmeldung" as soon as Hermes reports the wait is over (outcome `pending`/`queued`/`claimed`, `HandoffStatus.expired`); the 15-minute earlier-round rule is only the fallback when no outcome exists. Chips show the reason alone ("Wartet auf Freigabe") so it fits 375 px; the accessible label keeps the full text.
 
 - **v4.53.1** checks the hand-off format against the structure of real stored rows (ids, keys and status values only, no content): every `message_agent` call has an id and a matching tool row; wake-ups are `user` rows starting with `[IMPORTANT: … background process …]`. Open chips now show Hermes' own reason (`target_state`: waiting for approval or a clarification, unreachable, restarting, still working); `ambiguous` stays open as "Zustellung unklar". Open requests from an earlier round older than 15 min read "Keine Rückmeldung". The chat cache keeps hand-off status rows as ids only (`delivery_ack`, `delivery_outcomes`), so cards open settled. The combined notice `[IMPORTANT: N background process results arrived …]` now counts as internal noise (unread, push, media), not as a user message.
 

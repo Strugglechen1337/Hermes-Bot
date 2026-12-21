@@ -16,6 +16,11 @@ export interface HandoffStatus {
   targets: Record<string, HandoffTargetState>;
   /** Only for open targets with a reported reason. */
   reasons?: Record<string, HandoffOpenReason>;
+  /**
+   * Open targets whose wait Hermes reported as over (outcome `pending`/`queued`/`claimed`): the request
+   * is still on their side, but its answer will not wake the asking bot.
+   */
+  expired?: Record<string, true>;
 }
 
 /** A human turn starts a new conversation round (internal wake-ups and bot DMs do not). */
@@ -46,6 +51,13 @@ function applyOutcome(status: HandoffStatus, target: string, o: HermesDeliveryOu
     const rest = { ...status.reasons };
     delete rest[target];
     status.reasons = rest;
+  }
+  const waitOver = state === "open" && (o.status === "pending" || o.status === "queued" || o.status === "claimed");
+  if (waitOver) status.expired = { ...(status.expired || {}), [target]: true };
+  else if (status.expired?.[target]) {
+    const rest = { ...status.expired };
+    delete rest[target];
+    status.expired = rest;
   }
 }
 

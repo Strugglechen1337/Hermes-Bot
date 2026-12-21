@@ -68,3 +68,17 @@ it("shows Hermes' open reason and 'Keine Rückmeldung' for stale open requests",
   expect(screen.getByRole("button", { name: "Mia: Status offen · wartet auf Freigabe" })).toBeTruthy();
   expect(screen.getByRole("button", { name: /: Keine Rückmeldung$/ })).toBeTruthy();
 });
+
+it("says 'Keine Rückmeldung' as soon as Hermes reports the wait is over, even in the current round", () => {
+  render(
+    <HandoffCard
+      fromLabel="Hermes"
+      handoff={{ targets: ["mia-einkauf"], message: "" }}
+      status={{ targets: { "mia-einkauf": "open" }, reasons: { "mia-einkauf": "waiting_approval" }, expired: { "mia-einkauf": true } }}
+      profiles={profiles}
+      live
+      activity={{}}
+    />
+  );
+  expect(screen.getByRole("button", { name: /Mia: Keine Rückmeldung · wartet auf Freigabe/ })).toBeTruthy();
+});

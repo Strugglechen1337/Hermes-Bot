@@ -54,13 +54,13 @@ export const HandoffCard: React.FC<HandoffCardProps> = ({
     const key = normalizeHandle(t);
     const state: HandoffTargetState = status?.targets[key] ?? "open";
     const reason = state === "open" ? status?.reasons?.[key] : undefined;
-    const quiet = state === "open" && !reason && stale && !live;
-    const stateText = quiet
-      ? "Keine Rückmeldung"
-      : reason
-        ? `${STATE_LABEL.open} · ${REASON_LABEL[reason]}`
-        : STATE_LABEL[state];
-    return { handle: t, ...resolved, state, stateText, quiet, reason };
+    // Hermes said the wait is over; without any outcome, fall back to an old earlier round.
+    const quiet = state === "open" && (Boolean(status?.expired?.[key]) || (!reason && stale && !live));
+    const head = quiet ? "Keine Rückmeldung" : STATE_LABEL[state];
+    const stateText = reason ? `${head} · ${REASON_LABEL[reason]}` : head;
+    // On the chip the reason alone says it best (and fits a phone); the label keeps the full text.
+    const shortText = reason ? REASON_LABEL[reason].replace(/^./, (c) => c.toUpperCase()) : head;
+    return { handle: t, ...resolved, state, stateText, shortText, quiet, reason };
   });
   const answered = targets.filter((t) => t.state === "answered").length;
   const excerpt = handoff.message.length > 400 ? `${handoff.message.slice(0, 400)}…` : handoff.message;
@@ -94,7 +94,7 @@ export const HandoffCard: React.FC<HandoffCardProps> = ({
             >
               {active && <span className="pulse-dot" aria-hidden="true" />}
               <span className="handoff-chip-name">{t.label}</span>
-              <span className="handoff-chip-state">{t.stateText}</span>
+              <span className="handoff-chip-state">{t.shortText}</span>
             </button>
           );
         })}
