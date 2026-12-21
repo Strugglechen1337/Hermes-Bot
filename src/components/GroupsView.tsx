@@ -32,6 +32,7 @@ import type {
   HermesRoomState,
 } from "../../shared/types";
 import { buildGroupMembersPayload } from "../lib/botCollaboration";
+import { useModalDialog } from "../lib/useModalDialog";
 import { getBotVisual, getProfileAvatarByName } from "../lib/botTheme";
 
 /** Members as the bot names the user knows (not internal profile ids). */
@@ -536,6 +537,8 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [savingPic, setSavingPic] = useState(false);
   const [showPicGen, setShowPicGen] = useState(false);
   const [showPicLightbox, setShowPicLightbox] = useState(false);
+  const picLightboxRef = useRef<HTMLDivElement | null>(null);
+  useModalDialog(showPicLightbox, () => setShowPicLightbox(false), picLightboxRef);
   const picInputRef = useRef<HTMLInputElement | null>(null);
   const [roomState, setRoomState] = useState<HermesRoomState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1724,6 +1727,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
       {showPicLightbox &&
         createPortal(
           <div
+            ref={picLightboxRef}
             className="avatar-lightbox-backdrop"
             role="dialog"
             aria-modal="true"

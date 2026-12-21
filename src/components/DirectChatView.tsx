@@ -1,4 +1,5 @@
 import { readPref } from "../lib/localOptions";
+import { useModalDialog } from "../lib/useModalDialog";
 import { pruneUnusedBlobUrls, shouldNotifyBackgroundReply } from "../lib/mediaLifecycle";
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {ChatActions,type ChatAction as Tile} from "./ChatActions";
@@ -334,6 +335,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const archiveScope = archiveKey(archiveAccount, profile.name, isPrivateBot);
   const canonicalTitle = isPrivateBot ? PRIVATE_CHAT_TITLE : BOT_CHAT_TITLE;
   const [showAvatarLightbox, setShowAvatarLightbox] = useState(false);
+  const avatarLightboxRef = useRef<HTMLDivElement | null>(null);
+  useModalDialog(showAvatarLightbox, () => setShowAvatarLightbox(false), avatarLightboxRef);
 
   const initialCachedRef = useRef<ReturnType<typeof loadCachedChat> | undefined>(undefined);
   if (initialCachedRef.current === undefined) {
@@ -488,6 +491,18 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const messagesInnerRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  // v4.58.3: opening a chat from the keyboard (e.g. "Deine Bots" on Today) unmounts the focused button and
+  // drops focus to <body>; on a desktop with a mouse, continue in the composer instead. Never on touch devices
+  // (no on-screen keyboard popping up) and never when focus already sits somewhere real (a click in the list).
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      if (!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) return;
+      textareaRef.current?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [profile.name]);
   const imagePickerRef = useRef<HTMLInputElement | null>(null);
   const filePickerRef = useRef<HTMLInputElement | null>(null);
   const activeSessionRef = useRef<string | null>(null);
@@ -5089,6 +5104,7 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
       {showAvatarLightbox &&
         createPortal(
           <div
+            ref={avatarLightboxRef}
             className="avatar-lightbox-backdrop"
             role="dialog"
             aria-modal="true"

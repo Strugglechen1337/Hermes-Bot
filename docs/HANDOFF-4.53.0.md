@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.58.3 (Claude, 21.12.2026)
+
+Tastatur: gemeinsamer Hook useModalDialog – Escape schließt nur den obersten Dialog, Fokus wandert hinein und zurück, Tab bleibt im Dialog. Gilt für alle Blätter (Sheet), Bild-/Profilbild-/Gruppenbild-Ansicht, Medien-Galerie und Seitenansicht. Am Desktop springt ein per Tastatur geöffneter Chat ins Eingabefeld. Geprüft mit Beispieldaten: echtes Foto im Chat (inline + vergrößern), Menü nach langem Drücken in Chat und Gruppe, Hover, Blätter.
+
 ## Nachtrag v4.58.2 (Claude, 21.12.2026)
 
 Rest der CSS aufgeräumt, ohne sichtbare Änderung: 31 wirkungslose Angaben entfernt (von einer späteren Regel mit exakt gleichem Selektor überschrieben, Fallbacks für neuere CSS-Funktionen behalten) und die Regeln zweier nicht mehr genutzter Klassen. Danach 0 wirkungslose Angaben, 0 ungenutzte Klassen. Geprüft: alle Elemente (Position, Größe, 40 Eigenschaften) in 9 Ansichten bei 375 und 1440 px, alte und neue CSS direkt hintereinander – identisch.

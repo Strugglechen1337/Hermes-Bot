@@ -40,6 +40,7 @@ import type {
   HermesUsageLimitError,
 } from "../../shared/types";
 import { saveProfileSecret } from "../lib/hermesApi";
+import { useModalDialog } from "../lib/useModalDialog";
 import { suggestApprovalRuleMatch } from "../lib/approvalPolicy";
 import {
   isPlaintextFormFieldKey,
@@ -1785,6 +1786,8 @@ export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClos
   const [activeTtsKey, setActiveTtsKey] = useState<string | null>(null);
   const [loadingTts, setLoadingTts] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const viewerRef = useRef<HTMLDivElement | null>(null);
+  useModalDialog(!!page, onClose, viewerRef);
 
   const currentPage = subPages.length > 0 ? subPages[subPages.length - 1] : page;
   const ttsKey = currentPage ? `pocket-page:${currentPage.id}` : "";
@@ -1856,7 +1859,7 @@ export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClos
   };
 
   return createPortal(
-    <div className="page-viewer-backdrop" role="dialog" aria-modal="true" aria-label={currentPage.title}>
+    <div ref={viewerRef} className="page-viewer-backdrop" role="dialog" aria-modal="true" aria-label={currentPage.title}>
       <header className="page-viewer-header">
         <div className="page-viewer-title-wrap">
           {subPages.length > 0 ? (

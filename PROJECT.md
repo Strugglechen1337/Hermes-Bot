@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.58.2**
+Current Status: **v4.58.3**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.58.3** Keyboard: shared useModalDialog hook (Escape closes only the topmost dialog, focus moves in and back, Tab stays inside) for Sheet, image/avatar/group-picture lightboxes, gallery and page viewer; on desktop a chat opened from the keyboard focuses the composer.
 
 - **v4.58.2** CSS tidy-up of the rest, without visible change: 31 dead declarations removed (an earlier declaration of the same property for the exact same single selector in the same @media context, overridden by a later rule — e.g. the original `.btn`/`.sheet`/`.card` radii and paddings, `:root` radius tokens, `.sheet-backdrop` blur; fallback pairs for newer CSS features were kept) and the rules for two classes no longer used anywhere (`.glass-title-pill` itself, `.today-welcome`). 7469 -> 7400 lines; afterwards 0 dead declarations and 0 unused classes. Verified with computed-style snapshots of every element (position, size, 40 properties) on 9 views (Heute, Bots, Feed, Gruppen, Routinen, direct chat, group chat, Konto, Zentrale) at 375 and 1440 px, old and new CSS back to back: identical. The remaining multi-block selectors are intentional shared lists (e.g. touch feedback), not overrides.
 

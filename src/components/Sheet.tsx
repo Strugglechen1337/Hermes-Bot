@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useModalDialog } from "../lib/useModalDialog";
 
 interface SheetProps {
   open: boolean;
@@ -23,6 +24,9 @@ export const Sheet: React.FC<SheetProps> = ({ open, onClose, ariaLabelledBy, chi
   const [mounted, setMounted] = useState(open);
   const [closing, setClosing] = useState(false);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  // `mounted` too: on a closed -> open switch the portal only exists from the next render on.
+  useModalDialog(open && mounted, onClose, backdropRef);
   const dragRef = useRef<{ startY: number; dy: number } | null>(null);
 
   useEffect(() => {
@@ -99,6 +103,7 @@ export const Sheet: React.FC<SheetProps> = ({ open, onClose, ariaLabelledBy, chi
 
   return createPortal(
     <div
+      ref={backdropRef}
       className={`sheet-backdrop${closing ? " closing" : ""}`}
       role="dialog"
       aria-modal="true"

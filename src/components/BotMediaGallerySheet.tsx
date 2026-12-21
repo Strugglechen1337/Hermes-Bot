@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useModalDialog } from "../lib/useModalDialog";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, FileText, Image as ImageIcon, RefreshCw, Share2, Volume2, X } from "lucide-react";
 import { fetchProfileMediaGallery, type ProfileMediaGalleryItem } from "../lib/hermesApi";
@@ -30,6 +31,8 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "images" | "files">("all");
   const [lightboxItem, setLightboxItem] = useState<ProfileMediaGalleryItem | null>(null);
+  const lightboxRef = useRef<HTMLDivElement | null>(null);
+  useModalDialog(!!lightboxItem, () => setLightboxItem(null), lightboxRef);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -193,6 +196,7 @@ export const BotMediaGallerySheet: React.FC<BotMediaGallerySheetProps> = ({
         typeof document !== "undefined" &&
         createPortal(
           <div
+            ref={lightboxRef}
             className="image-lightbox-backdrop"
             role="dialog"
             aria-modal="true"

@@ -4,6 +4,7 @@ import { Check, Copy, Download, ExternalLink, FileText, Image as ImageIcon, Paus
 import { acquirePlaybackAudioSession } from "../lib/sounds";
 import { LinkCardCarousel, parseLinkList, type LinkItem } from "./LinkCardCarousel";
 import { Sheet } from "./Sheet";
+import { useModalDialog } from "../lib/useModalDialog";
 
 const PdfViewer = lazy(() => import("./PdfViewer"));
 
@@ -1121,6 +1122,8 @@ export async function copyImageToClipboard(src: string): Promise<boolean> {
 
 const SafeMarkdownInner: React.FC<SafeMarkdownProps> = ({ text, leadingCards, leadingHrefs, onBuyLink, buyDisabled }) => {
   const [lightboxImg, setLightboxImg] = useState<ExtractedWebImage | null>(null);
+  const lightboxRef = useRef<HTMLDivElement | null>(null);
+  useModalDialog(!!lightboxImg, () => setLightboxImg(null), lightboxRef);
   const [lightboxBusy, setLightboxBusy] = useState(false);
   const [lightboxCopied, setLightboxCopied] = useState(false);
 
@@ -1368,6 +1371,7 @@ const SafeMarkdownInner: React.FC<SafeMarkdownProps> = ({ text, leadingCards, le
         typeof document !== "undefined" &&
         createPortal(
           <div
+            ref={lightboxRef}
             className="image-lightbox-backdrop"
             role="dialog"
             aria-modal="true"
