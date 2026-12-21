@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.54.1 (Claude, 21.12.2026)
+
+Langsamer Backup-Test geklärt: In der Git-Bash steht Gits GNU-`tar` vor `C:\Windows\System32\tar.exe` im PATH. GNU-`tar` deutete den absoluten Archivpfad `D:\…` als Rechner „D“ (DNS-Versuch ~2,8 s, dann Fehler, dann zweiter Versuch mit `--force-local`). Unter PowerShell (bsdtar) trat das nicht auf, daher wirkte es sporadisch. Behoben durch relativen Archivnamen mit `cwd` = Backup-Ordner. Test: GNU-`tar` 58 s → 2,3 s, bsdtar 0,6 s; unter voller Parallel-Last ~5,7 s, daher eigenes Limit 30 s für diesen Test. Gesamtsuite läuft wieder mit Standard-Zeitlimit grün.
+
 ## Nachtrag v4.54.0 (Claude, 21.12.2026)
 
 Live-Status pro Anfrage über Hermes `bot_delivery.list` (Quelle nur gelesen: `gateway/session_teammate_waits.py`, `bots/delivery_status.py`; dieselbe Abfrage nutzt die Hermes-Desktop-App alle 5 s). Aufruf `hermesWs.call("bot_delivery.list", { profile })`, die BFF reicht ihn unverändert durch, Hermes leitet per `profile` an den Bot weiter, ein Bot sieht nur eigene Anfragen. Neues Modul `src/lib/botDeliveries.ts`, Überlagerung `overlayLiveDeliveries` in `handoffStatus.ts`, Zuordnung nur per `delivery_id` aus der Quittung. Ersetzt die Aktivitätsabfrage für Ziele mit ID (weiterhin EINE Schleife); Aktivität bleibt Rückfall ohne ID, bei `unknown method` und nach drei Fehlern in Folge. **Nicht live gegen das echte Gateway aufgerufen** (dafür wäre eine angemeldete Sitzung nötig); bei Problemen greift der Rückfall. Beim nächsten echten Bot-zu-Bot-Auftrag prüfen, ob „In Warteschlange“/„Arbeitet daran“ erscheint. Weiter offen: `useHandoffs`-Hook und Komponententest von `DirectChatView` mit simuliertem WebSocket; `server/appBackup.test.ts` läuft auf dem Windows-Rechner derzeit ~58 s (Ursache ungeklärt, nicht durch diese Arbeit).

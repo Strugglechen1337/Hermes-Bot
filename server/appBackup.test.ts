@@ -55,7 +55,8 @@ describe("app backup", () => {
     expect(status.count).toBe(KEEP_ARCHIVES);
     expect(status.ok).toBe(true);
     expect(status.file).toBe(last.file);
-  });
+    // About 22 real tar processes: GNU tar from Git for Windows takes ~0.1 s each, more under parallel test load.
+  }, 30_000);
 
   it("reports a failure instead of throwing when there is nothing to back up", async () => {
     const dir = tmp("hp-bk2-");

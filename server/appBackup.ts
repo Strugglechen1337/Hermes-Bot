@@ -121,13 +121,16 @@ export async function runConfigBackup(dir: string, home: string, now: number): P
     fs.rmSync(stage, { recursive: true, force: true });
     return null;
   }
-  const args = ["-czf", out, "-C", stage, ...members];
+  // Archive name relative to `dir` (cwd): GNU tar reads "D:\..." as host "D" and first tries a DNS
+  // lookup (~3 s on Windows) before failing; a plain file name works for GNU tar and bsdtar alike.
+  const args = ["-czf", file, "-C", stage, ...members];
+  const tarOpts = { cwd: dir, timeout: 60_000, maxBuffer: 1024 * 1024 };
   try {
     try {
-      await execFileAsync("tar", args, { timeout: 60_000, maxBuffer: 1024 * 1024 });
+      await execFileAsync("tar", args, tarOpts);
     } catch (first) {
       if (process.platform !== "win32") throw first;
-      await execFileAsync("tar", ["--force-local", ...args], { timeout: 60_000, maxBuffer: 1024 * 1024 });
+      await execFileAsync("tar", ["--force-local", ...args], tarOpts);
     }
     fs.chmodSync(out, 0o600);
     const old = fs.readdirSync(dir).filter((f) => /^hermes-config-\d{8}-\d{6}\.tgz$/.test(f)).sort();
@@ -176,10 +179,12 @@ async function runBackupInternal(
   const roots = [dataDir, sharedDir].filter((p) => fs.existsSync(p));
   const file = `hermes-pocket-data-${stamp(now)}.tgz`;
   const out = path.join(dir, file);
+  // Archive name relative to `dir` (cwd), see runConfigBackup: no drive letter for GNU tar to misread.
+  const tarOpts = { cwd: dir, timeout: 120_000, maxBuffer: 1024 * 1024 };
   const args = [
     ...(process.platform === "linux" ? ["--ignore-failed-read", "--warning=no-file-changed"] : []),
     "-czf",
-    out,
+    file,
     "--exclude=.papierkorb",
     "--exclude=*.tmp",
     "--exclude=tts-cache",
@@ -188,7 +193,7 @@ async function runBackupInternal(
   try {
     if (roots.length === 0) throw new Error("nothing to back up");
     try {
-      await execFileAsync("tar", args, { timeout: 120_000, maxBuffer: 1024 * 1024 });
+      await execFileAsync("tar", args, tarOpts);
     } catch (first) {
       // GNU tar returns exit code 1 for non-fatal warnings ("file changed as we read it" or
       // skipped unreadable files under --ignore-failed-read) while still writing a valid archive.
@@ -197,8 +202,8 @@ async function runBackupInternal(
       if (process.platform === "linux" && exitCode === 1 && fs.existsSync(out) && fs.statSync(out).size > 0) {
         // valid archive written despite non-fatal warning
       } else if (process.platform === "win32") {
-        // GNU tar on Windows reads "C:\\..." as a remote host; --force-local fixes that
-        await execFileAsync("tar", ["--force-local", ...args], { timeout: 120_000, maxBuffer: 1024 * 1024 });
+        // Last resort for GNU tar if a "-C C:\\..." root is still read as a remote host.
+        await execFileAsync("tar", ["--force-local", ...args], tarOpts);
       } else {
         throw first;
       }

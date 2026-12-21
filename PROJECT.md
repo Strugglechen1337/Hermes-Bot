@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.54.0**
+Current Status: **v4.54.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.54.1** writes backup archives by plain file name with `cwd` set to the backup folder (`server/appBackup.ts`). GNU tar (e.g. from Git for Windows, first on PATH in Git Bash) read `D:\...` archive paths as host `D`, tried a DNS lookup (~3 s), failed and only then succeeded with `--force-local`; ten test backups took ~58 s. Linux behaviour is unchanged. The backup test spawns ~22 tar processes and has its own 30 s limit.
 
 - **v4.54.0** reads Hermes' own list of a bot's open requests (`bot_delivery.list` over the existing gateway WebSocket, routed by `profile`, read-only, the same source as the Hermes desktop teammate-wait strip) in `src/lib/botDeliveries.ts`. Rows are matched to card targets only by the `delivery_id` from the call's ack (`HandoffStatus.deliveries`, `overlayLiveDeliveries`): queued ("In Warteschlange"), working ("Arbeitet daran"), waiting on the user for an approval or a clarification, or failed (an unknown outcome stays open as "Zustellung unklar"). Only ids and states are kept, never the row preview or error text. It replaces the profile activity poll for targets with a delivery id: still ONE loop (5 s, like the desktop strip, only while open targets exist in the current round, not while hidden or disconnected). Profile activity remains the fallback for targets without an id yet, for gateways answering `unknown method` and after three failed reads in a row (until the chat is reopened). A request missing from the list keeps its stored status.
 
