@@ -1,5 +1,6 @@
 import { readPref } from "../lib/localOptions";
 import { useModalDialog } from "../lib/useModalDialog";
+import { getBrowserOpenFor, setBrowserOpenFor } from "../lib/browserOpenRequest";
 import { pruneUnusedBlobUrls, shouldNotifyBackgroundReply } from "../lib/mediaLifecycle";
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {ChatActions,type ChatAction as Tile} from "./ChatActions";
@@ -267,8 +268,6 @@ interface QueuedAttachment {
 const INITIAL_VISIBLE_MESSAGES = 30;
 const VISIBLE_MESSAGES_STEP = 80;
 
-/** Bot whose live browser is open; survives a remount of the chat (e.g. on rotation). */
-let browserDesktopOpenFor: string | null = null;
 
 const answeredClarifyKeys = new Map<string, number>();
 const ANSWERED_CLARIFY_TTL_MS = 30 * 60_000;
@@ -432,10 +431,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // Rotating the phone switches the app between one- and two-column layout, which remounts this
   // chat. Remember (at module level) that the live browser was open so it comes back after rotating.
   const [showBrowserDesktop, setShowBrowserDesktopState] = useState(
-    () => browserDesktopOpenFor === profile.name
+    () => getBrowserOpenFor() === profile.name
   );
   const setShowBrowserDesktop = (open: boolean) => {
-    browserDesktopOpenFor = open ? profile.name : null;
+    setBrowserOpenFor(open ? profile.name : null);
     setShowBrowserDesktopState(open);
   };
   useEffect(() => {

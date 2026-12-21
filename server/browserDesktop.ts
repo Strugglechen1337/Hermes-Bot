@@ -302,6 +302,14 @@ export async function handlePocketBrowserDesktopRoute(
     sendJson(res, 401, { error: "unauthorized" });
     return true;
   }
+  // `bots=a,b,c`: only which of them have a browser, for the search on Today (no live status).
+  const botsParam = parsedUrl.searchParams.get("bots");
+  if (botsParam !== null) {
+    const names = botsParam.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 60);
+    const bots = names.filter((name) => resolveBrowserDesktop(name, { isPrivate: isPrivate(name) }).available);
+    sendJson(res, 200, { ok: true, bots });
+    return true;
+  }
   const profile = (parsedUrl.searchParams.get("profile") || "").trim();
   const info = resolveBrowserDesktop(profile, { isPrivate: isPrivate(profile) });
   if (!info.available || !info.id) {

@@ -975,6 +975,14 @@ export async function fetchBrowserDesktop(profile: string): Promise<BrowserDeskt
   );
 }
 
+/** Which of the given bots have a live browser (no status check, so one cheap request for all). */
+export async function fetchBotsWithBrowser(profiles: string[]): Promise<string[]> {
+  const data = await requestJson<{ bots?: string[] }>(
+    `/api/pocket/browser-desktop?bots=${encodeURIComponent(profiles.join(","))}`
+  );
+  return Array.isArray(data.bots) ? data.bots : [];
+}
+
 /** Types text into the focused field of the page shown in the bot's live browser. */
 export async function insertBrowserText(id: string, text: string): Promise<{ ok: boolean }> {
   return requestJson<{ ok: boolean }>("/api/pocket/browser-desktop/text", {

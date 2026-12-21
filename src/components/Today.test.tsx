@@ -9,8 +9,10 @@ import {
 import type { HermesProfile } from "../../shared/types";
 import { Today } from "./Today";
 import { TodayOptions } from "./TodayOptions";
+const browserCall = vi.hoisted(() => vi.fn(async (_names: string[]) => ["alpha", "beta"]));
 vi.mock("../lib/useBotActivity", () => ({ useBotActivity: () => ({}) }));
 vi.mock("../lib/hermesApi", () => ({
+  fetchBotsWithBrowser: (names: string[]) => browserCall(names),
   fetchCronJobs: async () => [],
   fetchToday: async () => ({
     runs: Array.from({ length: 10 }, (_, i) => ({
@@ -72,4 +74,47 @@ it("stores a per-device start page", () => {
     target: { value: "bots" },
   });
   expect(localStorage.getItem("hp.option.landing")).toBe("bots");
+});
+
+function renderSearch() {
+  const spies = { openBrowser: vi.fn(), openBot: vi.fn(), usage: vi.fn(), searchAll: vi.fn() };
+  render(
+    <Today
+      profiles={["alpha", "beta", "gamma"].map((n) => ({ name: n, display_name: n[0].toUpperCase() + n.slice(1) }) as HermesProfile)}
+      avatars={{}}
+      approvals={[]}
+      openBot={spies.openBot}
+      openBrowser={spies.openBrowser}
+      searchAll={spies.searchAll}
+      review={vi.fn()}
+      actions={{ Verbrauch: spies.usage }}
+      unread={0}
+    />,
+  );
+  const input = screen.getByLabelText("Befehlspalette");
+  return { ...spies, input, type: (value: string) => fireEvent.change(input, { target: { value } }) };
+}
+it("offers the live browser of every bot that has one, and asks the server only then", async () => {
+  browserCall.mockClear();
+  const s = renderSearch();
+  s.type("alpha");
+  expect(browserCall).not.toHaveBeenCalled();
+  s.type("browser");
+  const alpha = await screen.findByRole("button", { name: "Browser · Alpha" });
+  expect(browserCall).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: "Browser · Gamma" })).toBeNull();
+  // fireEvent returns false when the default action (a click on the newly focused row) is prevented
+  expect(fireEvent.keyDown(s.input, { key: "Enter" })).toBe(false);
+  expect(document.activeElement).toBe(alpha);
+  s.type("beta browser");
+  expect(screen.queryByRole("button", { name: "Browser · Alpha" })).toBeNull();
+  fireEvent.keyDown(s.input, { key: "Enter" });
+  expect(s.openBrowser).toHaveBeenCalledWith("beta");
+  expect(s.searchAll).not.toHaveBeenCalled();
+});
+it("finds an action by another word for it", () => {
+  const s = renderSearch();
+  s.type("kosten");
+  fireEvent.click(screen.getByRole("button", { name: "Verbrauch" }));
+  expect(s.usage).toHaveBeenCalledOnce();
 });

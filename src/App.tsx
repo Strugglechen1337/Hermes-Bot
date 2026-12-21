@@ -198,6 +198,7 @@ import { useVisualViewport } from "./lib/useVisualViewport";
 import { Sun as TodayIcon } from "lucide-react";
 import {configureBoard,watchBoard} from "./lib/boardSync";
 import {finishTask} from "./lib/taskBoard";
+import {setBrowserOpenFor} from "./lib/browserOpenRequest";
 import {loadBotDraft, saveBotDraft} from "./lib/draftStore";
 import {quiet, readPref} from "./lib/localOptions";
 const Today = lazy(() => import("./components/Today").then(m=>({default:m.Today})));
@@ -2210,13 +2211,16 @@ export const App: React.FC = () => {
                   review={setReviewId}
                   searchAll={(term)=>{setSearchTransfer(term);setTab("bots");handleSelectBot(null);}}
                   openBot={(name)=>{setTab("bots");handleSelectBot(name);}}
+                  openBrowser={(name)=>{setBrowserOpenFor(name);setTab("bots");handleSelectBot(name);}}
                   actions={{
                     Aufgaben:()=>setShowTasks(true),
                     Briefings:()=>setShowPagesArchive(true), Verbrauch:()=>setShowUsage(true),
                     Einstellungen:()=>setShowAccountSheet(true), Pakete:()=>setShowPackages(true),
                     Lesezeichen:()=>setShowBookmarks(true), Dateien:()=>setShowSharedFiles(true),
                     Connectoren:()=>setTab("connectors"), Gruppen:()=>setTab("groups"),
-                    Routinen:()=>setTab("routines"), Feed:()=>setTab("feed"), Bots:()=>{setTab("bots");handleSelectBot(null);}
+                    Routinen:()=>setTab("routines"), Feed:()=>setTab("feed"), Bots:()=>{setTab("bots");handleSelectBot(null);},
+                    "KI-Anbieter":()=>setShowAiProviders(true), Tresor:()=>setShowCredentialVault(true),
+                    "Chat-Hintergründe":()=>setShowBgGen(true)
                   }}/>
               </Suspense>}
               {tab === "bots" && (

@@ -8,7 +8,8 @@ import {
   Search,
 } from "lucide-react";
 import type { HermesProfile } from "../../shared/types";
-import type { ApprovalDto } from "../lib/hermesApi";
+import { fetchBotsWithBrowser, type ApprovalDto } from "../lib/hermesApi";
+import { actionMatchText, asksForBrowser, BROWSER_WORDS, matchesSearch } from "../lib/todaySearch";
 import { getBotVisual } from "../lib/botTheme";
 import { loadChiefBot, loadPinnedBots, resolveChiefBotName, resolvePinnedBotNames } from "../lib/botPinStore";
 import { BotAvatar } from "./BotAvatar";
@@ -107,6 +108,7 @@ export function Today({
   avatars,
   approvals,
   openBot,
+  openBrowser,
   searchAll,
   review,
   actions,
@@ -116,6 +118,8 @@ export function Today({
   avatars: Record<string, string | null | undefined>;
   approvals: ApprovalDto[];
   openBot: (bot: string) => void;
+  /** Opens the bot's chat with its live browser on top. */
+  openBrowser?: (bot: string) => void;
   searchAll?: (term: string) => void;
   review: (id: string) => void;
   actions: Record<string, () => void>;
@@ -144,8 +148,32 @@ export function Today({
     const found = profiles.find((p) => p.name === botName);
     return found ? getBotVisual(found).label : botName;
   };
+  // Asked once, and only when someone types "browser" (or live/desktop …).
+  const [browserBots, setBrowserBots] = useState<string[] | null>(null);
+  const wantsBrowser = Boolean(openBrowser) && asksForBrowser(term);
+  const botNames = profiles.map((p) => p.name).join(",");
+  useEffect(() => {
+    if (!wantsBrowser || !botNames) return;
+    let cancelled = false;
+    fetchBotsWithBrowser(botNames.split(","))
+      .then((names) => {
+        if (!cancelled) setBrowserBots(names);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [wantsBrowser, botNames]);
   const hits = [
-    ...Object.entries(actions).map(([name, run]) => ({ key: `act:${name}`, label: name, match: name, run })),
+    ...(wantsBrowser && openBrowser
+      ? profiles
+          .filter((p) => browserBots?.includes(p.name))
+          .map((p) => {
+            const label = `Browser · ${getBotVisual(p).label}`;
+            return { key: `browser:${p.name}`, label, match: `${label} ${p.name} ${BROWSER_WORDS}`, run: () => openBrowser(p.name) };
+          })
+      : []),
+    ...Object.entries(actions).map(([name, run]) => ({ key: `act:${name}`, label: name, match: actionMatchText(name), run })),
     ...profiles.map((p) => {
       const label = getBotVisual(p).label;
       return {
@@ -155,7 +183,7 @@ export function Today({
         run: () => openBot(p.name),
       };
     }),
-  ].filter((x) => x.match.toLowerCase().includes(term));
+  ].filter((x) => matchesSearch(x.match, term));
   return (
     <section className="today">
       <div className="day-lead">
@@ -194,6 +222,13 @@ export function Today({
               if (e.key === "Enter" && term && !e.nativeEvent.isComposing) {
                 const exact = hits.find((h) => h.label.toLowerCase() === term || h.match.toLowerCase() === term);
                 if (exact) exact.run();
+                else if (wantsBrowser && hits[0]?.key.startsWith("browser:")) {
+                  // one browser: open it; several: go to the list so the bot can be picked with the keyboard
+                  // (preventDefault: otherwise the same key press also clicks the row that just got the focus)
+                  e.preventDefault();
+                  if (hits.filter((h) => h.key.startsWith("browser:")).length === 1) hits[0].run();
+                  else document.querySelector<HTMLButtonElement>(".today .day-list [data-hit]")?.focus();
+                }
                 else if (searchAll && term.length >= 2) searchAll(query.trim());
                 else hits[0]?.run();
               }
@@ -209,7 +244,7 @@ export function Today({
               </button>
             ) : !hits.length && <p className="settings-hint">Keine Treffer</p>}
             {hits.map((h) => (
-              <button key={h.key} onClick={h.run} className="day-row">
+              <button key={h.key} data-hit onClick={h.run} className="day-row">
                 {h.label}
                 <ArrowUpRight size={16} />
               </button>

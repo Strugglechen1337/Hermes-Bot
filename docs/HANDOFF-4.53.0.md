@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.59.0 (Claude, 21.12.2026)
+
+Suche auf Heute: findet Aktionen auch über andere Wörter (src/lib/todaySearch.ts), z. B. „kosten“ → Verbrauch, dazu neu KI-Anbieter, Tresor und Chat-Hintergründe. Wer „browser“ tippt, bekommt „Browser · Bot“ für jeden Bot mit Live-Browser; das öffnet den Chat mit dem Browser darüber. Neu dafür: GET /api/pocket/browser-desktop?bots=a,b (nur angemeldet, Regeln für private Bots unverändert), gefragt wird nur bei einem Browser-Wort. Geprüft: Die Abfrage neuer Nachrichten läuft bereits gesammelt für alle Bots, dort ist kein Umbau nötig. Offen: Messung auf einem echten Handy; automatischer Test, der jede Route ohne Anmeldung aufruft; Review von Push, Sprachausgabe, Bildgenerierung und WebSocket.
+
 ## Nachtrag v4.58.7 (Claude, 21.12.2026)
 
 Desktop: Bots und Gruppen zeigen schon Liste und Chat nebeneinander, Heute hat zwei Spalten, der Feed ist ein Kachelraster. Nur Routinen zog sich über die volle Breite. Jetzt steht die Seite mittig (720–880 px), die Kopfzeile bündig darüber, wie bei Heute. Handy unverändert. Stand nach dieser Prüfrunde (Sicherheit, Performance, Umbau, Desktop): keine offenen Punkte. Möglicher nächster Schritt, wenn gewünscht: weitere Teile aus DirectChatView lösen (Nachrichten-Menü, Verlaufsliste).

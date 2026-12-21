@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.58.7**
+Current Status: **v4.59.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.59.0** Today search finds actions by other words (src/lib/todaySearch.ts) and offers 'Browser · <bot>' for every bot with a live browser; it opens the chat with the browser on top. New: GET /api/pocket/browser-desktop?bots=a,b (session required, private rules unchanged), asked only when a browser word is typed. Checked: unread polling already uses one batch request per round, so no change there.
 
 - **v4.58.7** Desktop: Bots and Groups already show list + chat side by side, Today has two columns, Feed is a card grid. Only Routines stretched over the full width; it now sits in a centred column (clamp 720-880 px) with the top bar aligned, like Today. Phone unchanged. Status after the review round: no open items.
 

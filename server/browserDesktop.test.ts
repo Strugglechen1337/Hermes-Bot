@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
-import { insertTextIntoActivePage, parseBrowserCdpPort, resolveBrowserDesktop, scrollActivePage } from "./browserDesktop.js";
+import { handlePocketBrowserDesktopRoute, insertTextIntoActivePage, parseBrowserCdpPort, resolveBrowserDesktop, scrollActivePage } from "./browserDesktop.js";
 
 describe("scrollActivePage", () => {
   it("sends a wheel event of about 80% of the page height to the visible tab", async () => {
@@ -104,5 +104,41 @@ describe("resolveBrowserDesktop", () => {
     const h = home("nina", "x: 1\n");
     expect(resolveBrowserDesktop("nina", { hermesHome: h }).available).toBe(false);
     expect(resolveBrowserDesktop("../etc", { hermesHome: h }).available).toBe(false);
+  });
+});
+
+describe("GET /api/pocket/browser-desktop?bots=", () => {
+  const url = new URL("http://localhost/api/pocket/browser-desktop?bots=mia,emma,nina,../etc");
+  async function call(cookie?: string) {
+    const out = { status: 0, body: {} as { bots?: string[] } };
+    const res = {
+      writeHead: (status: number) => { out.status = status; },
+      end: (body: string) => { out.body = JSON.parse(body); },
+    };
+    await handlePocketBrowserDesktopRoute(
+      { method: "GET", headers: cookie ? { cookie } : {} } as never,
+      res as never,
+      { hermesBaseUrl: "http://gateway.test" } as never,
+      url,
+      (name) => name === "emma"
+    );
+    return out;
+  }
+  it("lists only bots with a browser, leaves out private ones and needs a login", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-bd-"));
+    for (const [name, yaml] of [["mia", "browser:\n  cdp_url: http://127.0.0.1:9223\n"], ["emma", "browser:\n  cdp_url: http://127.0.0.1:9223\n"], ["nina", "x: 1\n"]]) {
+      fs.mkdirSync(path.join(dir, "profiles", name), { recursive: true });
+      fs.writeFileSync(path.join(dir, "profiles", name, "config.yaml"), yaml);
+    }
+    vi.stubEnv("HERMES_HOME", dir);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    try {
+      expect(await call("session=1")).toEqual({ status: 200, body: { ok: true, bots: ["mia"] } });
+      expect((await call()).status).toBe(401);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
