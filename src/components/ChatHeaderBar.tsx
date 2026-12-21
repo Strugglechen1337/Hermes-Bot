@@ -6,7 +6,6 @@ import {
   Lock,
   MoreHorizontal,
   Pin,
-  RefreshCw,
   Search,
   X,
 } from "lucide-react";
@@ -28,7 +27,6 @@ export interface ChatHeaderBarProps {
   onBack: () => void;
   onOpenAvatarLightbox: () => void;
   onOpenBotSettings: () => void;
-  onSyncForce: () => void;
   onOpenOptions: () => void;
   inChatSearchOpen: boolean;
   inChatSearchQuery: string;
@@ -57,7 +55,6 @@ export const ChatHeaderBar: React.FC<ChatHeaderBarProps> = ({
   onBack,
   onOpenAvatarLightbox,
   onOpenBotSettings,
-  onSyncForce,
   onOpenOptions,
   inChatSearchOpen,
   inChatSearchQuery,
@@ -132,15 +129,6 @@ export const ChatHeaderBar: React.FC<ChatHeaderBarProps> = ({
         </div>
 
         <div className="chat-header-right">
-          <button
-            type="button"
-            className="glass-circle-btn"
-            aria-label="Verlauf neu laden"
-            title="Verlauf neu laden"
-            onClick={onSyncForce}
-          >
-            <RefreshCw size={18} />
-          </button>
           <button
             type="button"
             className="glass-circle-btn"

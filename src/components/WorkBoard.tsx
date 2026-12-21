@@ -25,7 +25,9 @@ export function WorkBoard({
   const visible = (name: string) => profiles.some((p) => p.name === name);
   const bot = visible(owner) ? owner : profiles[0]?.name;
   function save(next: Task[]) {
-    setError(!writeItems(next));
+    const saved = writeItems(next);
+    setError(!saved);
+    if (saved) window.dispatchEvent(new Event("hp:board"));
     setItems(next);
   }
   useEffect(() => {
@@ -42,14 +44,9 @@ export function WorkBoard({
   }, []);
   return (
     <div className="today-card">
-      <h3>Aufgabenboard</h3>
-      <p className="settings-hint">
-        {sync.enabled
-          ? "Auf diesem Gerät und deinem Hermes-Server."
-          : "Auf diesem Gerät."}{" "}
-        Im Chat senden. Bei eindeutiger Zuordnung wechselt die Aufgabe nach der
-        Antwort zur Prüfung.
-      </p>
+      {!sync.enabled && !sync.available && (
+        <small>Auf diesem Gerät gespeichert</small>
+      )}
       {sync.available && (
         <div className="board-sync">
           <label>
@@ -126,7 +123,7 @@ export function WorkBoard({
           Speichern fehlgeschlagen. Änderungen sind nur vorübergehend sichtbar.
         </p>
       )}
-      {items.some((t) => visible(t.bot)) && (
+      {(filter || items.filter((t) => visible(t.bot)).length > 3) && (
         <input
           className="input"
           type="search"
@@ -147,7 +144,7 @@ export function WorkBoard({
               .includes(filter.trim().toLocaleLowerCase()),
         );
         return (
-          <section key={stage}>
+          <section key={stage} hidden={!list.length}>
             <h4>
               {stage} · {list.length}
             </h4>

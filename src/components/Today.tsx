@@ -1,249 +1,214 @@
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
-  Bell,
   BookOpen,
-  ChartColumn,
   CheckCheck,
+  ChevronRight,
+  ListChecks,
   Search,
-  Sun,
-  Settings2,
 } from "lucide-react";
-import type {
-  HermesProfile,
-  HermesModelOptionProvider,
-} from "../../shared/types";
+import type { HermesProfile } from "../../shared/types";
 import type { ApprovalDto } from "../lib/hermesApi";
 import { getBotVisual } from "../lib/botTheme";
 import { TasksSheet } from "./TasksSheet";
-import { PushQuiet } from "./PushQuiet";
-import { WorkBoard } from "./WorkBoard";
-import { MemorySheet } from "./MemorySheet";
-import { readPref, savePref } from "../lib/localOptions";
+import { restore } from "../lib/taskBoard";
+
+function Horizon({ hour }: { hour: number }) {
+  const dark = hour < 6 || hour >= 20;
+  return (
+    <svg
+      className="day-art"
+      viewBox="0 0 360 146"
+      preserveAspectRatio="xMaxYMid slice"
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id="day-halo" cx=".76" cy=".58" r=".65">
+          <stop stopColor={dark ? "#657ac4" : "#e69749"} />
+          <stop offset=".46" stopColor={dark ? "#34395f" : "#774a3a"} />
+          <stop offset="1" stopColor="#1c1c26" />
+        </radialGradient>
+        <linearGradient id="day-shade">
+          <stop stopColor="#14151d" />
+          <stop offset=".42" stopColor="#171821" stopOpacity=".84" />
+          <stop offset=".85" stopColor="#181921" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path fill="url(#day-halo)" d="M0 0h360v146H0z" />
+      <circle cx="277" cy="70" r="29" fill={dark ? "#e2e8ff" : "#ffdc96"} />
+      {dark && (
+        <path fill="#545f9b" d="M265 44a29 29 0 0 0 40 36 29 29 0 0 0-40-36" />
+      )}
+      <path
+        d="M108 101l70-38 28 14 19-4 36 17 49-23 13 3 37-21v98H108z"
+        fill="#26263b"
+        opacity=".54"
+      />
+      <path
+        d="M74 117l126-27 21 5 31-5 41 13 38-23 29-8v75H74z"
+        fill="#272837"
+      />
+      <path d="M110 101q50-28 116 6t134-15v55H110z" fill="#1c1f2c" />
+      <path d="M0 134q94-20 142-17t109 15q59 6 109-19v34H0z" fill="#141621" />
+      <path
+        d="M210 50l5 2 5-4m-23-6 4 2 3-3m18-6 3 1 4-3"
+        stroke="#ffe2c3"
+        opacity=".8"
+        fill="none"
+        strokeLinecap="round"
+      />
+      <path fill="url(#day-shade)" d="M0 0h360v146H0z" />
+    </svg>
+  );
+}
 
 export function Today({
-  providers,
   profiles,
   avatars,
   approvals,
   openBot,
-  assign,
   review,
   actions,
   unread,
 }: {
-  providers: HermesModelOptionProvider[];
   profiles: HermesProfile[];
   avatars: Record<string, string | null | undefined>;
   approvals: ApprovalDto[];
-  openBot: (bot: string, session?: string) => void;
-  assign: (bot: string, text: string, task: string) => void;
+  openBot: (bot: string) => void;
   review: (id: string) => void;
   actions: Record<string, () => void>;
   unread: number;
 }) {
   const [query, setQuery] = useState("");
-  const [memory, setMemory] = useState("");
-  const [mode, setMode] = useState(() => readPref("alerts", "sofort"));
-  const [compact, setCompact] = useState(
-    () => readPref("compact", "0") === "1",
-  );
   const [now, setNow] = useState(new Date());
+  const [tasks, setTasks] = useState(restore);
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60000);
-    return () => clearInterval(id);
+    const refresh = () => setTasks(restore());
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    window.addEventListener("hp:board", refresh);
+    refresh();
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("hp:board", refresh);
+    };
   }, []);
+  const open = tasks.filter(
+    (t) => t.stage !== 3 && profiles.some((p) => p.name === t.bot),
+  );
+  const checks = open.filter((t) => t.stage === 2).length;
   const hour = now.getHours();
-  const match = (s: string) =>
-    s.toLowerCase().includes(query.trim().toLowerCase());
-  const target = profiles.find((p) => p.name === memory);
+  const term = query.trim().toLowerCase();
   const hits = [
     ...Object.entries(actions).map(([name, run]) => ({ name, run })),
     ...profiles.map((p) => ({
       name: getBotVisual(p).label + " · " + p.name,
       run: () => openBot(p.name),
     })),
-  ].filter((x) => match(x.name));
+  ].filter((x) => x.name.toLowerCase().includes(term));
   return (
     <section className="today">
-      <div className="today-welcome">
-        <small>
-          <Sun size={15} />{" "}
-          {now.toLocaleDateString("de-DE", {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-          })}
-        </small>
-        <h2>
-          {hour < 5
-            ? "Gute Nacht"
-            : hour < 11
-              ? "Guten Morgen"
-              : hour < 18
-                ? "Guten Tag"
-                : "Guten Abend"}
-        </h2>
-        <div>
-          {unread} ungelesene Nachrichten · {approvals.length} offene Freigaben
-        </div>
-        <div className="today-links">
+      <div className="day-lead">
+        <div className="day-hero">
+          <Horizon hour={hour} />
+          <small>
+            {now.toLocaleDateString("de-DE", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            })}
+          </small>
+          <h2>
+            {hour < 5
+              ? "Gute Nacht"
+              : hour < 11
+                ? "Guten Morgen"
+                : hour < 18
+                  ? "Guten Tag"
+                  : "Guten Abend"}
+          </h2>
           <button onClick={actions.Briefings}>
-            <BookOpen size={16} /> Briefings
-          </button>
-          <button onClick={actions.Verbrauch}>
-            <ChartColumn size={16} /> Verbrauch
-          </button>
-          <button onClick={actions.Einstellungen} aria-label="Einstellungen">
-            <Settings2 size={16} />
+            <BookOpen size={16} /> Briefings <ArrowUpRight size={14} />
           </button>
         </div>
-      </div>
-      <div className="today-search">
-        <Search size={18} />
-        <input
-          id="today-search"
-          type="search"
-          placeholder="Bot oder Funktion finden"
-          aria-label="Befehlspalette"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") hits[0]?.run();
-            if (e.key === "Escape") setQuery("");
-          }}
-        />
-      </div>
-      {query.trim() && (
-        <div className="today-card">
-          {!hits.length && "Keine Treffer"}
-          {hits.map((h) => (
-            <button key={h.name} className="task-row" onClick={h.run}>
-              {h.name}
-              <ArrowUpRight size={16} />
-            </button>
-          ))}
-        </div>
-      )}
-      {!!approvals.length && (
-        <div className="today-card">
-          <h3>
-            <CheckCheck size={18} /> Freigaben
-          </h3>
-          {approvals.map((a) => (
-            <button
-              className="task-row"
-              key={a.id}
-              onClick={() => review(a.id)}
-            >
-              {a.bot} · {a.title}
-              <ArrowUpRight size={16} />
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="today-grid">
-        <div className="today-card">
-          <TasksSheet
-            inline
-            open
-            onClose={() => {}}
-            profiles={profiles}
-            avatars={avatars}
-            onOpenBot={openBot}
+        <div className="today-search">
+          <Search size={17} />
+          <input
+            id="today-search"
+            type="search"
+            aria-label="Befehlspalette"
+            placeholder="Bot oder Funktion finden"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && term) hits[0]?.run();
+              if (e.key === "Escape") setQuery("");
+            }}
           />
         </div>
-        <div>
-          <WorkBoard profiles={profiles} assign={assign} openBot={openBot} />
-          <div className="today-card">
-            <h3>Modelle & Gedächtnis</h3>
-            {providers.length > 0 && (
-              <details>
-                <summary>Modellverfügbarkeit</summary>
-                {providers.map((v) => (
-                  <p key={v.slug}>
-                    {v.name || v.slug}
-                    <small>
-                      {v.authenticated === false
-                        ? "Anmeldung fehlt"
-                        : (v.total_models ?? v.models?.length ?? 0) +
-                          " Modelle im Katalog"}
-                      {!!v.unavailable_models?.length &&
-                        " · nicht verfügbar: " +
-                          v.unavailable_models.join(", ")}
-                    </small>
-                  </p>
-                ))}
-              </details>
-            )}
-            {profiles.map((p) => (
-              <button
-                key={p.name}
-                className="task-row"
-                onClick={() => setMemory(p.name)}
-              >
-                <span className="task-row-main">
-                  <strong>{getBotVisual(p).label}</strong>
-                  <small>
-                    {(typeof p.model === "string" && p.model) ||
-                      "Standardmodell"}
-                  </small>
-                </span>
+        {term && (
+          <div className="day-list">
+            {!hits.length && <p className="settings-hint">Keine Treffer</p>}
+            {hits.map((h) => (
+              <button key={h.name} onClick={h.run} className="day-row">
+                {h.name}
                 <ArrowUpRight size={16} />
               </button>
             ))}
           </div>
-          <div className="today-card">
-            <h3>
-              <Bell size={16} /> Anzeige & Hinweise
-            </h3>
-            <label>
-              Chat-Hinweise in der App
-              <select
-                className="input"
-                value={mode}
-                onChange={(e) => {
-                  setMode(e.target.value);
-                  savePref("alerts", e.target.value);
-                }}
+        )}
+        {!term && !!approvals.length && (
+          <details className="day-attention" open={approvals.length < 3}>
+            <summary>
+              <CheckCheck size={17} />{" "}
+              {approvals.length === 1
+                ? "Eine Freigabe offen"
+                : approvals.length + " Freigaben offen"}
+            </summary>
+            {approvals.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => review(a.id)}
+                className="day-row"
               >
-                <option value="sofort">Sofort</option>
-                <option value="bundle">Gebündelt nach 1 Minute</option>
-                <option value="night">Nachtruhe von 22 bis 7 Uhr</option>
-                <option value="silent">Still</option>
-              </select>
-            </label>
-            <PushQuiet />
-            <label>
-              <input
-                type="checkbox"
-                checked={compact}
-                onChange={(e) => {
-                  setCompact(e.target.checked);
-                  savePref("compact", e.target.checked ? "1" : "0");
-                  document.documentElement.classList.toggle(
-                    "compact",
-                    e.target.checked,
-                  );
-                }}
-              />{" "}
-              Kompaktmodus
-            </label>
-          </div>
-        </div>
+                {a.bot} · {a.title}
+                <ChevronRight size={16} />
+              </button>
+            ))}
+          </details>
+        )}
+        {!term && unread > 0 && (
+          <button className="day-unread" onClick={actions.Bots}>
+            {unread === 1
+              ? "Eine ungelesene Nachricht"
+              : unread + " ungelesene Nachrichten"}
+            <ChevronRight size={16} />
+          </button>
+        )}
       </div>
-      {target && (
-        <MemorySheet
-          key={target.name}
-          open
-          profile={target.name}
-          label={getBotVisual(target).label}
-          onClose={() => setMemory("")}
-          peers={profiles
-            .filter((p) => p.name !== target.name)
-            .map((p) => p.name)}
+      <div className="day-body" hidden={!!term}>
+        <TasksSheet
+          inline
+          open={!term}
+          onClose={() => {}}
+          profiles={profiles}
+          avatars={avatars}
+          onOpenBot={openBot}
         />
-      )}
+        <button className="day-row day-board" onClick={actions.Aufgaben}>
+          <ListChecks size={20} />
+          <span>
+            Aufgaben
+            <small>
+              {open.length
+                ? open.length +
+                  " offen" +
+                  (checks ? " · " + checks + " zur Prüfung" : "")
+                : "Aufgabe planen"}
+            </small>
+          </span>
+          <ChevronRight size={17} />
+        </button>
+      </div>
     </section>
   );
 }

@@ -20,6 +20,7 @@ import {
   KeyRound,
   Lock,
   MessageSquarePlus,
+  RefreshCw,
   ClipboardList,
   Mic,
   Paperclip,
@@ -3270,7 +3271,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         onBack={onBack}
         onOpenAvatarLightbox={() => setShowAvatarLightbox(true)}
         onOpenBotSettings={onOpenBotSettings}
-        onSyncForce={() => window.dispatchEvent(new Event("hp:chat-sync-force"))}
         onOpenOptions={() => {
           setActionsMode("all");
           setShowActionsSheet(true);
@@ -4924,6 +4924,7 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
             },
           ];
           const chatTiles: Tile[] = [
+            { key: "reload", icon: <RefreshCw size={20} />, label: "Verlauf neu laden", run: () => { window.dispatchEvent(new Event("hp:chat-sync-force")); } },
             { key: "new", icon: <MessageSquarePlus size={20} />, label: "Neuer Chat", run: () => void startNewChat() },
             ...(activeSessionId && messages.length > 4
               ? [{ key: "handover", icon: <ClipboardList size={20} />, label: "Neu mit Übergabe", run: () => void startNewChatWithHandover() }]

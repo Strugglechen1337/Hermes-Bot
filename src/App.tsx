@@ -69,9 +69,9 @@ const UsageSheet = lazy(() =>
 const PackagesSheet = lazy(() =>
   import("./components/PackagesSheet").then((m) => ({ default: m.PackagesSheet }))
 );
-const TasksSheet = lazy(() =>
-  import("./components/TasksSheet").then((m) => ({ default: m.TasksSheet }))
-);
+const WorkBoard = lazy(() => import("./components/WorkBoard").then(m=>({default:m.WorkBoard})));
+const TodayOptions = lazy(() => import("./components/TodayOptions").then(m=>({default:m.TodayOptions})));
+const AlertOptions = lazy(() => import("./components/TodayOptions").then(m=>({default:m.AlertOptions})));
 const SharedFilesSheet = lazy(() =>
   import("./components/SharedFilesSheet").then((m) => ({ default: m.SharedFilesSheet }))
 );
@@ -202,7 +202,7 @@ type TabKey = "today" | "bots" | "feed" | "groups" | "routines" | "connectors";
 
 const TAB_TITLES: Record<TabKey, string> = {
   today: "Heute",
-  bots: "Hermes Bots",
+  bots: "Bots",
   feed: "Feed",
   groups: "Gruppen",
   routines: "Routinen",
@@ -220,7 +220,7 @@ export const App: React.FC = () => {
   useEffect(watchBoard, []);
   const [wsState, setWsState] = useState<WsConnectionState>("disconnected");
 
-  const [tab, setTab] = useState<TabKey>("today");
+  const [tab, setTab] = useState<TabKey>(()=>readPref("landing")==="bots"?"bots":"today");
   const [feedUnreadCount, setFeedUnreadCount] = useState(0);
   const [selectedBotName, setSelectedBotName] = useState<string | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
@@ -2167,17 +2167,12 @@ export const App: React.FC = () => {
             <main className="main-scroll">
               {tab==="today" && <Suspense fallback={<p role="status">Übersicht lädt…</p>}>
                 <Today profiles={publicProfiles.filter(p=>!hiddenProfiles.includes(p.name))} avatars={avatars}
-                  providers={cachedModelProviders}
                   unread={publicUnreadBotTotal}
                   approvals={openApprovals.filter(a=>publicProfiles.some(p=>p.name===a.bot)&&!hiddenProfiles.includes(a.bot))}
                   review={setReviewId}
-                  openBot={(name,sessionId)=>{
-                    setTab("bots");
-                    handleSelectBot(name);
-                    if(sessionId)setPushTargetSession({botName:name,sessionId,nonce:Date.now()});
-                  }}
-                  assign={handleForwardToBot}
+                  openBot={(name)=>{setTab("bots");handleSelectBot(name);}}
                   actions={{
+                    Aufgaben:()=>setShowTasks(true),
                     Briefings:()=>setShowPagesArchive(true), Verbrauch:()=>setShowUsage(true),
                     Einstellungen:()=>setShowAccountSheet(true), Pakete:()=>setShowPackages(true),
                     Lesezeichen:()=>setShowBookmarks(true), Dateien:()=>setShowSharedFiles(true),
@@ -2397,6 +2392,7 @@ export const App: React.FC = () => {
         </div>
 
         <UiGroup title="Einstellungen">
+        {showAccountSheet && <Suspense fallback={null}><TodayOptions providers={cachedModelProviders} profiles={publicProfiles.filter(p=>!hiddenProfiles.includes(p.name))}/></Suspense>}
         <SettingsSection
           icon={<ShieldCheck size={17} />}
           title="System & Gesundheit"
@@ -2554,6 +2550,7 @@ export const App: React.FC = () => {
           status={pushStatus?.subscribed ? "Aktiv" : "Aus"}
           statusTone={pushStatus?.subscribed ? "ok" : ""}
         >
+          {showAccountSheet && <Suspense fallback={null}><AlertOptions/></Suspense>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button
               type="button"
@@ -3182,20 +3179,20 @@ export const App: React.FC = () => {
         </Suspense>
       )}
       {showTasks && (
-        <Suspense fallback={null}>
-          <TasksSheet
-            open={showTasks}
-            onClose={() => setShowTasks(false)}
-            profiles={publicProfiles}
-            avatars={avatars}
-            onOpenBot={(botName) => {
-              setShowTasks(false);
-              setTab("bots");
-              setSelectedBotName(botName);
-              markBotRead(botName);
-            }}
-          />
-        </Suspense>
+        <Sheet open onClose={()=>setShowTasks(false)}>
+          <div className="sheet-header">
+            <h2 className="sheet-title">Aufgaben</h2>
+            <button type="button" className="icon-btn ghost" aria-label="Schließen" onClick={()=>setShowTasks(false)}><X size={20}/></button>
+          </div>
+          <Suspense fallback={<p role="status">Aufgaben laden …</p>}>
+            <WorkBoard profiles={publicProfiles.filter(p=>!hiddenProfiles.includes(p.name))}
+              assign={(bot,text,id)=>{setShowTasks(false);handleForwardToBot(bot,text,id);}}
+              openBot={(name,sessionId)=>{
+                setShowTasks(false);setTab("bots");handleSelectBot(name);
+                if(sessionId)setPushTargetSession({botName:name,sessionId,nonce:Date.now()});
+              }}/>
+          </Suspense>
+        </Sheet>
       )}
       {showSharedFiles && (
         <Suspense fallback={null}>
