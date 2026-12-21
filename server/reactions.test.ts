@@ -32,5 +32,11 @@ describe("server message reactions", () => {
     // Toggling 👍 again removes it
     const r3 = toggleReaction("sess-1", "msg-42", "👍");
     expect(r3).toEqual({ "msg-42": ["❤️"] });
+
+    // Prototype keys on sessionId and msgKey are strictly rejected
+    expect(getSessionReactions("constructor")).toEqual({});
+    expect(getSessionReactions("prototype")).toEqual({});
+    expect(toggleReaction("constructor", "msg-1", "👍")).toEqual({});
+    expect(toggleReaction("sess-1", "constructor", "👍")).toEqual({ "msg-42": ["❤️"] });
   });
 });

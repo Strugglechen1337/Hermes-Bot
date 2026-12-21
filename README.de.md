@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.50.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.51.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.51.0
+
+- **BFF-Sicherheit & Tresor-Isolation:** Die statische Dateiauslieferung prüft aufgelöste Relativpfade (blockiert Sibling-Verzeichniswechsel und Symlinks), die Same-Origin-Prüfung nutzt `Referer` als Fallback bei fehlendem `Origin`, und globale Briefing- sowie Freigabelisten blenden private Bots strikt aus.
+- **Kollisionsfreie Stores & Limits:** Reaktionen, Checklisten, Freigaben, UI-Einstellungen und Gedächtnis-Änderungen schreiben über eindeutige atomare Temp-Dateien, weisen Prototyp-Schlüssel (`constructor`/`prototype`/`__proto__`) ab, begrenzen Reaktionen je Sitzung und lehnen zu große Payloads frühzeitig mit `413` ab.
 
 ## Neu in 4.50.0
 

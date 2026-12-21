@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
@@ -24,6 +25,7 @@ export interface StoredChecklist {
 }
 
 export const CHECKLIST_ID_RE = /^[a-z0-9][a-z0-9_-]{1,79}$/;
+const FORBIDDEN_CHECKLIST_IDS = new Set(["__proto__", "constructor", "prototype"]);
 
 function getChecklistsPath(): string {
   return path.join(getPushDataDir(), "checklists.json");
@@ -48,15 +50,19 @@ function saveAll(map: Record<string, StoredChecklist>): void {
   const dir = getPushDataDir();
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const filePath = getChecklistsPath();
-  const tmpPath = `${filePath}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(map, null, 2), { mode: 0o600 });
-  fs.renameSync(tmpPath, filePath);
+  const tmpPath = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(map, null, 2), { mode: 0o600 });
+    fs.renameSync(tmpPath, filePath);
+  } finally {
+    if (fs.existsSync(tmpPath)) fs.rmSync(tmpPath, { force: true });
+  }
 }
 
 export function getChecklist(id: string): StoredChecklist | null {
-  if (!CHECKLIST_ID_RE.test(id)) return null;
+  if (!CHECKLIST_ID_RE.test(id) || FORBIDDEN_CHECKLIST_IDS.has(id)) return null;
   const map = loadAll();
-  return map[id] || null;
+  return Object.hasOwn(map, id) ? map[id] || null : null;
 }
 
 export function upsertChecklist(
@@ -144,7 +150,7 @@ export async function handlePocketChecklistsRoute(
   }
 
   const id = pathname.slice("/api/pocket/checklists/".length).trim().toLowerCase();
-  if (!CHECKLIST_ID_RE.test(id)) {
+  if (!CHECKLIST_ID_RE.test(id) || FORBIDDEN_CHECKLIST_IDS.has(id)) {
     sendJson(res, 400, { error: "invalid_checklist_id" });
     return true;
   }

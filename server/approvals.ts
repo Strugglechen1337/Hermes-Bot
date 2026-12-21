@@ -3,7 +3,15 @@ import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { ServerConfig } from "./config.js";
-import { dispatchPushNotification, getPushBlockReason, getPushDataDir, isBotPushTokenRequest, recordBotPushSent, verifyHermesSession } from "./push.js";
+import {
+  dispatchPushNotification,
+  getPushBlockReason,
+  getPushDataDir,
+  isBotPrivateOnServer,
+  isBotPushTokenRequest,
+  recordBotPushSent,
+  verifyHermesSession,
+} from "./push.js";
 import { isSameOriginRequest } from "./security.js";
 
 /**
@@ -46,9 +54,13 @@ export function loadApprovals(dataDir?: string): Approval[] {
 function saveApprovals(list: Approval[], dataDir?: string): void {
   const file = storeFile(dataDir);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(list.slice(-KEEP), null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  const tmp = `${file}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(list.slice(-KEEP), null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } finally {
+    if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true });
+  }
 }
 
 function clean(text: unknown, max: number): string {
@@ -97,7 +109,11 @@ export function decideApproval(id: string, decision: "approve" | "decline", now 
 }
 
 function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
   res.end(JSON.stringify(payload));
 }
 
@@ -107,14 +123,12 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
-    if (total > 16 * 1024) return {};
+    if (total > 16 * 1024) throw new Error("BODY_TOO_LARGE");
     chunks.push(buf);
   }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
+  if (chunks.length === 0) return {};
+  const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
 }
 
 /**
@@ -127,8 +141,8 @@ export async function handlePocketApprovalsRoute(req: IncomingMessage, res: Serv
   const method = (req.method || "GET").toUpperCase();
 
   if (pathname === "/api/pocket/approvals" && method === "POST" && isBotPushTokenRequest(req)) {
-    const body = await readJsonBody(req);
     try {
+      const body = await readJsonBody(req);
       const { approval, isNew } = createApproval({ bot: body.bot, title: body.title, detail: body.detail });
       if (isNew && !getPushBlockReason(approval.bot)) {
         const stats = await dispatchPushNotification({
@@ -141,7 +155,11 @@ export async function handlePocketApprovalsRoute(req: IncomingMessage, res: Serv
       }
       sendJson(res, 200, { ok: true, approval });
     } catch (err) {
-      sendJson(res, 400, { error: "bad_request", detail: err instanceof Error ? err.message : "Ungültige Anfrage." });
+      const tooLarge = err instanceof Error && err.message === "BODY_TOO_LARGE";
+      sendJson(res, tooLarge ? 413 : 400, {
+        error: tooLarge ? "payload_too_large" : "bad_request",
+        detail: err instanceof Error ? err.message : "Ungültige Anfrage.",
+      });
     }
     return true;
   }
@@ -156,7 +174,7 @@ export async function handlePocketApprovalsRoute(req: IncomingMessage, res: Serv
       sendJson(res, 405, { error: "method_not_allowed" });
       return true;
     }
-    const all = loadApprovals();
+    const all = loadApprovals().filter((a) => !a.bot || !isBotPrivateOnServer(a.bot));
     sendJson(res, 200, {
       ok: true,
       approvals: visibleApprovals(all),
@@ -174,7 +192,14 @@ export async function handlePocketApprovalsRoute(req: IncomingMessage, res: Serv
     return true;
   }
   const id = pathname.slice("/api/pocket/approvals/".length);
-  const body = await readJsonBody(req);
+  let body: Record<string, unknown>;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    const tooLarge = err instanceof Error && err.message === "BODY_TOO_LARGE";
+    sendJson(res, tooLarge ? 413 : 400, { error: tooLarge ? "payload_too_large" : "bad_request" });
+    return true;
+  }
   const decision = body.decision === "approve" ? "approve" : body.decision === "decline" ? "decline" : null;
   if (!/^[a-f0-9]{16}$/.test(id) || !decision) {
     sendJson(res, 400, { error: "bad_request", detail: "Ungültige Entscheidung." });

@@ -73,12 +73,14 @@ function sendJson(res: ServerResponse, status: number, payload: Record<string, u
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
   });
   res.end(body);
 }
 
 const ENV_KEY_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
 const PROVIDER_SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const SAFE_PROFILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 
 function normalizeFallbackList(raw: unknown): Array<{ provider: string; model: string }> {
   if (!Array.isArray(raw)) return [];
@@ -113,6 +115,10 @@ async function handlePocketFallback(
   }
 
   const profile = parsedUrl.searchParams.get("profile")?.trim() || "";
+  if (profile && !SAFE_PROFILE_RE.test(profile)) {
+    sendJson(res, 400, { error: "invalid_profile", detail: "Ungültiger Profilname." });
+    return;
+  }
   const upstreamHeaders: Record<string, string> = {
     Accept: "application/json",
     "User-Agent": "hermes-pocket-bff/0.1",

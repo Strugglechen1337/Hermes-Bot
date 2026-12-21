@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
@@ -111,9 +112,13 @@ export function changeMemory(
   fs.mkdirSync(backups, { recursive: true, mode: 0o700 });
   const stamp = new Date(opts.now ?? Date.now()).toISOString().replace(/[-:T]/g, "").slice(0, 14);
   if (raw) fs.writeFileSync(path.join(backups, `${profile}-${FILES[target]}-${stamp}`), raw, { mode: 0o600 });
-  const tmp = `${file}.pocket-tmp`;
-  fs.writeFileSync(tmp, serializeMemory(next), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  const tmp = `${file}.pocket-tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+  try {
+    fs.writeFileSync(tmp, serializeMemory(next), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } finally {
+    if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true });
+  }
   // keep the newest 30 backups per profile and file
   const prefix = `${profile}-${FILES[target]}-`;
   const old = fs.readdirSync(backups).filter((f) => f.startsWith(prefix)).sort();
@@ -122,7 +127,11 @@ export function changeMemory(
 }
 
 function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
   res.end(JSON.stringify(payload));
 }
 
@@ -132,14 +141,12 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
-    if (total > 16 * 1024) return {};
+    if (total > 16 * 1024) throw new Error("BODY_TOO_LARGE");
     chunks.push(buf);
   }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
+  if (chunks.length === 0) return {};
+  const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
 }
 
 /** GET ?profile= -> { memory: [...], user: [...] }; POST { profile, target, action: "remove"|"clear", text? } */
@@ -171,7 +178,14 @@ export async function handlePocketMemoryRoute(
     sendJson(res, 403, { error: "forbidden_origin" });
     return true;
   }
-  const body = await readJsonBody(req);
+  let body: Record<string, unknown>;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    const tooLarge = err instanceof Error && err.message === "BODY_TOO_LARGE";
+    sendJson(res, tooLarge ? 413 : 400, { error: tooLarge ? "payload_too_large" : "bad_request" });
+    return true;
+  }
   const profile = typeof body.profile === "string" ? body.profile.trim() : "";
   const target = body.target === "memory" || body.target === "user" ? body.target : null;
   const change: MemoryChange | null =

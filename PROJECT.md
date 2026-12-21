@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.50.0**
+Current Status: **v4.51.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.51.0** hardens `serveStaticSpa` with `realpathSync` + `path.relative` validation (`resolveStaticAssetPath`, closing sibling-prefix traversal such as `dist` → `dist-server`), adds `Referer` fallback verification to `isSameOriginRequest`, excludes private bots from global `/api/pocket/pages` and `/api/pocket/approvals` listings, blocks prototype keys and caps per-session reaction entries in `reactions.ts` and `checklists.ts`, validates `/api/pocket/fallback` profile names, and unifies unique atomic `.tmp` writes and `413` body limits across server stores.
 
 - **v4.50.0** clears answered (`approval.respond`) and cancelled (`approval.cancelled`) prompts from `wsBridge` pending replay state, extends `UnconfirmedSubmission` protection and per-room draft persistence to `GroupsView` (with incremental reconnect/wake catch-up that never blanks rendered history), resets `useOutbox` state on profile/privacy changes, clears all drafts on logout, and enforces 16 px mobile font sizing on sheet selects/textareas and Feed inputs to prevent iOS auto-zoom.
 

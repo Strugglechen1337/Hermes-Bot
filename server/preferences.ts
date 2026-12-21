@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
@@ -172,9 +173,13 @@ export function saveServerUiPreferences(
   const dir = getPushDataDir();
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const filePath = getPrefsPath();
-  const tmpPath = `${filePath}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), { mode: 0o600 });
-  fs.renameSync(tmpPath, filePath);
+  const tmpPath = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), { mode: 0o600 });
+    fs.renameSync(tmpPath, filePath);
+  } finally {
+    if (fs.existsSync(tmpPath)) fs.rmSync(tmpPath, { force: true });
+  }
   return next;
 }
 

@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.50.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.51.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.51.0
+
+- **BFF security & vault isolation:** Static asset serving verifies real relative paths (blocking sibling-prefix traversal and escaping symlinks), Same-Origin checks fall back to `Referer` when `Origin` is omitted, and global briefing/approval listings strictly exclude private bots.
+- **Collision-safe stores & bounds:** Reactions, checklists, approvals, UI preferences, and memory edits write via unique atomic temp files, reject prototype keys (`constructor`/`prototype`/`__proto__`), cap per-session reaction keys, and enforce early payload limits (`413`).
 
 ## What's new in 4.50.0
 

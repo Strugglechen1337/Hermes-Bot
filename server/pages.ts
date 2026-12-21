@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ServerConfig } from "./config.js";
-import { getPushDataDir, verifyHermesSession } from "./push.js";
+import { getPushDataDir, isBotPrivateOnServer, verifyHermesSession } from "./push.js";
 
 /**
  * Pocket Pages: bot-generated, self-contained HTML pages (e.g. daily briefings,
@@ -35,6 +35,7 @@ function sendJson(res: ServerResponse, status: number, payload: Record<string, u
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
   });
   res.end(JSON.stringify(payload));
 }
@@ -102,7 +103,7 @@ export async function handlePocketPagesRoute(
         .map((f) => f.slice(0, -5))
         .filter((id) => PAGE_ID_PATTERN.test(id))
         .map((id) => readMeta(id))
-        .filter((m): m is PocketPageMeta => m !== null)
+        .filter((m): m is PocketPageMeta => m !== null && (!m.bot || !isBotPrivateOnServer(m.bot)))
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, 50);
     } catch {

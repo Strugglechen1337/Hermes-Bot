@@ -1,4 +1,6 @@
+import fs from "node:fs";
 import type { IncomingMessage } from "node:http";
+import path from "node:path";
 
 /**
  * Strict allowlist of Hermes HTTP endpoints proxied by Hermes Pocket.
@@ -89,6 +91,37 @@ export function isAllowedHermesPath(method: string, pathname: string): boolean {
  * Enforces Same-Origin protection for mutating browser requests to the BFF.
  * Mirrors Hermes's own cookie_origin_is_allowed semantics before forwarding.
  */
+/**
+ * Resolves a URL pathname strictly inside `staticDir`, blocking both `..` traversal,
+ * sibling-prefix collisions (e.g. `dist` vs `dist-server`), and escaping symlinks.
+ */
+export function resolveStaticAssetPath(staticDir: string, rawPath: string): string | null {
+  if (!rawPath || rawPath.includes("\0") || rawPath.includes("\\")) return null;
+  let realStatic: string;
+  try {
+    realStatic = fs.realpathSync(staticDir);
+  } catch {
+    return null;
+  }
+  const relInput = rawPath.replace(/^\/+/, "") || "index.html";
+  const candidate = path.resolve(realStatic, relInput);
+  const rel = path.relative(realStatic, candidate);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+    return null;
+  }
+  try {
+    if (!fs.existsSync(candidate)) return null;
+    const realTarget = fs.realpathSync(candidate);
+    const realRel = path.relative(realStatic, realTarget);
+    if (!realRel || realRel.startsWith("..") || path.isAbsolute(realRel)) {
+      return null;
+    }
+    return fs.statSync(realTarget).isFile() ? realTarget : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isSameOriginRequest(req: IncomingMessage): boolean {
   const method = (req.method || "GET").toUpperCase();
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
@@ -101,19 +134,29 @@ export function isSameOriginRequest(req: IncomingMessage): boolean {
   }
 
   const origin = req.headers.origin;
+  const referer = req.headers.referer;
   const host = req.headers["x-forwarded-host"] || req.headers.host;
-  if (origin && host) {
-    try {
-      const originHost = new URL(origin).host.toLowerCase();
-      const expectedHost = String(Array.isArray(host) ? host[0] : host)
-        .split(",")[0]
-        .trim()
-        .toLowerCase();
-      if (originHost !== expectedHost) {
+  if (host) {
+    const expectedHost = String(Array.isArray(host) ? host[0] : host)
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    if (origin) {
+      try {
+        if (new URL(origin).host.toLowerCase() !== expectedHost) {
+          return false;
+        }
+      } catch {
         return false;
       }
-    } catch {
-      return false;
+    } else if (referer) {
+      try {
+        if (new URL(String(referer)).host.toLowerCase() !== expectedHost) {
+          return false;
+        }
+      } catch {
+        return false;
+      }
     }
   }
 

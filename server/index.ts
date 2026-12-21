@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { WebSocketServer } from "ws";
 import { resolveConfig, type ServerConfig } from "./config.js";
+import { resolveStaticAssetPath } from "./security.js";
 import { handleHermesHttpProxy } from "./proxy.js";
 import { startHermesPushWatcher } from "./pushWatcher.js";
 import { attachHermesWsBridge } from "./wsBridge.js";
@@ -62,12 +63,16 @@ function serveStaticSpa(
     res.end("Bad Request");
     return;
   }
-  const safeRelative = path.normalize(rawPath).replace(/^(\.\.(\/|\\|$))+/, "");
-  const candidate = path.join(staticDir, safeRelative === "/" ? "index.html" : safeRelative);
-
-  let targetFile = candidate;
   const isImmutableAsset = rawPath.startsWith("/assets/");
-  if (!targetFile.startsWith(staticDir) || !fs.existsSync(targetFile) || fs.statSync(targetFile).isDirectory()) {
+  const hasTraversalSegment = /(?:^|\/)\.\.(?:\/|$)/.test(rawPath) || rawPath.includes("\\") || rawPath.includes("\0");
+  if (hasTraversalSegment) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+    res.end("Not Found");
+    return;
+  }
+
+  let targetFile = resolveStaticAssetPath(staticDir, rawPath);
+  if (!targetFile) {
     // Never serve index.html for missing hashed /assets/* chunks — return 404 so
     // the PWA's vite:preloadError handler cleanly reloads the fresh bundle after deploys.
     if (isImmutableAsset) {
@@ -78,10 +83,10 @@ function serveStaticSpa(
       res.end("Not Found");
       return;
     }
-    targetFile = path.join(staticDir, "index.html");
+    targetFile = resolveStaticAssetPath(staticDir, "/index.html");
   }
 
-  if (!fs.existsSync(targetFile)) {
+  if (!targetFile) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Not Found");
     return;

@@ -6,6 +6,7 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHermesPocketServer } from "./index.js";
+import { setBotPrivateInPushStore } from "./push.js";
 
 describe("Hermes Pocket Pages BFF route", () => {
   let upstream: http.Server;
@@ -35,6 +36,23 @@ describe("Hermes Pocket Pages BFF route", () => {
       }),
       "utf8"
     );
+    fs.writeFileSync(
+      path.join(pagesDir, "private-note-20261126-f1e2d3.html"),
+      "<!doctype html><html><body><h1>Privat</h1></body></html>",
+      "utf8"
+    );
+    fs.writeFileSync(
+      path.join(pagesDir, "private-note-20261126-f1e2d3.json"),
+      JSON.stringify({
+        id: "private-note-20261126-f1e2d3",
+        title: "Private Notiz",
+        summary: "Nur im Tresor",
+        bot: "vault-bot",
+        createdAt: 1_764_190_000_000,
+      }),
+      "utf8"
+    );
+    setBotPrivateInPushStore("vault-bot", true);
 
     upstream = http.createServer((req, res) => {
       if (req.url === "/api/auth/me") {

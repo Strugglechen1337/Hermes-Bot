@@ -35,5 +35,9 @@ describe("server checklists", () => {
     const reloaded = getChecklist("einkauf-1");
     expect(reloaded?.title).toBe("Einkaufsliste");
     expect(reloaded?.items[1].checked).toBe(true);
+
+    // Prototype keys never resolve to Object.prototype properties
+    expect(getChecklist("constructor")).toBeNull();
+    expect(getChecklist("prototype")).toBeNull();
   });
 });

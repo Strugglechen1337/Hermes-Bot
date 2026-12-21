@@ -1,9 +1,13 @@
+import fs from "node:fs";
 import type { IncomingMessage } from "node:http";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   adaptSetCookieHeader,
   isAllowedHermesPath,
   isSameOriginRequest,
+  resolveStaticAssetPath,
 } from "./security.js";
 
 describe("isAllowedHermesPath", () => {
@@ -84,6 +88,41 @@ describe("isSameOriginRequest", () => {
         },
       } as unknown as IncomingMessage)
     ).toBe(false);
+
+    // Also blocks cross-origin Referer when Origin header is omitted
+    expect(
+      isSameOriginRequest({
+        method: "POST",
+        headers: {
+          host: "hermes.local:9135",
+          referer: "https://evil.example/page",
+        },
+      } as unknown as IncomingMessage)
+    ).toBe(false);
+  });
+});
+
+describe("resolveStaticAssetPath", () => {
+  it("serves files inside staticDir and blocks sibling-prefix traversal (dist -> dist-server)", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "hp-static-sec-"));
+    try {
+      const distDir = path.join(root, "dist");
+      const siblingDir = path.join(root, "dist-server");
+      fs.mkdirSync(path.join(distDir, "assets"), { recursive: true });
+      fs.mkdirSync(siblingDir, { recursive: true });
+      fs.writeFileSync(path.join(distDir, "index.html"), "<html></html>");
+      fs.writeFileSync(path.join(distDir, "assets", "app.js"), "console.log(1);");
+      fs.writeFileSync(path.join(siblingDir, "secret.js"), "secret");
+
+      expect(resolveStaticAssetPath(distDir, "/")).toBe(fs.realpathSync(path.join(distDir, "index.html")));
+      expect(resolveStaticAssetPath(distDir, "/assets/app.js")).toBe(
+        fs.realpathSync(path.join(distDir, "assets", "app.js"))
+      );
+      expect(resolveStaticAssetPath(distDir, "/a/../../dist-server/secret.js")).toBeNull();
+      expect(resolveStaticAssetPath(distDir, "/../dist-server/secret.js")).toBeNull();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

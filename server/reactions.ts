@@ -1,4 +1,5 @@
 import { ALL_REACTIONS } from "../shared/reactionEmojis.js";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
@@ -40,24 +41,30 @@ function saveAll(data: ReactionsFile): void {
   const dir = getPushDataDir();
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const filePath = getReactionsPath();
-  const tmpPath = `${filePath}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), { mode: 0o600 });
-  fs.renameSync(tmpPath, filePath);
-}
-
-export function getSessionReactions(sessionId: string): Record<string, string[]> {
-  if (!SESSION_KEY_RE.test(sessionId)) return {};
-  return loadAll()[sessionId] || {};
+  const tmpPath = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), { mode: 0o600 });
+    fs.renameSync(tmpPath, filePath);
+  } finally {
+    if (fs.existsSync(tmpPath)) fs.rmSync(tmpPath, { force: true });
+  }
 }
 
 const FORBIDDEN_MSG_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const MAX_MESSAGES_PER_SESSION = 500;
+
+export function getSessionReactions(sessionId: string): Record<string, string[]> {
+  if (!SESSION_KEY_RE.test(sessionId) || FORBIDDEN_MSG_KEYS.has(sessionId)) return {};
+  const all = loadAll();
+  return Object.hasOwn(all, sessionId) ? all[sessionId] || {} : {};
+}
 
 export function toggleReaction(
   sessionId: string,
   msgKey: string,
   emoji: string
 ): Record<string, string[]> {
-  if (!SESSION_KEY_RE.test(sessionId)) return {};
+  if (!SESSION_KEY_RE.test(sessionId) || FORBIDDEN_MSG_KEYS.has(sessionId)) return {};
   const cleanKey = msgKey.trim().slice(0, 128);
   const cleanEmoji = emoji.trim();
   if (!cleanKey || FORBIDDEN_MSG_KEYS.has(cleanKey) || !ALLOWED_EMOJIS.has(cleanEmoji)) {
@@ -65,14 +72,21 @@ export function toggleReaction(
   }
 
   const all = loadAll();
-  const sess = { ...(all[sessionId] || {}) };
-  const current = Array.isArray(sess[cleanKey]) ? sess[cleanKey] : [];
+  const existingSess = Object.hasOwn(all, sessionId) ? all[sessionId] : undefined;
+  const sess: Record<string, string[]> = existingSess && typeof existingSess === "object" ? { ...existingSess } : {};
+  const current = Object.hasOwn(sess, cleanKey) && Array.isArray(sess[cleanKey]) ? sess[cleanKey] : [];
   const next = current.includes(cleanEmoji)
     ? current.filter((e) => e !== cleanEmoji)
     : [...current, cleanEmoji];
 
   if (next.length > 0) {
     sess[cleanKey] = next;
+    const msgKeys = Object.keys(sess);
+    if (msgKeys.length > MAX_MESSAGES_PER_SESSION) {
+      for (const oldMsgKey of msgKeys.slice(0, msgKeys.length - MAX_MESSAGES_PER_SESSION)) {
+        delete sess[oldMsgKey];
+      }
+    }
   } else {
     delete sess[cleanKey];
   }
@@ -144,7 +158,7 @@ export async function handlePocketReactionsRoute(
     sendJson(res, 400, { error: "invalid_session" });
     return true;
   }
-  if (!SESSION_KEY_RE.test(sessionId)) {
+  if (!SESSION_KEY_RE.test(sessionId) || FORBIDDEN_MSG_KEYS.has(sessionId)) {
     sendJson(res, 400, { error: "invalid_session" });
     return true;
   }
