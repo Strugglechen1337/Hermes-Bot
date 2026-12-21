@@ -2257,12 +2257,13 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: visible;
 }
 
 .tabbar-badge {
   position: absolute;
-  top: -5px;
-  right: -10px;
+  top: -6px;
+  right: -11px;
   min-width: 17px;
   height: 17px;
   padding: 0 4px;
@@ -2277,6 +2278,8 @@ a {
   justify-content: center;
   border: 2px solid #181a21;
   box-shadow: 0 2px 8px rgba(245, 158, 11, 0.45);
+  z-index: 2;
+  overflow: visible;
 }
 
 .glass-circle-btn {
@@ -6538,10 +6541,10 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   min-height: 46px;
   padding: 4px 2px;
   border-radius: 22px;
-  overflow: hidden;
+  overflow: visible;
 }
 
-.tabbar-item span {
+.tabbar-item > span:not(.tabbar-icon-wrap) {
   font-size: 0.67rem;
   font-weight: 600;
   max-width: 100%;
