@@ -6531,8 +6531,11 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .chat-skeleton-head {
   display: flex;
   align-items: center;
+  justify-content: center; /* like the chat's centered title pill: no jump when the chat appears */
   gap: 10px;
   min-height: 40px;
+  padding: 0 56px;
+  min-width: 0;
 }
 .chat-skeleton-avatar {
   width: 36px;

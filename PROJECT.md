@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.55.1**
+Current Status: **v4.55.2**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.55.2** centers the `ChatSkeleton` title like the chat's title pill, so the name does not jump when the chat appears. Visual check at 375 px with invented sample data (local mock of the BFF + WebSocket, not in the repo): Heute, Bots, Feed, Gruppen, Routinen, direct chat (markdown, table, long link, long own message, hand-off card, action row, composer), chat menu, Zentrale, Pakete, Konto & Verbindung, bot settings and the skeleton. No overlaps or overflow found; long names are truncated with an ellipsis. Note for testers: a hand-off from an earlier round stays `Status offen` without live state on purpose (`bot_delivery.list` is only asked for the current round).
 
 - **v4.55.1** pauses the remaining polls while the app is hidden (shared-browser page in the chat, feed curation, tasks sheet; the MCP OAuth poll and the WebSocket ping keep running on purpose). Smooth in-chat jumps respect `prefers-reduced-motion`. `prefers-reduced-transparency: reduce` swaps glass blur for solid surfaces. 29 CSS rules for 17 class names no longer used anywhere were removed (−3.5 KB). Not done on purpose: `content-visibility` for message rows, because older messages prepend with height-based scroll restore and unrendered rows would only have an estimated height (scroll jumps). All 15 blur uses sit on fixed, sticky or transient layers and stay as designed.
 
