@@ -57,10 +57,18 @@ const BLOCKED_SEGMENTS = new Set([
   "memories",
   "cron",
   "pairing",
+  // v4.58.4: copies of auth.json and config live here (pre-update snapshots).
+  "state-snapshots",
 ]);
 
 const BLOCKED_BASENAME_RE =
   /^(?:\.env(?:\..*)?|config\.ya?ml|profile\.ya?ml|state\.db.*|projects\.db.*|auth.*|log_hash_salt|.*\.key|.*\.pem|.*\.sqlite.*|.*\.db.*|.*\.lock)$/i;
+
+/**
+ * v4.58.4: login material anywhere in the name, e.g. `google_token.json`, `google_client_secret.json`,
+ * `nous_auth.json`, `oauth_pending.json`. A bot's `MEDIA:` line must never put these on screen.
+ */
+const SECRET_NAME_RE = /(?:token|secret|credential|passw|oauth|cookie|(?:^|[._-])auth(?:[._-]|$)|api[._-]?key|private[._-]?key)/i;
 
 function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
   res.writeHead(status, {
@@ -132,7 +140,7 @@ export function resolveSafeMediaFile(
   }
 
   const filename = path.basename(realPath);
-  if (BLOCKED_BASENAME_RE.test(filename)) {
+  if (BLOCKED_BASENAME_RE.test(filename) || SECRET_NAME_RE.test(filename)) {
     return { ok: false, status: 403, error: "forbidden_file" };
   }
 

@@ -55,6 +55,32 @@ describe("resolveSafeMediaFile", () => {
     expect(resolveSafeMediaFile("relative/file.png", { hermesHome }).ok).toBe(false);
   });
 
+  it("blocks login material by name anywhere in the Hermes home, but not ordinary files", () => {
+    const hermesHome = makeTempHermesHome();
+    const shared = path.join(hermesHome, "shared");
+    const snapshots = path.join(hermesHome, "state-snapshots", "20261209-pre-update");
+    fs.mkdirSync(shared, { recursive: true });
+    fs.mkdirSync(snapshots, { recursive: true });
+    const blocked = [
+      path.join(hermesHome, "google_token.json"),
+      path.join(hermesHome, "google_client_secret.json"),
+      path.join(hermesHome, "google_oauth_pending.json"),
+      path.join(shared, "nous_auth.json"),
+      path.join(shared, "credentials.json"),
+      path.join(shared, "passwoerter.txt"),
+      path.join(snapshots, "notes.md"),
+    ];
+    for (const file of blocked) {
+      fs.writeFileSync(file, "{}\n");
+      expect(resolveSafeMediaFile(file, { hermesHome }).ok, path.basename(file)).toBe(false);
+    }
+    const allowed = [path.join(shared, "foto-markt.png"), path.join(shared, "einkaufsliste.md")];
+    for (const file of allowed) {
+      fs.writeFileSync(file, "x");
+      expect(resolveSafeMediaFile(file, { hermesHome }).ok, path.basename(file)).toBe(true);
+    }
+  });
+
   it("forces attachment disposition on HTML/SVG files so scripts never execute on origin", () => {
     const hermesHome = makeTempHermesHome();
     const outDir = path.join(hermesHome, "profiles", "anna-coding", "workspace");

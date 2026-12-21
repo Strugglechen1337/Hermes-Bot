@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.58.3**
+Current Status: **v4.58.4**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.58.4** Security: server review (auth on every route, path checks, SSRF guard, SQL quoting, sandboxed pages/files all fine); media route now also refuses login material by name (token/secret/credential/oauth/_auth_ etc.) and the state-snapshots folder.
 
 - **v4.58.3** Keyboard: shared useModalDialog hook (Escape closes only the topmost dialog, focus moves in and back, Tab stays inside) for Sheet, image/avatar/group-picture lightboxes, gallery and page viewer; on desktop a chat opened from the keyboard focuses the composer.
 

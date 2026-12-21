@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.58.4 (Claude, 21.12.2026)
+
+Sicherheit: Server-Review. In Ordnung: Anmeldung auf jeder Route, Pfadprüfungen, Schutz der Link-Vorschau vor internen Adressen, SQL-Maskierung, Sandbox für Bot-Seiten und geteilte Dateien. Behoben: Die Medienroute hätte Zugangsdateien im Bot-Ordner ausgeliefert, etwa google_token.json, google_client_secret.json oder shared/nous_auth.json, nur für Angemeldete. Jetzt werden Namen mit token/secret/credential/oauth/_auth_ usw. abgelehnt, ebenso der Ordner state-snapshots.
+
 ## Nachtrag v4.58.3 (Claude, 21.12.2026)
 
 Tastatur: gemeinsamer Hook useModalDialog – Escape schließt nur den obersten Dialog, Fokus wandert hinein und zurück, Tab bleibt im Dialog. Gilt für alle Blätter (Sheet), Bild-/Profilbild-/Gruppenbild-Ansicht, Medien-Galerie und Seitenansicht. Am Desktop springt ein per Tastatur geöffneter Chat ins Eingabefeld. Geprüft mit Beispieldaten: echtes Foto im Chat (inline + vergrößern), Menü nach langem Drücken in Chat und Gruppe, Hover, Blätter.
