@@ -93,6 +93,7 @@ import {
 } from "./lib/approvalPolicy";
 import { fetchBotAvatar, loadCachedAvatars, saveCachedAvatars } from "./lib/avatarStore";
 import { clearChatCache } from "./lib/chatCache";
+import { clearAllDrafts } from "./lib/draftStore";
 import { getBotVisual } from "./lib/botTheme";
 import { toTimestampMs } from "./lib/format";
 import {
@@ -1754,6 +1755,7 @@ export const App: React.FC = () => {
       setAvatars({});
       saveCachedAvatars({});
       clearChatCache();
+      clearAllDrafts();
       clearPrefetchedChats();
       stopSpeaking();
       setRecentByProfile({});

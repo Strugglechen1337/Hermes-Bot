@@ -20,6 +20,8 @@ type ServerRequestListener = (req: HermesServerRequest) => void;
 /** Transport closed after send, before a response. The gateway may already be acting. */
 export class UnconfirmedSubmission extends Error {}
 
+const UNCONFIRMED_ON_DROP_METHODS = new Set(["prompt.submit", "groups.send"]);
+
 interface PendingRpc {
   method: string;
   resolve: (value: unknown) => void;
@@ -175,7 +177,9 @@ export class HermesWsClient {
   private rejectAllPending(reason: string): void {
     for (const [, entry] of this.pending) {
       clearTimeout(entry.timer);
-      entry.reject(entry.method === "prompt.submit" ? new UnconfirmedSubmission(reason) : new Error(reason));
+      entry.reject(
+        UNCONFIRMED_ON_DROP_METHODS.has(entry.method) ? new UnconfirmedSubmission(reason) : new Error(reason)
+      );
     }
     this.pending.clear();
   }
@@ -377,7 +381,7 @@ export class HermesWsClient {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         const message = `Zeitüberschreitung bei ${method}`;
-        reject(method === "prompt.submit" ? new UnconfirmedSubmission(message) : new Error(message));
+        reject(UNCONFIRMED_ON_DROP_METHODS.has(method) ? new UnconfirmedSubmission(message) : new Error(message));
       }, timeoutMs);
 
       this.pending.set(id, {

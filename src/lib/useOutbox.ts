@@ -31,6 +31,19 @@ export function useOutbox(
   const [busy, setBusy] = useState("");
   const lock = useRef("");
   const persisted = useRef(!privateBot);
+  const activeKeyRef = useRef(`${profile}\0${privateBot ? "1" : "0"}`);
+  useEffect(() => {
+    const nextKey = `${profile}\0${privateBot ? "1" : "0"}`;
+    if (activeKeyRef.current === nextKey) return;
+    activeKeyRef.current = nextKey;
+    lock.current = "";
+    setBusy("");
+    persisted.current = !privateBot;
+    setVolatile(privateBot);
+    const loaded = loadOfflineQueue(profile, privateBot);
+    latest.current = loaded;
+    setItems(loaded);
+  }, [profile, privateBot]);
   useEffect(() => {
     if (privateBot) return;
     const sync = (event: StorageEvent) => {

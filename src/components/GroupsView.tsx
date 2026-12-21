@@ -41,7 +41,8 @@ import {
   saveGroupAvatar,
   useGroupAvatars,
 } from "../lib/groupAvatars";
-import { hermesWs, type WsConnectionState } from "../lib/hermesWs";
+import { hermesWs, UnconfirmedSubmission, type WsConnectionState } from "../lib/hermesWs";
+import { loadGroupDraft, saveGroupDraft } from "../lib/draftStore";
 import {
   extractBotReactions,
   extractPackageCards,
@@ -524,8 +525,12 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [roomState, setRoomState] = useState<HermesRoomState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => loadGroupDraft(room.room_id));
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    saveGroupDraft(room.room_id, input);
+  }, [room.room_id, input]);
 
   const [showContextSheet, setShowContextSheet] = useState(false);
   const [purpose, setPurpose] = useState("");
@@ -604,6 +609,14 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     return () => {
       mountedRef.current = false;
       stopDictation();
+      if (burstTimerRef.current !== null) {
+        window.clearTimeout(burstTimerRef.current);
+        burstTimerRef.current = null;
+      }
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
     };
   }, [stopDictation]);
 
@@ -890,15 +903,38 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     [onMarkGroupRead, room.room_id, scrollToBottomWithSettle, wsState]
   );
 
+  const loadedRoomIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    cursorRef.current = 0;
-    userHasScrolledRef.current = false;
-    lastUserScrollAtRef.current = 0;
-    isNearBottomRef.current = true;
-    cancelPendingScrollSettle();
-    setLoading(true);
-    void syncRoom(false);
-  }, [cancelPendingScrollSettle, syncRoom]);
+    const isDifferentRoom = loadedRoomIdRef.current !== room.room_id;
+    if (isDifferentRoom) {
+      loadedRoomIdRef.current = room.room_id;
+      cursorRef.current = 0;
+      userHasScrolledRef.current = false;
+      lastUserScrollAtRef.current = 0;
+      isNearBottomRef.current = true;
+      cancelPendingScrollSettle();
+      setInput(loadGroupDraft(room.room_id));
+      setLoading(true);
+      void syncRoom(false);
+      return;
+    }
+    if (wsState === "connected") {
+      // Catch up incrementally after a brief WebSocket drop without blanking rendered messages
+      void syncRoom(cursorRef.current > 0);
+    }
+  }, [room.room_id, wsState, cancelPendingScrollSettle, syncRoom]);
+
+  // Catch up immediately when returning to the app from iOS lockscreen / background
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && wsState === "connected") {
+        void syncRoom(cursorRef.current > 0);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [syncRoom, wsState]);
 
   useEffect(() => {
     return hermesWs.onEvent((ev) => {
@@ -945,9 +981,11 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     const rawText = (textareaRef.current?.value ?? input).trim();
     if (!rawText || wsState !== "connected") return;
     const text = replyTo ? `> ${replyTo.author}: ${replyTo.excerpt}\n\n${rawText}` : rawText;
+    const previousReply = replyTo;
     setSending(true);
     setError(null);
     setInput("");
+    saveGroupDraft(room.room_id, "");
     setReplyTo(null);
     if (textareaRef.current) {
       textareaRef.current.value = "";
@@ -966,8 +1004,19 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
       });
       await syncRoom(true);
     } catch (err) {
+      const unconfirmed = err instanceof UnconfirmedSubmission;
       setInput(rawText);
-      setError(err instanceof Error ? err.message : "Gruppennachricht fehlgeschlagen.");
+      if (previousReply) setReplyTo(previousReply);
+      setError(
+        unconfirmed
+          ? "Versand nicht bestätigt – die Gruppe arbeitet eventuell bereits. Bitte Verlauf prüfen, bevor du erneut sendest."
+          : err instanceof Error
+            ? err.message
+            : "Gruppennachricht fehlgeschlagen."
+      );
+      if (unconfirmed && wsState === "connected") {
+        void syncRoom(true);
+      }
     } finally {
       setSending(false);
     }
@@ -1034,6 +1083,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
         room_id: room.room_id,
         cancel_id: randomClientId("disband"),
       });
+      saveGroupDraft(room.room_id, "");
       setConfirmDisband(false);
       onDisbanded();
     } catch (err) {
@@ -1251,7 +1301,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           </div>
         )}
 
-        {loading ? (
+        {loading && visibleEvents.length === 0 ? (
           <div className="empty-state">
             <p>Lade Gruppennachrichten…</p>
           </div>

@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.49.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.50.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.50.0
+
+- **Stabilere Gruppenchats & Entwürfe:** Gruppenräume speichern Entwürfe über Tab-Wechsel und Verbindungsabbrüche hinweg, synchronisieren nach kurzen Netzwechseln oder beim Entsperren inkrementell ohne leeren Ladebildschirm und warnen bei unbestätigtem Versand (inkl. erhaltenem Antwort-Zitat) vor doppelten Bot-Runden.
+- **Reconnect- & iOS-Feinschliff:** Bereits beantwortete oder abgebrochene Freigaben erscheinen nach einem mobilen Reconnect nicht erneut, die Offline-Warteschlange trennt Profile sauber und alle Auswahl-/Textfelder in Menüs sowie das Feed-Wunschfeld nutzen auf kleinen Bildschirmen 16 px gegen ungewollten iOS-Safari-Zoom.
 
 ## Neu in 4.49.0
 

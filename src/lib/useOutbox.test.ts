@@ -79,3 +79,21 @@ it("keeps the send timer running across unrelated cross-tab storage events", asy
   await act(async () => { await vi.advanceTimersByTimeAsync(150); });
   expect(send.current).toHaveBeenCalledOnce();
 });
+it("reloads and isolates outbox items when switching profiles or entering a private bot", () => {
+  saveOfflineQueue("alpha", [item]);
+  saveOfflineQueue("beta", [{ ...item, id: "sub-2", text: "beta-msg" }]);
+  const send = { current: vi.fn(async () => {}) };
+  const hook = renderHook(
+    ({ profile, priv }) => useOutbox(profile, priv, "a", false, send),
+    { initialProps: { profile: "alpha", priv: false } },
+  );
+  expect(hook.result.current.items.map((i) => i.id)).toEqual(["sub-1"]);
+  expect(hook.result.current.volatile).toBe(false);
+
+  hook.rerender({ profile: "beta", priv: false });
+  expect(hook.result.current.items.map((i) => i.id)).toEqual(["sub-2"]);
+
+  hook.rerender({ profile: "secret", priv: true });
+  expect(hook.result.current.items).toEqual([]);
+  expect(hook.result.current.volatile).toBe(true);
+});

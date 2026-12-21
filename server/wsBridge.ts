@@ -199,9 +199,16 @@ function attachClient(bridge: Bridge, clientWs: WebSocket) {
     if (frame && frame.method === "prompt.submit") {
       bridge.busySince = Date.now();
     }
-    if (frame && frame.method === "clarify.respond") {
+    if (frame && (frame.method === "clarify.respond" || frame.method === "approval.respond")) {
+      const kindPrefix = frame.method.startsWith("approval") ? "approval" : "clarify";
+      const fParams = frame.params && typeof frame.params === "object" ? (frame.params as Record<string, unknown>) : null;
+      const promptId = fParams?.prompt_id !== undefined && fParams?.prompt_id !== null ? String(fParams.prompt_id).trim() : "";
       for (const [reqId, raw] of bridge.pendingRequests.entries()) {
-        if (raw.includes('"clarify')) {
+        if (promptId && (reqId === promptId || reqId.endsWith(`:${promptId}`) || raw.includes(`"${promptId}"`))) {
+          bridge.pendingRequests.delete(reqId);
+        } else if (!promptId && raw.includes(`"${kindPrefix}`)) {
+          bridge.pendingRequests.delete(reqId);
+        } else if (kindPrefix === "clarify" && raw.includes('"clarify')) {
           bridge.pendingRequests.delete(reqId);
         }
       }
@@ -412,6 +419,7 @@ export function attachHermesWsBridge(
           }
           if (
             eventType === "approval.settled" ||
+            eventType === "approval.cancelled" ||
             eventType === "clarify.settled" ||
             eventType === "vault.settled"
           ) {

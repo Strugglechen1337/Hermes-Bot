@@ -72,8 +72,10 @@ it("distinguishes a dropped acknowledgement from a send that never started", asy
 it("treats a timed out submit as unconfirmed but keeps other RPC errors separate", async () => {
   Socket.sockets[0].open();
   const submit = client.call("prompt.submit", {}, 100);
+  const groupSend = client.call("groups.send", {}, 100);
   const ping = client.call("gateway.ping", {}, 100);
   vi.advanceTimersByTime(101);
   await expect(submit).rejects.toBeInstanceOf(UnconfirmedSubmission);
+  await expect(groupSend).rejects.toBeInstanceOf(UnconfirmedSubmission);
   await expect(ping).rejects.not.toBeInstanceOf(UnconfirmedSubmission);
 });

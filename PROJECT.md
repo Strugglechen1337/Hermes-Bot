@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.49.0**
+Current Status: **v4.50.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.50.0** clears answered (`approval.respond`) and cancelled (`approval.cancelled`) prompts from `wsBridge` pending replay state, extends `UnconfirmedSubmission` protection and per-room draft persistence to `GroupsView` (with incremental reconnect/wake catch-up that never blanks rendered history), resets `useOutbox` state on profile/privacy changes, clears all drafts on logout, and enforces 16 px mobile font sizing on sheet selects/textareas and Feed inputs to prevent iOS auto-zoom.
 
 - **v4.49.0** releases unreferenced attachment `blob:` previews once persisted history replaces optimistic bubbles, zeroes temporary and PDF page canvases on close, clears `<audio>`/`<video>` decoder sources and closed media-gallery state, and purges prefetched chats on vault lock and logout. `/api/pocket/push/notify` deduplicates ordinary client-reported replies against `pushWatcher`, `DirectChatView` skips silent/reaction replies and tags approval/secret/clarify prompts separately from quiet-mode chat tags, and `sw.js` suppresses duplicate ordinary OS banners when a window client is already visible while also clearing read group notifications.
 

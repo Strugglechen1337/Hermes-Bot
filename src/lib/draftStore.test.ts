@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadAllBotDrafts, loadBotDraft, saveBotDraft } from "./draftStore";
+import {
+  clearAllDrafts,
+  loadAllBotDrafts,
+  loadBotDraft,
+  loadGroupDraft,
+  saveBotDraft,
+  saveGroupDraft,
+} from "./draftStore";
 
 describe("draftStore", () => {
   beforeEach(() => {
@@ -24,5 +31,17 @@ describe("draftStore", () => {
     expect(loadAllBotDrafts()).toEqual({
       "anna-coding": "Erstelle ein neues Icon",
     });
+  });
+
+  it("persists per-group room drafts separately from bot drafts and clears all drafts on logout", () => {
+    saveBotDraft("alpha-bot", "Bot-Entwurf");
+    saveGroupDraft("room-team", "Gruppen-Entwurf");
+
+    expect(loadGroupDraft("room-team")).toBe("Gruppen-Entwurf");
+    expect(loadAllBotDrafts()).toEqual({ "alpha-bot": "Bot-Entwurf" });
+
+    clearAllDrafts();
+    expect(loadBotDraft("alpha-bot")).toBe("");
+    expect(loadGroupDraft("room-team")).toBe("");
   });
 });

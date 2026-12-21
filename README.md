@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.49.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.50.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.50.0
+
+- **Steadier group chats & drafts:** Group rooms keep typed drafts across tab switches and disconnects, catch up incrementally on brief WebSocket reconnects or screen wake without blanking rendered messages, and pause unconfirmed sends (preserving quote replies) so bots are not triggered twice.
+- **Reconnect & iOS polish:** Answered or cancelled in-chat approvals no longer replay after a mobile reconnect, the offline outbox isolates state cleanly across profile changes, and sheet selects/textareas and Feed wish inputs enforce 16 px on small screens to prevent iOS Safari auto-zoom.
 
 ## What's new in 4.49.0
 

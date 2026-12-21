@@ -174,4 +174,50 @@ describe("wsBridge hold while a Hermes request is unanswered", () => {
     await waitFor(() => upstreamClosed === 1);
     expect(heldBridgeCount()).toBe(0);
   });
+
+  it("clears pending interactive approvals on approval.respond and approval.cancelled so they do not replay", async () => {
+    const first = await connectClient();
+    await waitFor(() => upstreamSockets.length === 1);
+
+    // 1. Approval event answered via approval.respond -> no hold on disconnect
+    upstreamSockets[0].send(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "event",
+        params: { type: "approval.request", payload: { prompt_id: "appr-1", description: "Test" } },
+      })
+    );
+    await waitFor(() => first.messages.length === 1);
+    first.ws.send(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: "hp-2",
+        method: "approval.respond",
+        params: { prompt_id: "appr-1", choice: "once" },
+      })
+    );
+    await waitFor(() => upstreamReceived.some((m) => m.includes("approval.respond")));
+
+    // 2. Second approval arrives and is cancelled by upstream -> also cleared
+    upstreamSockets[0].send(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "event",
+        params: { type: "approval.requested", payload: { prompt_id: "appr-2", description: "Cancel me" } },
+      })
+    );
+    await waitFor(() => first.messages.length === 2);
+    upstreamSockets[0].send(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "event",
+        params: { type: "approval.cancelled", payload: { prompt_id: "appr-2" } },
+      })
+    );
+    await waitFor(() => first.messages.length === 3);
+
+    first.ws.close(1000, "client_closed");
+    await waitFor(() => upstreamClosed === 1);
+    expect(heldBridgeCount()).toBe(0);
+  });
 });

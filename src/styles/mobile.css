@@ -53,7 +53,7 @@
 @media (max-width: 540px) {
   .chat-messages-inner { gap: 8px; }
   .msg-row:is(.user,.assistant) .msg-bubble { padding: 10px 12px; }
-  .search-input, .today-search input, .sheet input.input, .sheet textarea.input, .work-search { font-size: 16px; }
+  .search-input, .today-search input, .sheet input.input, .sheet textarea.input, .sheet textarea.textarea, .sheet select.select, .sheet select.input, .feed-wish-input, .work-search { font-size: 16px; }
   .kb-open .composer-input { max-height: min(112px, 30dvh); }
   .sheet .settings-section-head { gap: 9px; padding-inline: 12px; }
 }
