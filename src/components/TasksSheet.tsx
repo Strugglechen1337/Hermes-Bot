@@ -43,6 +43,7 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({
   avatars,
   onOpenBot,
 }) => {
+  const [retry, setRetry] = useState(0);
   const [report, setReport] = useState(false);
   const close = () => {
     setReport(false);
@@ -91,7 +92,7 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({
       document.removeEventListener("visibilitychange", refresh);
       cancelled = true;
     };
-  }, [open]);
+  }, [open, retry]);
 
   const byName = useMemo(
     () => new Map(profiles.map((p) => [p.name, p])),
@@ -170,7 +171,7 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({
   const highlights = notableRuns(todayRuns, todayRuns.length).sort(
     (a, b) => Number(b.outcome === "failed") - Number(a.outcome === "failed"),
   );
-  const limit = Math.max(3, counts.failed);
+  const limit = counts.failed;
   const renderRun = (r: TodayRunDto) => {
     const profile = byName.get(r.bot)!;
     const visual = getBotVisual(profile);
@@ -215,7 +216,7 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({
       </div>
 
       {todayError ? (
-        <p className="settings-hint">Tagesbericht zurzeit nicht verfügbar.</p>
+        <div role="alert">Tagesbericht zurzeit nicht verfügbar. <button className="btn sm" onClick={() => {setTodayError(false); setToday(null); setRetry(n => n + 1);}}>Erneut laden</button></div>
       ) : today === null ? (
         <p role="status">Lädt …</p>
       ) : (
@@ -226,7 +227,7 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({
           </div>
           {highlights.length > limit && (
             <details>
-              <summary>Weitere Meldungen · {highlights.length - limit}</summary>
+              <summary>Meldungen · {highlights.length - limit}</summary>
               <div className="task-list">
                 {highlights.slice(limit).map(renderRun)}
               </div>
@@ -369,7 +370,7 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({
           >
             <CalendarClock size={19} />
             <span>
-              Tagesbericht
+              {counts.failed ? "Tagesbericht · Bitte prüfen" : "Tagesbericht"}
               <small className={counts.failed ? "day-failure" : ""}>
                 {daily}
               </small>

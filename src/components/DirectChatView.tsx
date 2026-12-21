@@ -1,3 +1,4 @@
+import { readPref } from "../lib/localOptions";
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {ChatActions,type ChatAction as Tile} from "./ChatActions";
 import { ChatBackground } from "./ChatBackground";
@@ -763,6 +764,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, []);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
   const [showBotRoutines, setShowBotRoutines] = useState(false);
+  const [foldLong] = useState(() => readPref("fold") === "1");
   const [inChatSearchOpen, setInChatSearchOpen] = useState(false);
   const [inChatSearchQuery, setInChatSearchQuery] = useState("");
   const [activeMatchPos, setActiveMatchPos] = useState(0);
@@ -3674,6 +3676,19 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                             const proseText = stripSecretRequestTag(displayRawContent);
                             const dealList = msg.role === "assistant" ? extractProductDeals(msg.content) : [];
                             if (dealList.length === 0 || !containsLinkCardList(proseText)) {
+                              if (foldLong && msg.role === "assistant" && !msg.streaming && !msg.error &&
+                                  !inChatSearchOpen && proseText.length > 1500 && !dealList.length) {
+                                return (
+                                  <details className="long-answer">
+                                    <summary>
+                                      <span>{proseText.slice(0, 180).trim()}…</span>
+                                      <strong>Antwort anzeigen</strong><b>Antwort einklappen</b>
+                                    </summary>
+                                    <SafeMarkdown text={proseText} onBuyLink={buyFromLink}
+                                      buyDisabled={isStreaming || wsState !== "connected"} />
+                                  </details>
+                                );
+                              }
                               return (
                                 <SafeMarkdown
                                   text={proseText}

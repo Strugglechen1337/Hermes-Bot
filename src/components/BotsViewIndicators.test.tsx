@@ -110,6 +110,27 @@ describe("BotsView unread indicators and Chief showcase", () => {
     } finally {api.mockRestore();}
   });
 
+  it("reveals actions only on a horizontal swipe without hiding the bot", () => {
+    const hide = vi.fn();
+    render(<BotsView profiles={[makeProfile("nova", "Nova")]} avatars={{}} loading={false}
+      error={null} wsState="connected" selectedBotName={null} onSelectBot={vi.fn()}
+      onRefreshProfiles={vi.fn()} onAvatarChange={vi.fn()} onToggleHideProfile={hide}
+      pendingBots={["nova"]} />);
+    const row = screen.getByText("Wartet auf Freigabe");
+    const swipe = (x: number, y: number) => {
+      fireEvent.touchStart(row, { touches: [{ clientX: 220, clientY: 100 }] });
+      fireEvent.touchEnd(row, { touches: [], changedTouches: [{ clientX: x, clientY: y }] });
+    };
+    swipe(160, 200);
+    expect(screen.queryByText("Anheften")).toBeNull();
+    swipe(110, 108);
+    expect(screen.getByText("Anheften")).toBeVisible();
+    expect(screen.getByText("Ausblenden")).toBeVisible();
+    expect(hide).not.toHaveBeenCalled();
+    swipe(300, 103);
+    expect(screen.queryByText("Ausblenden")).toBeNull();
+  });
+
   function openNova() {
     const refresh = vi.fn();
     render(<BotsView profiles={[makeProfile("nova", "Nova")]} avatars={{}} loading={false}

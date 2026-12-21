@@ -46,12 +46,14 @@ it("keeps details off the landing page and puts older failures first in the repo
   expect(screen.queryByText("Modelle & Gedächtnis")).toBeNull();
   fireEvent.click(screen.getByText("Aufgaben"));
   expect(tasks).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByText("Tagesbericht"));
+  fireEvent.click(screen.getByText("Tagesbericht · Bitte prüfen"));
   const sheet = screen.getByRole("dialog");
   expect(within(sheet).getAllByRole("button")[1].textContent).toContain(
     "Run 0",
   );
-  expect(within(sheet).getByText("Weitere Meldungen · 7")).toBeTruthy();
+  expect(within(sheet).getByText("Run 9")).not.toBeVisible();
+  fireEvent.click(within(sheet).getByText("Meldungen · 9"));
+  expect(within(sheet).getByText("Run 9")).toBeVisible();
 });
 it("stores a per-device start page", () => {
   render(<TodayOptions providers={[]} profiles={[]} />);

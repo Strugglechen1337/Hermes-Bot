@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.46.2-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.47.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,14 @@
   </p>
 </div>
 
-## Neu in 4.46.2
+## Neu in 4.47.0
+
+- **Heute → Überall suchen** öffnet ab zwei Zeichen die Suche in Bots, Chats, Aufgaben, Routinen, Briefings, Lesezeichen und gemeinsamen Dateien. Treffer für Aufgaben und Routinen öffnen die gefilterte Ansicht.
+- **Tagesbericht** zeigt Fehler sofort. Andere Meldungen und erledigte Aufgaben lassen sich aufklappen.
+- **Bots** zeigt offene Freigaben an. Auf einem Listeneintrag nach links wischen, um ihn anzuheften oder nach Bestätigung auszublenden. Zum Wiederherstellen im Konto die ausgeblendeten Bots einblenden.
+- **Konto → Startseite & Ansicht** bietet drei Schriftgrößen für Chatnachrichten, vier Akzentfarben und eine optionale Vorschau für lange Bot-Antworten. Die Auswahl gilt auf diesem Gerät.
+
+## Chat und Bot-Einstellungen
 
 Im Chat öffnet **+** Anhänge, Browser und Geheimnisse. Unter **…** erreichst du Suche, Verlauf, Medien, Modell und Bot-Einstellungen. „Weitere Optionen“ enthält auch „Verlauf neu laden“. Tippe in den Bot-Einstellungen auf das Bild für die Fotoauswahl oder auf den Modellnamen zum Wechseln. Profiländerungen speichern nur die bearbeiteten Felder.
 

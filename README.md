@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.46.2-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.47.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,14 @@
   </p>
 </div>
 
-## What's new in 4.46.2
+## What's new in 4.47.0
+
+- **Today → Search everywhere** searches bots, chats, tasks, routines, briefings, bookmarks and shared files from two characters. Task and routine results open filtered views.
+- **Daily report** puts failures first. Other reports and completed tasks are collapsed by default.
+- **Bots** shows pending approvals. Swipe left on a list entry to pin or hide it. Hiding requires confirmation. Restore hidden bots in account settings.
+- **Account → Start page & appearance** offers three chat text sizes, four accent colors and optional previews for long replies. Choices are saved on this device.
+
+## Chat and bot settings
 
 Use **+** for attachments, browser access and secrets. **…** opens search, history, media, model and bot settings. Reload history under **Weitere Optionen**. In bot settings, tap the avatar to change the picture or the model name to choose a model. Saving a profile updates only edited fields.
 

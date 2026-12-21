@@ -43,6 +43,7 @@ import { RoutineModelPicker } from "./RoutineModelPicker";
 import { Sheet } from "./Sheet";
 
 interface RoutinesViewProps {
+  initialSearch?: string;
   profiles: HermesProfile[];
   /** the bots' pictures, as everywhere else in the app (initials when a bot has none) */
   avatars?: Record<string, string>;
@@ -74,7 +75,8 @@ function isJobPaused(job: HermesCronJob): boolean {
   return !job.enabled || job.state === "paused";
 }
 
-export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = {} }) => {
+export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = {}, initialSearch = "" }) => {
+  const [term, setTerm] = useState(initialSearch);
   const [jobs, setJobs] = useState<HermesCronJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -134,7 +136,6 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
 
   // Only show routines for visible/allowed profiles (never leak PIN-locked Private Vault or hidden bots)
   const allowedProfileSet = useMemo(() => {
-    if (profiles.length === 0) return null;
     return new Set(profiles.map((p) => p.name));
   }, [profiles]);
 
@@ -143,9 +144,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
     setError(null);
     try {
       const rawList = await fetchCronJobs("all");
-      const list = allowedProfileSet
-        ? rawList.filter((j) => allowedProfileSet.has(jobProfileName(j)))
-        : rawList;
+      const list = rawList.filter((j) => allowedProfileSet.has(jobProfileName(j)));
       setJobs(list);
       setDetailJob((prev) => (prev ? list.find((j) => j.id === prev.id) ?? prev : null));
       const bots = Array.from(new Set(list.map(jobProfileName)));
@@ -173,14 +172,14 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
   // Active ones first, by their next run; paused ones after, by name.
   const filteredJobs = useMemo(() => {
     const list = profileFilter === "all" ? jobs : jobs.filter((j) => jobProfileName(j) === profileFilter);
-    return [...list].sort((a, b) => {
+    return list.filter(j => [j.name, jobProfileName(j)].join(" ").toLowerCase().includes(term.trim().toLowerCase())).sort((a, b) => {
       const pa = isJobPaused(a) ? 1 : 0;
       const pb = isJobPaused(b) ? 1 : 0;
       if (pa !== pb) return pa - pb;
       if (!pa) return (toTimestampMs(a.next_run_at) ?? Infinity) - (toTimestampMs(b.next_run_at) ?? Infinity);
       return (a.name || "").localeCompare(b.name || "", "de");
     });
-  }, [jobs, profileFilter]);
+  }, [jobs, profileFilter, term]);
 
   const usageOf = useCallback(
     (job: HermesCronJob) => (job.name ? usage[jobProfileName(job)]?.[job.name.trim()] : undefined),
@@ -378,6 +377,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
 
   return (
     <div>
+      {(term || jobs.length > 3) && <input className="input work-search" type="search" aria-label="Routinen durchsuchen" placeholder="Routine oder Bot suchen" value={term} onChange={e => setTerm(e.target.value)} />}
       <p className="routine-hint">
         <ShieldAlert size={14} /> Neue und importierte Routinen bleiben pausiert, bis du sie einschaltest.
       </p>
@@ -397,7 +397,9 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
       )}
 
       {availableFilterProfiles.length > 0 && (
-        <div className="chip-row" style={{ marginBottom: 14 }}>
+        <details className="routine-filter">
+          <summary>Bot filtern · {profileFilter === "all" ? "Alle" : getProfileAvatarByName(profileFilter, profiles).label}</summary>
+          <div className="chip-row">
           <button
             type="button"
             className={`chip ${profileFilter === "all" ? "selected" : ""}`}
@@ -415,7 +417,8 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
               {getProfileAvatarByName(name, profiles).label}
             </button>
           ))}
-        </div>
+          </div>
+        </details>
       )}
 
       {weekTokens > 0 && (
@@ -424,7 +427,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
         </p>
       )}
 
-      {recommendations.length > 0 && (
+      {!term.trim() && recommendations.length > 0 && (
         <button
           type="button"
           className="routine-analysis-banner"

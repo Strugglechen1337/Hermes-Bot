@@ -79,6 +79,7 @@ import { workLabel } from "../lib/liveActivity";
 import { resolveHandoffTarget } from "../lib/botHandoff";
 import { ConfirmSheet } from "./ConfirmSheet";
 import { PocketPageViewer } from "./InChatPromptCards";
+import { WorkMatches, type WorkSearch } from "./WorkMatches";
 import { Sheet } from "./Sheet";
 
 const BotImportSheet = lazy(() =>
@@ -89,6 +90,9 @@ const ModelPickerSheet = lazy(() =>
 );
 
 interface BotsViewProps {
+  initialSearch?: string;
+  searchWork?: WorkSearch;
+  pendingBots?: string[];
   profiles: HermesProfile[];
   avatars: Record<string, string>;
   recentByProfile?: Record<string, HermesSessionSummary>;
@@ -151,6 +155,7 @@ const EMPTY_UNREAD_MAP: Record<string, BotUnreadInfo> = {};
 const DEFAULT_PUSH_PREFS: PushPreferences = { globalEnabled: true, disabledBots: [] };
 
 export const BotsView: React.FC<BotsViewProps> = ({
+  initialSearch = "", searchWork, pendingBots = EMPTY_STRING_LIST,
   profiles,
   avatars,
   recentByProfile = EMPTY_RECENT_MAP,
@@ -185,7 +190,9 @@ export const BotsView: React.FC<BotsViewProps> = ({
   onOpenPrivateVault,
   onOpenConnectors,
 }) => {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialSearch);
+  const [quickBot, setQuickBot] = useState("");
+  const swipe = useRef<{x:number; y:number} | null>(null);
   const [searchHits, setSearchHits] = useState<HermesSessionSearchHit[]>([]);
   const [bookmarkHits, setBookmarkHits] = useState<SavedBookmark[]>([]);
   const [pageHits, setPageHits] = useState<PocketPageSummary[]>([]);
@@ -483,9 +490,10 @@ export const BotsView: React.FC<BotsViewProps> = ({
             searchSharedFiles(trimmed).catch(() => [] as SharedSearchHitDto[]),
           ]);
           if (cancelled) return;
+          const visible = new Set(publicProfiles.map(p => p.name));
           const merged = perBot
             .flat()
-            .filter((hit) => !privateSet.has(hit.profile))
+            .filter((hit) => visible.has(hit.profile))
             .sort((a, b) => {
               const ta = toTimestampMs(a.last_active ?? a.session_started ?? a.started_at) ?? 0;
               const tb = toTimestampMs(b.last_active ?? b.session_started ?? b.started_at) ?? 0;
@@ -495,7 +503,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
           const matchedBookmarks = allBookmarks
             .filter(
               (b) =>
-                !privateSet.has(b.bot) &&
+                visible.has(b.bot) &&
                 (b.text.toLowerCase().includes(qLower) ||
                   b.author.toLowerCase().includes(qLower) ||
                   b.bot.toLowerCase().includes(qLower))
@@ -504,7 +512,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
           const matchedPages = allPages
             .filter(
               (p) =>
-                !privateSet.has(p.bot) &&
+                visible.has(p.bot) &&
                 (p.title.toLowerCase().includes(qLower) ||
                   p.summary.toLowerCase().includes(qLower) ||
                   p.bot.toLowerCase().includes(qLower))
@@ -1001,10 +1009,14 @@ export const BotsView: React.FC<BotsViewProps> = ({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Bots, Chats, Dateien & Briefings suchen"
+          aria-label="Bots, Chats, Aufgaben, Routinen und Dateien durchsuchen"
+          placeholder="Bots, Chats und mehr suchen"
         />
       </div>
 
+      {searchWork && query.trim().length >= 2 && (
+        <WorkMatches term={query.trim()} profiles={publicProfiles} open={searchWork} />
+      )}
       {!query.trim() &&
         onMarkAllBotsRead &&
         publicProfiles.some((p) => Boolean(unreadByBot[p.name]?.count)) && (
@@ -1133,6 +1145,21 @@ export const BotsView: React.FC<BotsViewProps> = ({
                 return (
                   <div
                     key={profile.name}
+                    onTouchStart={e => {
+                      const t = e.touches[0];
+                      swipe.current = e.touches.length === 1 && t.clientX > 28 ? {x:t.clientX,y:t.clientY} : null;
+                    }}
+                    onTouchCancel={() => {swipe.current = null;}}
+                    onTouchEnd={e => {
+                      const start = swipe.current;
+                      swipe.current = null;
+                      if (!start || e.touches.length) return;
+                      const end = e.changedTouches[0];
+                      const dx = end.clientX - start.x;
+                      if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(end.clientY - start.y) * 2) {
+                        setQuickBot(dx < 0 ? profile.name : "");
+                      }
+                    }}
                     className={`bot-list-item ${unread ? "has-unread" : ""} ${selectedBotName === profile.name ? "is-selected" : ""}`}
                   >
                     <button
@@ -1171,7 +1198,9 @@ export const BotsView: React.FC<BotsViewProps> = ({
                         </div>
                         <div className="bot-card-subrow">
                           <span className={`bot-card-meta ${unread ? "unread" : ""}`}>
-                            {botActivity[profile.name]?.working ? (
+                            {pendingBots.includes(profile.name) ? (
+                              <span className="pending-approval">Wartet auf Freigabe</span>
+                            ) : botActivity[profile.name]?.working ? (
                               <span className={`work-note work-${botActivity[profile.name]?.kind || "user"}`}>
                                 {workLabel(botActivity[profile.name], (h) => resolveHandoffTarget(h, profiles).label)}
                               </span>
@@ -1200,6 +1229,21 @@ export const BotsView: React.FC<BotsViewProps> = ({
                       </div>
                     </button>
 
+                    {quickBot === profile.name && (
+                      <div className="bot-quick">
+                        {!isChief && (pinnedBotNames.length < 3 || pinnedBotNames.includes(profile.name)) &&
+                          <button onClick={() => {setQuickBot(""); void handleTogglePinBot(profile);}}>
+                            {pinnedBotNames.includes(profile.name) ? "Lösen" : "Anheften"}
+                          </button>}
+                        {onToggleHideProfile && <button onClick={() => {
+                          if (window.confirm("Bot ausblenden? Der Chat bleibt erhalten.")) {
+                            setQuickBot("");
+                            onToggleHideProfile(profile.name);
+                          }
+                        }}>Ausblenden</button>}
+                        <button aria-label="Aktionen schließen" onClick={() => setQuickBot("")}><X size={16}/></button>
+                      </div>
+                    )}
                     <button
                       type="button"
                       className="icon-btn ghost"

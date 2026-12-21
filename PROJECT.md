@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.46.2**
+Current Status: **v4.47.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.47.0** adds search across visible tasks and routines to both bot list layouts. Search terms pass in memory to the filtered views. Swipe actions reveal pin and hide controls. Chat reading preferences are per device. The daily report keeps failures expanded and the task board collapses completed tasks until searched.
 
 - **v4.46.2** separates attachment actions and conversation commands in `ChatActions`. Both chat and list views share one bot settings form. Save only changed fields. A failed personality read must never trigger an empty SOUL write.
 

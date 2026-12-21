@@ -42,6 +42,9 @@ export function TodayOptions({
   providers: HermesModelOptionProvider[];
   profiles: HermesProfile[];
 }) {
+  const [size, setSize] = useState(() => readPref("reading", "normal"));
+  const [accent, setAccent] = useState(() => readPref("accent", "amber"));
+  const [fold, setFold] = useState(() => readPref("fold") === "1");
   const [memory, setMemory] = useState("");
   const target = profiles.find((p) => p.name === memory);
   const [first, setFirst] = useState(() => readPref("landing", "today"));
@@ -85,6 +88,33 @@ export function TodayOptions({
             />{" "}
             Kompaktmodus
           </label>
+          <label>Schrift im Chat
+            <select className="input" value={size} onChange={e => {
+              setSize(e.target.value);
+              savePref("reading", e.target.value);
+              document.documentElement.dataset.reading = e.target.value;
+            }}>
+              <option value="normal">Standard</option>
+              <option value="large">Groß</option>
+              <option value="xl">Sehr groß</option>
+            </select>
+          </label>
+          <label>Akzentfarbe
+            <select className="input" value={accent} onChange={e => {
+              setAccent(e.target.value);
+              savePref("accent", e.target.value);
+              document.documentElement.dataset.accent = e.target.value;
+            }}>
+              <option value="amber">Bernstein</option>
+              <option value="mint">Minze</option>
+              <option value="sky">Himmelblau</option>
+              <option value="lilac">Flieder</option>
+            </select>
+          </label>
+          <label><input type="checkbox" checked={fold} onChange={e => {
+            setFold(e.target.checked);
+            savePref("fold", e.target.checked ? "1" : "0");
+          }}/> Lange Antworten einklappen</label>
         </div>
       </SettingsSection>
       <SettingsSection title="Modelle & Gedächtnis" icon={<Brain size={17} />}>

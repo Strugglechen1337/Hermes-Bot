@@ -79,8 +79,7 @@ export function ChatActions({
           </button>
         ))}
       </div>
-      {list(primary)}
-      {list(quickBot)}
+      {list([...primary, ...quickBot])}
       <div className="menu-block">
         {teammates.length > 0 && (
           <details>

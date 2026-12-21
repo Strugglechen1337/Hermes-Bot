@@ -254,7 +254,15 @@ export const App: React.FC = () => {
   const [showPagesArchive, setShowPagesArchive] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
   const [showSharedFiles, setShowSharedFiles] = useState(false);
+  const [searchTransfer, setSearchTransfer] = useState("");
   const [showTasks, setShowTasks] = useState(false);
+  const [boardSearch, setBoardSearch] = useState("");
+  const [routineSearch, setRoutineSearch] = useState("");
+  useEffect(() => {
+    if (tab !== "routines") setRoutineSearch("");
+    if (tab !== "bots") setSearchTransfer("");
+  }, [tab]);
+  useEffect(() => { if (!showTasks) setBoardSearch(""); }, [showTasks]);
   const [showPackages, setShowPackages] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
   const [showBgGen, setShowBgGen] = useState(false);
@@ -1145,11 +1153,16 @@ export const App: React.FC = () => {
     () => profiles.filter((p) => isProfilePrivate(p, localPrivateProfiles)),
     [profiles, localPrivateProfiles]
   );
-
   const publicProfiles = useMemo(
     () => profiles.filter((p) => !isProfilePrivate(p, localPrivateProfiles)),
     [profiles, localPrivateProfiles]
   );
+  const visibleProfiles = useMemo(
+    () => publicProfiles.filter(p => !hiddenProfiles.includes(p.name)),
+    [publicProfiles, hiddenProfiles],
+  );
+
+
 
   useEffect(() => {
     for (const profile of privateProfiles) saveBotDraft(profile.name, "");
@@ -1784,6 +1797,19 @@ export const App: React.FC = () => {
     (!useSplitBotsLayout && tab === "bots" && Boolean(selectedBotName)) ||
     (!useSplitGroupsLayout && tab === "groups" && Boolean(selectedRoomId));
 
+  const searchProps = {
+    initialSearch: searchTransfer,
+    pendingBots: openApprovals.map(a => a.bot),
+    searchWork(kind: "tasks" | "routines", term: string) {
+      if (kind === "tasks") {
+        setBoardSearch(term);
+        setShowTasks(true);
+      } else {
+        setRoutineSearch(term);
+        setTab("routines");
+      }
+    },
+  };
   const renderTopbar = () => (
     <header className="topbar topbar-clean">
       <div className="topbar-title-group">
@@ -2034,6 +2060,7 @@ export const App: React.FC = () => {
             {renderTopbar()}
             <div className="desktop-sidebar-scroll">
               <BotsView
+                {...searchProps}
                 profiles={profiles}
                 avatars={avatars}
                 recentByProfile={recentByProfile}
@@ -2166,10 +2193,11 @@ export const App: React.FC = () => {
           ) : (
             <main className="main-scroll">
               {tab==="today" && <Suspense fallback={<p role="status">Übersicht lädt…</p>}>
-                <Today profiles={publicProfiles.filter(p=>!hiddenProfiles.includes(p.name))} avatars={avatars}
+                <Today profiles={visibleProfiles} avatars={avatars}
                   unread={publicUnreadBotTotal}
                   approvals={openApprovals.filter(a=>publicProfiles.some(p=>p.name===a.bot)&&!hiddenProfiles.includes(a.bot))}
                   review={setReviewId}
+                  searchAll={(term)=>{setSearchTransfer(term);setTab("bots");handleSelectBot(null);}}
                   openBot={(name)=>{setTab("bots");handleSelectBot(name);}}
                   actions={{
                     Aufgaben:()=>setShowTasks(true),
@@ -2182,6 +2210,7 @@ export const App: React.FC = () => {
               </Suspense>}
               {tab === "bots" && (
                 <BotsView
+                  {...searchProps}
                   profiles={profiles}
                   avatars={avatars}
                   recentByProfile={recentByProfile}
@@ -2243,7 +2272,7 @@ export const App: React.FC = () => {
               )}
               {tab === "routines" && (
                 <Suspense fallback={<div className="empty-state"><p>Lade Routinen…</p></div>}>
-                  <RoutinesView profiles={publicProfiles} avatars={avatars} />
+                  <RoutinesView initialSearch={routineSearch} profiles={routineSearch ? visibleProfiles : publicProfiles} avatars={avatars} />
                 </Suspense>
               )}
               {tab === "connectors" && (
@@ -2392,7 +2421,7 @@ export const App: React.FC = () => {
         </div>
 
         <UiGroup title="Einstellungen">
-        {showAccountSheet && <Suspense fallback={null}><TodayOptions providers={cachedModelProviders} profiles={publicProfiles.filter(p=>!hiddenProfiles.includes(p.name))}/></Suspense>}
+        {showAccountSheet && <Suspense fallback={null}><TodayOptions providers={cachedModelProviders} profiles={visibleProfiles}/></Suspense>}
         <SettingsSection
           icon={<ShieldCheck size={17} />}
           title="System & Gesundheit"
@@ -3185,7 +3214,7 @@ export const App: React.FC = () => {
             <button type="button" className="icon-btn ghost" aria-label="Schließen" onClick={()=>setShowTasks(false)}><X size={20}/></button>
           </div>
           <Suspense fallback={<p role="status">Aufgaben laden …</p>}>
-            <WorkBoard profiles={publicProfiles.filter(p=>!hiddenProfiles.includes(p.name))}
+            <WorkBoard initialSearch={boardSearch} profiles={visibleProfiles}
               assign={(bot,text,id)=>{setShowTasks(false);handleForwardToBot(bot,text,id);}}
               openBot={(name,sessionId)=>{
                 setShowTasks(false);setTab("bots");handleSelectBot(name);

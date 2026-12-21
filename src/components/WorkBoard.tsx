@@ -8,10 +8,12 @@ import {
 } from "../lib/boardSync";
 import { restore, log, stages, type Task } from "../lib/taskBoard";
 export function WorkBoard({
+  initialSearch = "",
   profiles,
   assign,
   openBot,
 }: {
+  initialSearch?: string;
   openBot?: (bot: string, session?: string) => void;
   profiles: HermesProfile[];
   assign: (bot: string, text: string, task: string) => void;
@@ -19,7 +21,7 @@ export function WorkBoard({
   const [sync, setSync] = useState(boardStatus);
   const [items, setItems] = useState(restore);
   const [error, setError] = useState(false);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(initialSearch);
   const [title, setTitle] = useState("");
   const [owner, setOwner] = useState("");
   const visible = (name: string) => profiles.some((p) => p.name === name);
@@ -143,11 +145,12 @@ export function WorkBoard({
               .toLocaleLowerCase()
               .includes(filter.trim().toLocaleLowerCase()),
         );
+        if (!list.length) return null;
+        const Group = index === 3 && !filter.trim() ? "details" : "section";
+        const Heading = Group === "details" ? "summary" : "h4";
         return (
-          <section key={stage} hidden={!list.length}>
-            <h4>
-              {stage} · {list.length}
-            </h4>
+          <Group key={stage} className="board-stage">
+            <Heading>{stage} · {list.length}</Heading>
             {list.map((t) => {
               const change = (patch: Partial<Task>) =>
                 save(items.map((i) => (i === t ? { ...t, ...patch } : i)));
@@ -254,7 +257,7 @@ export function WorkBoard({
                 </details>
               );
             })}
-          </section>
+          </Group>
         );
       })}
     </div>

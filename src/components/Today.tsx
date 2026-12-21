@@ -67,6 +67,7 @@ export function Today({
   avatars,
   approvals,
   openBot,
+  searchAll,
   review,
   actions,
   unread,
@@ -75,6 +76,7 @@ export function Today({
   avatars: Record<string, string | null | undefined>;
   approvals: ApprovalDto[];
   openBot: (bot: string) => void;
+  searchAll?: (term: string) => void;
   review: (id: string) => void;
   actions: Record<string, () => void>;
   unread: number;
@@ -136,18 +138,27 @@ export function Today({
             id="today-search"
             type="search"
             aria-label="Befehlspalette"
-            placeholder="Bot oder Funktion finden"
+            placeholder="Bots, Chats und mehr suchen"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && term) hits[0]?.run();
+              if (e.key === "Enter" && term && !e.nativeEvent.isComposing) {
+                const exact = hits.find(h => h.name.toLowerCase() === term);
+                if (exact) exact.run();
+                else if (searchAll && term.length >= 2) searchAll(query.trim());
+                else hits[0]?.run();
+              }
               if (e.key === "Escape") setQuery("");
             }}
           />
         </div>
         {term && (
           <div className="day-list">
-            {!hits.length && <p className="settings-hint">Keine Treffer</p>}
+            {searchAll && term.length >= 2 ? (
+              <button className="day-row" onClick={() => searchAll(query.trim())}>
+                <Search size={16}/> <span>Überall suchen<small>Chats, Aufgaben, Routinen und Dateien</small></span><ChevronRight size={16}/>
+              </button>
+            ) : !hits.length && <p className="settings-hint">Keine Treffer</p>}
             {hits.map((h) => (
               <button key={h.name} onClick={h.run} className="day-row">
                 {h.name}
