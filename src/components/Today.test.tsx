@@ -33,13 +33,23 @@ it("keeps details off the landing page and puts older failures first in the repo
     <Today
       profiles={[profile]}
       avatars={{}}
-      approvals={[]}
+      approvals={[
+        {
+          id: "appr-1",
+          bot: "alpha",
+          title: "Freigabe Test",
+          detail: "",
+          createdAt: 100,
+          status: "pending",
+        },
+      ]}
       openBot={vi.fn()}
       review={vi.fn()}
       actions={{ Aufgaben: tasks }}
       unread={0}
     />,
   );
+  expect(screen.getByText("Alpha · Freigabe Test")).toBeTruthy();
   expect(await screen.findByText("10 Läufe · 1 Fehler")).toBeTruthy();
   expect(screen.queryByText("Run 0")).toBeNull();
   expect(screen.queryByLabelText("Neue Aufgabe")).toBeNull();

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import type { HermesProfile } from "../../shared/types";
+import { getBotVisual } from "../lib/botTheme";
 import {
   boardStatus,
   writeItems,
@@ -7,6 +8,16 @@ import {
   syncBoard,
 } from "../lib/boardSync";
 import { restore, log, stages, type Task } from "../lib/taskBoard";
+import { ConfirmSheet } from "./ConfirmSheet";
+
+interface PendingBoardConfirm {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  danger?: boolean;
+  onConfirm: () => void;
+}
+
 export function WorkBoard({
   initialSearch = "",
   profiles,
@@ -24,7 +35,12 @@ export function WorkBoard({
   const [filter, setFilter] = useState(initialSearch);
   const [title, setTitle] = useState("");
   const [owner, setOwner] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<PendingBoardConfirm | null>(null);
   const visible = (name: string) => profiles.some((p) => p.name === name);
+  const labelOf = (name: string) => {
+    const p = profiles.find((x) => x.name === name);
+    return p ? getBotVisual(p).label : name;
+  };
   const bot = visible(owner) ? owner : profiles[0]?.name;
   function save(next: Task[]) {
     const saved = writeItems(next);
@@ -56,14 +72,16 @@ export function WorkBoard({
               type="checkbox"
               checked={sync.enabled}
               onChange={() => {
-                if (
-                  confirm(
-                    sync.enabled
-                      ? "Zur lokalen Liste wechseln? Der Serverstand und ausstehende Änderungen bleiben getrennt erhalten."
-                      : "Mit deinem Hermes-Konto synchronisieren? Beim ersten Einschalten werden Aufgaben der sichtbaren Bots inklusive Notizen übernommen. Danach bleibt die lokale Liste getrennt.",
-                  )
-                )
-                  toggleBoard(profiles.map((p) => p.name));
+                setPendingConfirm({
+                  title: sync.enabled
+                    ? "Zur lokalen Liste wechseln?"
+                    : "Geräte synchronisieren?",
+                  description: sync.enabled
+                    ? "Der Serverstand und ausstehende Änderungen bleiben getrennt erhalten."
+                    : "Beim ersten Einschalten werden Aufgaben der sichtbaren Bots inklusive Notizen übernommen. Danach bleibt die lokale Liste getrennt.",
+                  confirmLabel: sync.enabled ? "Lokal nutzen" : "Synchronisieren",
+                  onConfirm: () => toggleBoard(profiles.map((p) => p.name)),
+                });
               }}
             />{" "}
             Geräte synchronisieren
@@ -114,7 +132,9 @@ export function WorkBoard({
             onChange={(e) => setOwner(e.target.value)}
           >
             {profiles.map((p) => (
-              <option key={p.name}>{p.name}</option>
+              <option key={p.name} value={p.name}>
+                {getBotVisual(p).label}
+              </option>
             ))}
           </select>
           <button disabled={!bot || !title.trim()}>Planen</button>
@@ -140,7 +160,7 @@ export function WorkBoard({
           (t) =>
             visible(t.bot) &&
             t.stage === index &&
-            [t.bot, t.title, t.result]
+            [t.bot, labelOf(t.bot), t.title, t.result]
               .join(" ")
               .toLocaleLowerCase()
               .includes(filter.trim().toLocaleLowerCase()),
@@ -150,14 +170,16 @@ export function WorkBoard({
         const Heading = Group === "details" ? "summary" : "h4";
         return (
           <Group key={stage} className="board-stage">
-            <Heading>{stage} · {list.length}</Heading>
+            <Heading>
+              {stage} · {list.length}
+            </Heading>
             {list.map((t) => {
               const change = (patch: Partial<Task>) =>
                 save(items.map((i) => (i === t ? { ...t, ...patch } : i)));
               return (
                 <details key={t.id}>
                   <summary>
-                    {t.bot} · {t.title}
+                    {labelOf(t.bot)} · {t.title}
                   </summary>
                   {openBot && t.session && (
                     <button
@@ -176,28 +198,31 @@ export function WorkBoard({
                         value={t.bot}
                         onChange={(e) => {
                           const next = e.target.value;
-                          if (
-                            !confirm(
-                              "Aufgabe an " +
-                                next +
-                                " übergeben und wieder auf Geplant setzen? Es wird keine Nachricht gesendet.",
-                            )
-                          )
-                            return;
-                          change({
-                            bot: next,
-                            stage: 0,
-                            session: undefined,
-                            submission: undefined,
-                            history: [
-                              ...t.history,
-                              log(t.bot + " → " + next),
-                            ].slice(-500),
+                          if (next === t.bot) return;
+                          const nextLabel = labelOf(next);
+                          const curLabel = labelOf(t.bot);
+                          setPendingConfirm({
+                            title: `An ${nextLabel} übergeben?`,
+                            description: `Die Aufgabe wird ${nextLabel} zugewiesen und wieder auf „Geplant“ gesetzt. Es wird keine Nachricht gesendet.`,
+                            confirmLabel: "Neu zuweisen",
+                            onConfirm: () =>
+                              change({
+                                bot: next,
+                                stage: 0,
+                                session: undefined,
+                                submission: undefined,
+                                history: [
+                                  ...t.history,
+                                  log(`${curLabel} → ${nextLabel}`),
+                                ].slice(-500),
+                              }),
                           });
                         }}
                       >
                         {profiles.map((p) => (
-                          <option key={p.name}>{p.name}</option>
+                          <option key={p.name} value={p.name}>
+                            {getBotVisual(p).label}
+                          </option>
                         ))}
                       </select>
                     </label>
@@ -208,11 +233,11 @@ export function WorkBoard({
                     aria-label="Status"
                     value={index}
                     onChange={(e) => {
-                      const stage = Number(e.target.value);
+                      const nextStage = Number(e.target.value);
                       change({
-                        stage,
+                        stage: nextStage,
                         submission: undefined,
-                        history: [...t.history, log(stages[stage])].slice(-500),
+                        history: [...t.history, log(stages[nextStage])].slice(-500),
                       });
                     }}
                   >
@@ -234,21 +259,32 @@ export function WorkBoard({
                   ))}
                   <div className="today-links">
                     <button
+                      type="button"
                       onClick={() => {
-                        if (
-                          (t.stage === 1 || t.stage === 3) &&
-                          !confirm("Diese Aufgabe erneut als Entwurf öffnen?")
-                        )
+                        if (t.stage === 1 || t.stage === 3) {
+                          setPendingConfirm({
+                            title: "Erneut als Entwurf öffnen?",
+                            description: `„${t.title}“ wird als neuer Entwurf im Chat von ${labelOf(t.bot)} vorbereitet.`,
+                            confirmLabel: "Als Entwurf öffnen",
+                            onConfirm: () => assign(t.bot, t.title, t.id),
+                          });
                           return;
+                        }
                         assign(t.bot, t.title, t.id);
                       }}
                     >
                       Als Chatentwurf
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
-                        if (confirm("Aufgabe entfernen?"))
-                          save(items.filter((i) => i !== t));
+                        setPendingConfirm({
+                          title: "Aufgabe entfernen?",
+                          description: `„${t.title}“ wird aus der Aufgabenliste entfernt.`,
+                          confirmLabel: "Entfernen",
+                          danger: true,
+                          onConfirm: () => save(items.filter((i) => i !== t)),
+                        });
                       }}
                     >
                       Entfernen
@@ -260,6 +296,20 @@ export function WorkBoard({
           </Group>
         );
       })}
+
+      <ConfirmSheet
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title || ""}
+        description={pendingConfirm?.description || ""}
+        confirmLabel={pendingConfirm?.confirmLabel || "Bestätigen"}
+        danger={pendingConfirm?.danger}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const action = pendingConfirm?.onConfirm;
+          setPendingConfirm(null);
+          action?.();
+        }}
+      />
     </div>
   );
 }

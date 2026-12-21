@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CalendarClock, ListChecks, ChevronRight } from "lucide-react";
 import type { HermesCronJob, HermesProfile } from "../../shared/types";
+import { getBotVisual } from "../lib/botTheme";
 import { fetchCronJobs } from "../lib/hermesApi";
 import { restore } from "../lib/taskBoard";
 
@@ -30,11 +31,15 @@ export function WorkMatches({ term, profiles, open }: {
     };
   }, []);
   const visible = new Set(profiles.map(p => p.name));
+  const labelOf = (name: string) => {
+    const p = profiles.find(x => x.name === name);
+    return p ? getBotVisual(p).label : name;
+  };
   const matches = (text: string) => text.toLowerCase().includes(term.toLowerCase());
-  const board = tasks.filter(t => visible.has(t.bot) && matches([t.bot, t.title, t.result].join(" ")));
+  const board = tasks.filter(t => visible.has(t.bot) && matches([t.bot, labelOf(t.bot), t.title, t.result].join(" ")));
   const routines = jobs.filter(j => {
     const bot = j.profile || j.profile_name || "default";
-    return visible.has(bot) && matches([j.name, bot].join(" "));
+    return visible.has(bot) && matches([j.name, bot, labelOf(bot)].join(" "));
   });
   return (
     <div className="work-matches">

@@ -2,16 +2,16 @@ import { it, expect, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { WorkBoard } from "./WorkBoard";
 import type { HermesProfile } from "../../shared/types";
-it("opens the linked session and clears it on a confirmed reassignment", () => {
+
+it("renders friendly bot labels, opens the linked session, and clears it on a ConfirmSheet reassignment", () => {
   const assign = vi.fn(),
     openBot = vi.fn();
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   localStorage.setItem(
     "hp.option.board",
     JSON.stringify([
       {
         id: "item",
-        bot: "alpha",
+        bot: "alpha-helper",
         title: "Report",
         session: "s1",
         stage: 2,
@@ -22,29 +22,38 @@ it("opens the linked session and clears it on a confirmed reassignment", () => {
   );
   render(
     <WorkBoard
-      profiles={[{ name: "alpha" }, { name: "beta" }] as HermesProfile[]}
+      profiles={[
+        { name: "alpha-helper", display_name: "Alpha" },
+        { name: "beta-helper", display_name: "Beta" },
+      ] as HermesProfile[]}
       assign={assign}
       openBot={openBot}
     />,
   );
+  expect(screen.getByText("Alpha · Report")).toBeTruthy();
   fireEvent.click(screen.getByText("Zum Aufgabenchat"));
-  expect(openBot).toHaveBeenCalledWith("alpha", "s1");
+  expect(openBot).toHaveBeenCalledWith("alpha-helper", "s1");
+
   fireEvent.change(screen.getByLabelText(/Aufgabe neu zuweisen/), {
-    target: { value: "beta" },
+    target: { value: "beta-helper" },
   });
+  // Before ConfirmSheet confirmation, reassignment has not happened yet
+  expect(screen.getByText("An Beta übergeben?")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Neu zuweisen" }));
+
   expect(screen.queryByText("Zum Aufgabenchat")).toBeNull();
-  expect(screen.getByText("beta · Report")).toBeTruthy();
+  expect(screen.getByText("Beta · Report")).toBeTruthy();
   expect(assign).not.toHaveBeenCalled();
-  confirm.mockRestore();
   cleanup();
   localStorage.clear();
 });
+
 it("plans locally, prepares only a draft and hides removed profiles", () => {
   localStorage.clear();
   const assign = vi.fn();
   const view = render(
     <WorkBoard
-      profiles={[{ name: "alpha" } as HermesProfile]}
+      profiles={[{ name: "alpha", display_name: "Alpha" } as HermesProfile]}
       assign={assign}
     />,
   );

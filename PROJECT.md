@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.51.0**
+Current Status: **v4.51.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.51.1** replaces raw profile slugs with `getBotVisual` display labels across `Today`, `WorkBoard`, and `WorkMatches` (while matching both display label and profile slug in search) and replaces native `window.confirm` dialogs in `WorkBoard` with `ConfirmSheet`.
 
 - **v4.51.0** hardens `serveStaticSpa` with `realpathSync` + `path.relative` validation (`resolveStaticAssetPath`, closing sibling-prefix traversal such as `dist` → `dist-server`), adds `Referer` fallback verification to `isSameOriginRequest`, excludes private bots from global `/api/pocket/pages` and `/api/pocket/approvals` listings, blocks prototype keys and caps per-session reaction entries in `reactions.ts` and `checklists.ts`, validates `/api/pocket/fallback` profile names, and unifies unique atomic `.tmp` writes and `413` body limits across server stores.
 

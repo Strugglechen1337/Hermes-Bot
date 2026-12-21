@@ -100,13 +100,22 @@ export function Today({
   const checks = open.filter((t) => t.stage === 2).length;
   const hour = now.getHours();
   const term = query.trim().toLowerCase();
+  const labelOf = (botName: string) => {
+    const found = profiles.find((p) => p.name === botName);
+    return found ? getBotVisual(found).label : botName;
+  };
   const hits = [
-    ...Object.entries(actions).map(([name, run]) => ({ name, run })),
-    ...profiles.map((p) => ({
-      name: getBotVisual(p).label + " · " + p.name,
-      run: () => openBot(p.name),
-    })),
-  ].filter((x) => x.name.toLowerCase().includes(term));
+    ...Object.entries(actions).map(([name, run]) => ({ key: `act:${name}`, label: name, match: name, run })),
+    ...profiles.map((p) => {
+      const label = getBotVisual(p).label;
+      return {
+        key: `bot:${p.name}`,
+        label,
+        match: `${label} ${p.name}`,
+        run: () => openBot(p.name),
+      };
+    }),
+  ].filter((x) => x.match.toLowerCase().includes(term));
   return (
     <section className="today">
       <div className="day-lead">
@@ -143,7 +152,7 @@ export function Today({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && term && !e.nativeEvent.isComposing) {
-                const exact = hits.find(h => h.name.toLowerCase() === term);
+                const exact = hits.find((h) => h.label.toLowerCase() === term || h.match.toLowerCase() === term);
                 if (exact) exact.run();
                 else if (searchAll && term.length >= 2) searchAll(query.trim());
                 else hits[0]?.run();
@@ -160,8 +169,8 @@ export function Today({
               </button>
             ) : !hits.length && <p className="settings-hint">Keine Treffer</p>}
             {hits.map((h) => (
-              <button key={h.name} onClick={h.run} className="day-row">
-                {h.name}
+              <button key={h.key} onClick={h.run} className="day-row">
+                {h.label}
                 <ArrowUpRight size={16} />
               </button>
             ))}
@@ -181,7 +190,7 @@ export function Today({
                 onClick={() => review(a.id)}
                 className="day-row"
               >
-                {a.bot} · {a.title}
+                {labelOf(a.bot)} · {a.title}
                 <ChevronRight size={16} />
               </button>
             ))}
