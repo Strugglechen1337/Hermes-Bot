@@ -104,6 +104,27 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [statusBanner, setStatusBanner] = useState<{ text: string; tone: "ok" | "warn" } | null>(null);
   const [freshItemIds, setFreshItemIds] = useState<Set<string>>(new Set());
   const prevIdsRef = React.useRef<Set<string>>(new Set());
+  const bannerTimerRef = React.useRef<number | null>(null);
+
+  const showBanner = useCallback((text: string, tone: "ok" | "warn", durationMs = 4000) => {
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = null;
+    }
+    setStatusBanner({ text, tone });
+    bannerTimerRef.current = window.setTimeout(() => {
+      bannerTimerRef.current = null;
+      setStatusBanner(null);
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+      }
+    };
+  }, []);
 
   const profileMap = useMemo(() => new Map(profiles.map((p) => [p.name, p])), [profiles]);
 
@@ -202,29 +223,42 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
   const handleMoreLikeThis = async (item: FeedItemDto) => {
     const label = categoryLabel(item.category);
-    const pref = `Mehr: ${label}`;
+    const morePref = `Mehr: ${label}`;
+    const lessPref = `Weniger: ${label}`;
+    const isActive = preferences.includes(morePref);
     try {
-      const updated = await addFeedPreference(pref);
+      let updated: string[];
+      if (isActive) {
+        updated = await removeFeedPreference(morePref);
+        showBanner(`👍 „Mehr: ${label}“ entfernt.`, "ok", 3200);
+      } else {
+        if (preferences.includes(lessPref)) {
+          await removeFeedPreference(lessPref).catch(() => null);
+        }
+        updated = await addFeedPreference(morePref);
+        showBanner(`👍 Gemerkt – künftig mehr „${label}“-Tipps.`, "ok", 3800);
+      }
       setPreferences(updated);
-      setStatusBanner({ text: `👍 Gemerkt – künftig mehr „${label}“-Tipps.`, tone: "ok" });
-      window.setTimeout(() => setStatusBanner(null), 4000);
     } catch {
-      // ignore
+      showBanner("Konnte Feed-Wunsch gerade nicht speichern.", "warn", 3500);
     }
   };
 
   const handleLessLikeThis = async (item: FeedItemDto) => {
     const label = categoryLabel(item.category);
-    const pref = `Weniger: ${label}`;
+    const lessPref = `Weniger: ${label}`;
+    const morePref = `Mehr: ${label}`;
     setItems((prev) => prev.filter((it) => it.id !== item.id));
     try {
+      if (preferences.includes(morePref)) {
+        await removeFeedPreference(morePref).catch(() => null);
+      }
       const [updated] = await Promise.all([
-        addFeedPreference(pref),
+        addFeedPreference(lessPref),
         dismissFeedItem(item.id),
       ]);
       setPreferences(updated);
-      setStatusBanner({ text: `👎 Gemerkt – künftig weniger „${label}“-Karten.`, tone: "ok" });
-      window.setTimeout(() => setStatusBanner(null), 4000);
+      showBanner(`👎 Gemerkt – künftig weniger „${label}“-Karten.`, "ok", 3800);
     } catch {
       void loadFeed(true);
     }
@@ -433,12 +467,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
                   <button
                     type="button"
-                    className="feed-action-btn icon-only"
-                    aria-label="Mehr davon"
-                    title={`Mehr „${categoryLabel(item.category)}“`}
+                    className={`feed-action-btn icon-only more${preferences.includes(`Mehr: ${categoryLabel(item.category)}`) ? " active" : ""}`}
+                    aria-label={preferences.includes(`Mehr: ${categoryLabel(item.category)}`) ? "Mehr davon entfernen" : "Mehr davon"}
+                    aria-pressed={preferences.includes(`Mehr: ${categoryLabel(item.category)}`)}
+                    title={preferences.includes(`Mehr: ${categoryLabel(item.category)}`) ? `Aktiv: Mehr „${categoryLabel(item.category)}“ (tippen zum Entfernen)` : `Mehr „${categoryLabel(item.category)}“`}
                     onClick={() => void handleMoreLikeThis(item)}
                   >
-                    <ThumbsUp size={14} />
+                    <ThumbsUp size={14} fill={preferences.includes(`Mehr: ${categoryLabel(item.category)}`) ? "currentColor" : "none"} />
                   </button>
 
                   <button

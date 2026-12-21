@@ -6399,6 +6399,12 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   background: rgba(251, 113, 133, 0.12);
 }
 
+.feed-action-btn.more.active {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(16, 185, 129, 0.16);
+}
+
 .feed-action-btn.like.just-liked {
   animation: reactionBurstPop 0.45s cubic-bezier(0.22, 1.45, 0.36, 1) both;
 }
@@ -6422,10 +6428,16 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 }
 
 .feed-status-banner {
+  position: sticky;
+  top: 8px;
+  z-index: 15;
   padding: 9px 14px;
   border-radius: 14px;
   font-size: 0.82rem;
   font-weight: 600;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   animation: msgFloatPopIn 0.22s ease-out both;
 }
 
