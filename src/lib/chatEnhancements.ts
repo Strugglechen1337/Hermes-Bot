@@ -17,6 +17,7 @@ export interface QueuedOfflineMessage {
   attempts?: number;
   retryAt?: number;
   paused?: boolean;
+  unconfirmed?: boolean;
   taskId?:string;
 }
 
@@ -29,7 +30,7 @@ function pinStorageKey(profile: string, sessionId: string): string {
   return `${PIN_PREFIX}${profile}:${sessionId}`;
 }
 
-function queueStorageKey(profile: string): string {
+export function queueStorageKey(profile: string): string {
   return `${QUEUE_PREFIX}${profile}`;
 }
 
@@ -158,6 +159,7 @@ export function isTransientNetworkError(err: unknown): boolean {
   const msg = (err instanceof Error ? err.message : String(err || "")).toLowerCase();
   return (
     msg.includes("keine aktive verbindung") ||
+    msg.includes("gateway-verbindung unterbrochen") ||
     msg.includes("verbindung getrennt") ||
     msg.includes("zeitüberschreitung") ||
     msg.includes("failed to fetch") ||

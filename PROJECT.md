@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.47.0**
+Current Status: **v4.48.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.48.0** restarts stalled WebSocket handshakes and rejects frames from superseded connections. An unconfirmed prompt submission requires explicit review before resending. Gateway acceptance is not a read receipt. The history window caches visibility by immutable message identity. Backup tests use isolated synthetic data and restore both archives.
 
 - **v4.47.0** adds search across visible tasks and routines to both bot list layouts. Search terms pass in memory to the filtered views. Swipe actions reveal pin and hide controls. Chat reading preferences are per device. The daily report keeps failures expanded and the task board collapses completed tasks until searched.
 

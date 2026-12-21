@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   loadOfflineQueue,
+  queueStorageKey,
   saveOfflineQueue,
   type QueuedOfflineMessage as Item,
 } from "./chatEnhancements";
@@ -10,7 +11,7 @@ export function failedAttempt(item: Item, transient: boolean) {
   return {
     ...item,
     attempts,
-    paused: !transient || attempts >= 5,
+    paused: item.unconfirmed || !transient || attempts >= 5,
     retryAt: Date.now() + Math.min(60000, 2000 * 2 ** (attempts - 1)),
   };
 }
@@ -32,7 +33,8 @@ export function useOutbox(
   const persisted = useRef(!privateBot);
   useEffect(() => {
     if (privateBot) return;
-    const sync = () => {
+    const sync = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== queueStorageKey(profile)) return;
       if (!persisted.current) return;
       latest.current = loadOfflineQueue(profile);
       setItems(latest.current);

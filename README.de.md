@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.47.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.48.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,13 @@
   </p>
 </div>
 
-## Neu in 4.47.0
+## Neu in 4.48.0
+
+- **Versandstatus** zeigt bei der zuletzt abgeschickten Chatnachricht „Wird gesendet…“ und nach der Bestätigung durch das Gateway „Gesendet“. Das ist keine Lesebestätigung.
+- **Verbindungsabbruch beim Senden** kann bedeuten, dass der Bot bereits arbeitet. Fehlt die Bestätigung, bleibt der Text in der Warteschlange stehen. Prüfe den Verlauf, bevor du den Versand wiederholst. Bei Anhängen erscheint ein Hinweis. Texte, die noch nicht gesendet wurden, werden nach dem Wiederverbinden weiterhin automatisch übertragen.
+- **Lange Chats** verwenden bereits berechnete Sichtbarkeitsinformationen erneut. Ein hängender Verbindungsaufbau wird nach 15 Sekunden neu gestartet.
+
+## Suche und Ansicht in 4.47.0
 
 - **Heute → Überall suchen** öffnet ab zwei Zeichen die Suche in Bots, Chats, Aufgaben, Routinen, Briefings, Lesezeichen und gemeinsamen Dateien. Treffer für Aufgaben und Routinen öffnen die gefilterte Ansicht.
 - **Tagesbericht** zeigt Fehler sofort. Andere Meldungen und erledigte Aufgaben lassen sich aufklappen.

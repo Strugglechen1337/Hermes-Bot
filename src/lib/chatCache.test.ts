@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { areMessageListsEquivalent, clearChatCache, compactForCache, computeStableMessageKeys, loadCachedChat, saveCachedChat } from "./chatCache";
+import { createHistoryWindow, areMessageListsEquivalent, clearChatCache, compactForCache, computeStableMessageKeys, loadCachedChat, saveCachedChat } from "./chatCache";
 
 describe("chat cache", () => {
   beforeEach(() => localStorage.clear());
@@ -83,4 +83,27 @@ describe("chat cache", () => {
     ]);
     expect(k2).toEqual(k1);
   });
+});
+
+it("keeps the original history indices when streaming, prepending and hiding silent replies", () => {
+  const select = createHistoryWindow();
+  const first = { role: "user" as const, content: "Eins" };
+  const last = { role: "assistant" as const, content: "[SILENT]", streaming: true };
+  const rows = [first, {role: "tool" as const, content: "hidden"}, last];
+  expect(select(rows, 1)).toEqual({ renderFrom: 2, hiddenOlderCount: 1 });
+  const done = [first, rows[1], {...last, streaming: false}];
+  expect(select(done, 1)).toEqual({ renderFrom: 0, hiddenOlderCount: 0 });
+  const older = [{...first, content:"Alt"}, ...done];
+  expect(select(older, 1)).toEqual({ renderFrom: 1, hiddenOlderCount: 1 });
+  expect(select(older, 30)).toEqual({ renderFrom: 0, hiddenOlderCount: 0 });
+});
+
+it("caches the last 30 visible rows in chronological order across silent gaps", () => {
+  const rows = Array.from({length: 100}, (_, i) => ({
+    role: "assistant" as const, content: i % 2 ? "[SILENT]" : String(i),
+  }));
+  const compact = compactForCache(rows);
+  expect(compact).toHaveLength(30);
+  expect(compact[0].content).toBe("40");
+  expect(compact[29].content).toBe("98");
 });

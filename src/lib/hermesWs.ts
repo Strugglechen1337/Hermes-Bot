@@ -17,7 +17,11 @@ type EventListener = (event: HermesGatewayEvent) => void;
 type StateListener = (state: WsConnectionState) => void;
 type ServerRequestListener = (req: HermesServerRequest) => void;
 
+/** Transport closed after send, before a response. The gateway may already be acting. */
+export class UnconfirmedSubmission extends Error {}
+
 interface PendingRpc {
+  method: string;
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -29,6 +33,7 @@ export class HermesWsClient {
   private shouldReconnect = false;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private nextId = 1;
   private pending = new Map<string, PendingRpc>();
@@ -150,7 +155,13 @@ export class HermesWsClient {
     this.setState("disconnected");
   }
 
+  private clearHandshakeTimer(): void {
+    if (this.handshakeTimer !== null) clearTimeout(this.handshakeTimer);
+    this.handshakeTimer = null;
+  }
+
   private clearTimers(): void {
+    this.clearHandshakeTimer();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -164,7 +175,7 @@ export class HermesWsClient {
   private rejectAllPending(reason: string): void {
     for (const [, entry] of this.pending) {
       clearTimeout(entry.timer);
-      entry.reject(new Error(reason));
+      entry.reject(entry.method === "prompt.submit" ? new UnconfirmedSubmission(reason) : new Error(reason));
     }
     this.pending.clear();
   }
@@ -181,9 +192,16 @@ export class HermesWsClient {
 
     const ws = new WebSocket(this.buildWsUrl());
     this.ws = ws;
+    // A stalled handshake has no heartbeat yet and may never produce a close event.
+    this.handshakeTimer = setTimeout(() => {
+      if (this.ws === ws && ws.readyState === WebSocket.CONNECTING) {
+        this.forceTearDown(ws, "handshake_timeout");
+      }
+    }, 15_000);
 
     ws.onopen = () => {
       if (this.ws !== ws) return;
+      this.clearHandshakeTimer();
       this.reconnectAttempt = 0;
       this.setState("connected");
       this.startHeartbeat();
@@ -205,7 +223,7 @@ export class HermesWsClient {
     };
 
     ws.onmessage = (ev) => {
-      if (typeof ev.data !== "string") return;
+      if (this.ws !== ws || typeof ev.data !== "string") return;
       let frame: JsonRpcResponse & Partial<JsonRpcEventFrame> & { method?: string; params?: Record<string, unknown> };
       try {
         frame = JSON.parse(ev.data) as JsonRpcResponse &
@@ -287,6 +305,7 @@ export class HermesWsClient {
 
       if (ev.code === 4401 || ev.code === 4001 || ev.code === 1008) {
         this.shouldReconnect = false;
+        this.queuedResponses = [];
         this.setState("unauthorized");
         return;
       }
@@ -357,10 +376,12 @@ export class HermesWsClient {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`Zeitüberschreitung bei ${method}`));
+        const message = `Zeitüberschreitung bei ${method}`;
+        reject(method === "prompt.submit" ? new UnconfirmedSubmission(message) : new Error(message));
       }, timeoutMs);
 
       this.pending.set(id, {
+        method,
         resolve: (val) => resolve(val as T),
         reject,
         timer,

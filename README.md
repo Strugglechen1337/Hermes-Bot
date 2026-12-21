@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.47.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.48.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,13 @@
   </p>
 </div>
 
-## What's new in 4.47.0
+## What's new in 4.48.0
+
+- **Send status** shows when the latest outgoing chat message is accepted by the gateway. This does not indicate that anyone read it.
+- **Lost acknowledgements** pause text retries. Check the conversation before resending, as the bot may already be working. Attachments show a warning. Text queued before transmission still retries automatically when the connection returns.
+- **Long conversations** reuse previous visibility checks. Stalled connection attempts restart after 15 seconds.
+
+## Search and appearance in 4.47.0
 
 - **Today → Search everywhere** searches bots, chats, tasks, routines, briefings, bookmarks and shared files from two characters. Task and routine results open filtered views.
 - **Daily report** puts failures first. Other reports and completed tasks are collapsed by default.

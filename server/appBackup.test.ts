@@ -2,17 +2,23 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { KEEP_ARCHIVES, getBackupStatus, runBackup } from "./appBackup.js";
 
 function tmp(prefix: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  onTestFinished(() => {
+    if (path.dirname(dir) === path.resolve(os.tmpdir()) && path.basename(dir).startsWith(prefix)) {
+      fs.rmSync(dir, {recursive: true, force: true});
+    }
+  });
+  return dir;
 }
 
-// Archive creation relies on a Unix tar; on Windows the paths confuse GNU tar. Verified on the Linux server.
-describe.skipIf(process.platform === "win32")("app backup", () => {
+describe("app backup", () => {
   it("archives app data and the shared folder without its trash, keeps 7, and reports the state", async () => {
     const dir = tmp("hp-bk-");
+    const home = tmp("hp-fake-home-");
     const data = path.join(tmp("hp-data-"), ".data");
     const shared = path.join(tmp("hp-shared-"), "hermes-shared");
     fs.mkdirSync(data);
@@ -22,16 +28,28 @@ describe.skipIf(process.platform === "win32")("app backup", () => {
     fs.writeFileSync(path.join(shared, "Belege", "a.md"), "# beleg");
     fs.writeFileSync(path.join(shared, ".papierkorb", "weg.md"), "# weg");
 
+    fs.writeFileSync(path.join(home, "SOUL.md"), "Testprofil");
+    fs.writeFileSync(path.join(home, "config.yaml"), "model: demo\napi_key: fixture-only\n");
+    fs.writeFileSync(path.join(shared, "Belege", "bild.bin"), Buffer.from([0, 1, 254, 255]));
     const base = Date.UTC(2026, 10, 1, 3, 0, 0);
-    let last = await runBackup({ dir, dataDir: data, sharedDir: shared, now: base });
-    expect(last.ok).toBe(true);
-    const list = execFileSync("tar", [...(process.platform === "win32" ? ["--force-local"] : []), "tzf", path.join(dir, last.file as string)]).toString();
-    expect(list).toContain(".data/ui-preferences.json");
-    expect(list).toContain("hermes-shared/Belege/a.md");
-    expect(list).not.toContain("weg.md");
+    let last = await runBackup({ dir, dataDir: data, sharedDir: shared, hermesHome: home, now: base });
+    expect(last.ok, JSON.stringify(last)).toBe(true);
+    // Relative archive names work with both GNU tar and Windows bsdtar.
+    const restored = tmp("hp-restore-");
+    const restore = (file: string) => execFileSync("tar", ["-xzf", file, "-C", restored], { cwd: dir });
+    restore(last.file as string);
+    expect(fs.readFileSync(path.join(restored, ".data/ui-preferences.json"), "utf8")).toBe("{}");
+    expect(fs.readFileSync(path.join(restored, "hermes-shared/Belege/a.md"), "utf8")).toBe("# beleg");
+    expect(fs.readFileSync(path.join(restored, "hermes-shared/Belege/bild.bin"))).toEqual(Buffer.from([0, 1, 254, 255]));
+    expect(fs.existsSync(path.join(restored, "hermes-shared/.papierkorb"))).toBe(false);
+    const config = fs.readdirSync(dir).find(name => name.startsWith("hermes-config-"));
+    expect(config).toBeTruthy();
+    restore(config!);
+    expect(fs.readFileSync(path.join(restored, "SOUL.md"), "utf8")).toBe("Testprofil");
+    expect(fs.readFileSync(path.join(restored, "config.yaml"), "utf8")).toBe('model: demo\napi_key: "<redacted>"\n');
 
     for (let i = 1; i <= KEEP_ARCHIVES + 2; i++) {
-      last = await runBackup({ dir, dataDir: data, sharedDir: shared, now: base + i * 86_400_000 });
+      last = await runBackup({ dir, dataDir: data, sharedDir: shared, hermesHome: home, now: base + i * 86_400_000 });
     }
     const status = getBackupStatus(dir);
     expect(status.count).toBe(KEEP_ARCHIVES);

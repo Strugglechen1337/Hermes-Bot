@@ -84,7 +84,8 @@ export const OfflineQueueStack: React.FC<OfflineQueueStackProps> = ({
           <div className="offline-queue-head">
             <WifiOff size={13} />
             <span>{busy === item.id ? "Wird gesendet…" : item.session && item.session !== session
-              ? "Im ursprünglichen Chat fortsetzen" : item.paused ? "Versand angehalten · bitte prüfen"
+              ? "Im ursprünglichen Chat fortsetzen" : item.unconfirmed ? "Versand nicht bestätigt · erst Verlauf prüfen"
+              : item.paused ? "Versand angehalten · bitte prüfen"
               : !connected ? "Wartet auf Verbindung oder freien Chat…" : "Versand vorgemerkt"}
               {volatile && " · nur bis zum Verlassen des Chats"}</span>
           </div>
@@ -94,9 +95,11 @@ export const OfflineQueueStack: React.FC<OfflineQueueStackProps> = ({
               type="button"
               className="btn sm"
               disabled={!connected || !!busy || !!(item.session && item.session !== session)}
-              onClick={() => onRetry(item)}
+              onClick={() => {
+                if (!item.unconfirmed || window.confirm("Der Bot könnte die Nachricht bereits bearbeiten. Trotzdem erneut senden?")) onRetry(item);
+              }}
             >
-              <RefreshCw size={12} /> Jetzt senden
+              <RefreshCw size={12} /> {item.unconfirmed ? "Erneut senden" : "Jetzt senden"}
             </button>
             <button
               type="button"

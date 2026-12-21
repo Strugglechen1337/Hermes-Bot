@@ -76,7 +76,7 @@ import { isContextCompactionMessage, isInternalBotNoiseMessage } from "../lib/un
 import { repeatedPackageCards } from "../lib/packageDedupe";
 import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
 import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/reactionNotice";
-import { areMessageListsEquivalent, computeStableMessageKeys, isVisibleHistoryMessage, loadCachedChat, saveCachedChat } from "../lib/chatCache";
+import { areMessageListsEquivalent, computeStableMessageKeys, createHistoryWindow, loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { consumePrefetchedChat } from "../lib/chatPrefetch";
 import { ChatHeaderBar } from "./ChatHeaderBar";
 import {trackTask} from "../lib/taskBoard";
@@ -129,7 +129,7 @@ import {
   type BrowserDesktopInfo,
   type QuickPromptItem,
 } from "../lib/hermesApi";
-import { hermesWs, type WsConnectionState } from "../lib/hermesWs";
+import { hermesWs, UnconfirmedSubmission, type WsConnectionState } from "../lib/hermesWs";
 import { PRIVATE_CHAT_TITLE } from "../lib/privateVault";
 import { notifyIfBackgrounded } from "../lib/pushClient";
 import { isTtsSupported, primeAudio, speakReply, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
@@ -507,6 +507,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [replyTo, setReplyTo] = useState<{ author: string; excerpt: string } | null>(null);
+  const [delivery, setDelivery] = useState<{id: string; confirmed: boolean} | null>(null);
   const sentAt = useRef<{session:string; start:number; id:string} | null>(null);
   const [contextMsg, setContextMsg] = useState<{
     msgKey: string;
@@ -1830,28 +1831,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // Searching needs every message in the DOM so a hit can be scrolled to.
   // Count only actually visible bubbles (ignoring tool rows, [SILENT], and hidden cron notifications)
   // so busy routine bots like Mika never lose their visible chat window to invisible cron turns.
+  const historyWindow = useMemo(createHistoryWindow, []);
   const { renderFrom, hiddenOlderCount } = useMemo(() => {
     if (inChatSearchOpen || chatQuickFilter !== "all" || messages.length === 0) {
       return { renderFrom: 0, hiddenOlderCount: 0 };
     }
-    let kept = 0;
-    let startIdx = 0;
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (isVisibleHistoryMessage(messages[i])) {
-        kept++;
-        if (kept === visibleCount) {
-          startIdx = i;
-          break;
-        }
-      }
-    }
-    if (kept < visibleCount) return { renderFrom: 0, hiddenOlderCount: 0 };
-    let hidden = 0;
-    for (let i = 0; i < startIdx; i++) {
-      if (isVisibleHistoryMessage(messages[i])) hidden++;
-    }
-    return { renderFrom: startIdx, hiddenOlderCount: hidden };
-  }, [inChatSearchOpen, chatQuickFilter, messages, visibleCount]);
+    return historyWindow(messages, visibleCount);
+  }, [inChatSearchOpen, chatQuickFilter, messages, visibleCount, historyWindow]);
   useLayoutEffect(() => {
     const before = expandScrollRef.current;
     const el = scrollRef.current;
@@ -2776,7 +2762,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
 
     let sid = activeSessionId;
-    const optimisticId = `u-${Date.now()}`;
+    const optimisticId = `u-${entry.id}`;
     let appendedOptimistic = false;
     try {
       if (!sid) {
@@ -2890,6 +2876,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         },
       ]);
       appendedOptimistic = true;
+      setDelivery({id: optimisticId, confirmed: false});
       setIsStreaming(true);
       scrollToBottom(true);
 
@@ -2907,6 +2894,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         if(!isPrivateBot)recordDelivery(performance.now()-start,false);
         throw err;
       });
+      setDelivery(current => current?.id === optimisticId ? {...current, confirmed: true} : current);
       if (queued) outbox.remove(entry.id);
       if(entry.taskId && sid && !isPrivateBot){
         boardDraft.current=null;
@@ -2918,14 +2906,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       if (appendedOptimistic) {
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       }
-      if (pendingFiles.length === 0 && text.trim() && (queued || isTransientNetworkError(err))) {
-        outbox.put(failedAttempt({...entry, session: sid ?? entry.session}, isTransientNetworkError(err)));
+      const unconfirmed = err instanceof UnconfirmedSubmission;
+      if (pendingFiles.length === 0 && text.trim() && (queued || unconfirmed || isTransientNetworkError(err))) {
+        outbox.put(failedAttempt({...entry, unconfirmed, session: sid ?? entry.session}, isTransientNetworkError(err)));
         setChatError(null);
         return;
       }
       setInput(text);
       if (pendingFiles.length > 0) setAttachments(pendingFiles);
-      setChatError(err instanceof Error ? err.message : "Nachricht konnte nicht gesendet werden.");
+      setChatError(unconfirmed ? "Versand nicht bestätigt. Bitte vor erneutem Senden den Verlauf prüfen." : err instanceof Error ? err.message : "Nachricht konnte nicht gesendet werden.");
     }
   }
   handleSendRef.current = handleSend;
@@ -3422,8 +3411,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             <p>{profile.description || `Schreibe eine Nachricht an ${visual.label}.`}</p>
           </div>
         ) : (
-          messages.map((msg, i, all) => {
-            if (i < renderFrom) return null;
+          messages.slice(renderFrom).map((msg, offset) => {
+            const i = renderFrom + offset;
+            const all = messages;
             // The quick buttons sit under the newest answer only; every message has them on a long press.
             const isNewestAnswer = i === newestAnswerIdx;
             const curMs = toTimestampMs(msg.timestamp);
@@ -3824,7 +3814,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     />
                   )}
                   {!msg.streaming && msg.timestamp && (
-                    <div className="msg-time">{formatShortTime(msg.timestamp)}</div>
+                    <div className="msg-time">
+                      {formatShortTime(msg.timestamp)}
+                      {msg.role === "user" && delivery && delivery.id === msg.id && (
+                        <span role="status">{delivery.confirmed ? " · Gesendet" : " · Wird gesendet…"}</span>
+                      )}
+                    </div>
                   )}
                   {allEmojis.length > 0 && (
                     <div className="msg-reactions-row" aria-label="Reaktionen">

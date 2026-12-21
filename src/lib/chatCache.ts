@@ -16,6 +16,28 @@ export function isVisibleHistoryMessage(m: HermesChatMessage): boolean {
 }
 
 /**
+ * Streaming replaces the last message but keeps previous immutable rows. Reuse
+ * their visibility decisions without keeping a session or its text alive.
+ */
+export function createHistoryWindow() {
+  const visibility = new WeakMap<HermesChatMessage, boolean>();
+  return (messages: readonly HermesChatMessage[], limit: number) => {
+    let count = 0;
+    let renderFrom = 0;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const row = messages[i];
+      let visible = visibility.get(row);
+      if (visible === undefined) {
+        visible = isVisibleHistoryMessage(row);
+        if (!row.streaming) visibility.set(row, visible);
+      }
+      if (visible && ++count === limit) renderFrom = i;
+    }
+    return { renderFrom, hiddenOlderCount: Math.max(0, count - limit) };
+  };
+}
+
+/**
  * The last chat shown per bot, kept on the device so reopening a chat shows it at once while the fresh history
  * loads in the background (which takes about a second: session list, main chat, then the messages).
  * Only the newest messages are kept, long texts are shortened, private bots are never stored, and logging out
@@ -57,10 +79,14 @@ export function loadCachedChat(profile: string): CachedChat | null {
 
 /** Trims a chat down to what is worth showing at once. */
 export function compactForCache(messages: HermesChatMessage[]): HermesChatMessage[] {
-  return messages
-    .filter((m) => !m.streaming && (m.role === "user" || m.role === "assistant" || m.role === "system") && isVisibleHistoryMessage(m))
-    .slice(-MAX_MESSAGES)
-    .map((m) => {
+  const newest: HermesChatMessage[] = [];
+  for (let i = messages.length - 1; i >= 0 && newest.length < MAX_MESSAGES; i--) {
+    const m = messages[i];
+    if (!m.streaming && (m.role === "user" || m.role === "assistant" || m.role === "system") && isVisibleHistoryMessage(m)) {
+      newest.push(m);
+    }
+  }
+  return newest.reverse().map((m) => {
       let content = m.content;
       if (content.length > MAX_CHARS) {
         const trailingTags = content
