@@ -30,6 +30,7 @@ import { handlePocketBackupRoute } from "./appBackup.js";
 import { handlePocketUsageRoute } from "./usageStats.js";
 import { handlePocketMediaRoute } from "./media.js";
 import { handlePocketPagesRoute } from "./pages.js";
+import { handleBoard } from "./taskBoard.js";
 import { handlePocketPreferencesRoute } from "./preferences.js";
 import { handlePocketReactionsRoute } from "./reactions.js";
 import { handlePocketShortcutRoute } from "./shortcuts.js";
@@ -823,6 +824,8 @@ export async function handleHermesHttpProxy(
   if (pathname === "/api/pocket/media" || pathname === "/api/pocket/media/list") {
     return handlePocketMediaRoute(req, res, config, parsedUrl);
   }
+
+  if(pathname==="/api/pocket/board")return handleBoard(req,res,config);
 
   if (pathname === "/api/pocket/preferences") {
     return handlePocketPreferencesRoute(req, res, config, pathname);

@@ -14,13 +14,19 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.45.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.46.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.46.0
+
+Enable **Heute → Aufgabenboard → Geräte synchronisieren** on each device signed into the same Hermes account. The first activation imports tasks for visible bots, including notes. Turning sync off returns to the separate local list and retains the server copy. Offline changes are queued. Simultaneous edits produce a conflict copy for manual review. Search by title, notes or bot, reopen a linked chat or reassign a task outside the active stage.
+
+**Heute → Anzeige & Hinweise** now includes device-specific Web Push options for grouping and overnight silence (22:00–07:00 local time). Approvals and operational alerts keep their defaults. Browser and OS support varies.
 
 ## What's new in 4.45.0
 

@@ -14,13 +14,19 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.45.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.46.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.46.0
+
+Aktiviere **Heute → Aufgabenboard → Geräte synchronisieren** auf jedem Gerät mit demselben Hermes-Konto. Die erste Aktivierung übernimmt Aufgaben sichtbarer Bots samt Notizen. Ausschalten wechselt zur getrennten lokalen Liste und erhält die Serverkopie. Offline-Änderungen werden vorgemerkt. Gleichzeitige Bearbeitungen erscheinen als Konfliktkopie. Über die Suche findest du Aufgaben, Bots und Notizen. Öffne den zugehörigen Chat oder weise eine Aufgabe außerhalb von „In Arbeit“ neu zu.
+
+**Heute → Anzeige & Hinweise** bietet für System-Push eine gerätebezogene Bündelung und Nachtruhe von 22 bis 7 Uhr. Freigaben und Betriebswarnungen behalten die Standardeinstellungen. Die Unterstützung hängt von Browser und Betriebssystem ab.
 
 ## Neu in 4.45.0
 

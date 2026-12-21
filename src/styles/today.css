@@ -123,6 +123,23 @@
   accent-color: var(--accent);
   width: 100%;
 }
+.board-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  font-size: 0.86rem;
+  margin: 14px 0;
+}
+.board-sync small {
+  width: 100%;
+}
+.today-card label:has(select) {
+  display: block;
+  margin-top: 14px;
+  font-size: 0.88rem;
+}
 .today-grid > div {
   min-width: 0;
 }

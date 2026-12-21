@@ -94,6 +94,25 @@ describe("Hermes Pocket BFF HTTP Proxy", () => {
     fs.rmSync(tempPushDir, { recursive: true, force: true });
   });
 
+  it("synchronizes boards only within the authenticated account and rejects stale revisions",async()=>{
+    const url=bffUrl+"/api/pocket/board";
+    const headers={Cookie:"hermes_access=valid","Content-Type":"application/json"};
+    const read=()=>fetch(url,{headers}).then(res=>res.json() as Promise<{items:unknown[],account:string,revision:string}>);
+    const post=(body:unknown)=>fetch(url,{headers,method:"POST",body:JSON.stringify(body)});
+    expect((await fetch(url)).status).toBe(401);
+    const first=await read();
+    expect(first.items).toEqual([]);
+    const task={id:"test-1",bot:"default",stage:0,title:"Report",result:"",history:[]};
+    expect((await post({...first,account:"wrong"})).status).toBe(403);
+    expect((await post({...first,items:[task,task]})).status).toBe(400);
+    expect((await post({...first,items:[task]})).status).toBe(200);
+    expect((await post(first)).status).toBe(409);
+    const current=await read();
+    expect(current.items).toEqual([task]);
+    expect((await post({...current,items:[]})).status).toBe(200);
+    expect((await read()).items).toEqual([]);
+  });
+
   it("proxies /api/status cleanly", async () => {
     const res = await fetch(`${bffUrl}/api/status`);
     expect(res.status).toBe(200);

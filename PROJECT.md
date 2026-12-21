@@ -1,9 +1,12 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.45.0**
+Current Status: **v4.46.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.46.0** adds opt-in task sync via `/api/pocket/board` (GET and POST). The BFF uses the authenticated Hermes account, rejects stale revisions, preserves private records and stores each board atomically under the existing data directory. Limits are 500 tasks and 2 MiB per board. The browser keeps an account-specific working copy and last shared snapshot for merging. Disabling sync retains both copies. Only enable on trusted devices.
+- Device-specific Web Push preferences live in the service worker cache. Only ordinary chat, group and feed notifications use quiet mode. The service worker never grants approvals or sends messages.
 
 - **v4.45.0** starts on Today. `Today.tsx` embeds the activity summary from `TasksSheet` and the local `WorkBoard`. Only matching gateway submission and session IDs advance a task to review. Board status does not authorize actions. `useOutbox.ts` handles retry timing and acknowledgments. Private drafts and private queued texts must stay out of persistent storage.
 - The CI workflow checks type safety, tests, production bundles and generated version consistency on Ubuntu with Node 22.

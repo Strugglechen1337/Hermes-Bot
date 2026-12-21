@@ -1,23 +1,10 @@
-import { readPref, savePref } from "./localOptions";
+import type { Task } from "../../shared/board";
+export type { Task } from "../../shared/board";
+import { readItems, writeItems } from "./boardSync";
 export const stages = ["Geplant", "In Arbeit", "Freigabe", "Erledigt"];
-export type Task = {
-  id: string;
-  bot: string;
-  title: string;
-  stage: number;
-  result: string;
-  history: string[];
-  submission?: string;
-  session?: string;
-};
 export function restore(): Task[] {
   try {
-    const items = JSON.parse(readPref("board", "[]"));
-    return Array.isArray(items)
-      ? items.filter(
-          (x) => x && typeof x.title === "string" && Array.isArray(x.history),
-        )
-      : [];
+    return readItems();
   } catch {
     return [];
   }
@@ -36,9 +23,8 @@ export function trackTask(
   task.stage = 1;
   task.session = session;
   task.submission = submission;
-  task.history.push(log("Vom Gateway angenommen"));
-  if (savePref("board", JSON.stringify(tasks)))
-    window.dispatchEvent(new Event("hp:board"));
+  task.history = [...task.history, log("Vom Gateway angenommen")].slice(-500);
+  if (writeItems(tasks)) window.dispatchEvent(new Event("hp:board"));
 }
 export function finishTask(
   session: string,
@@ -60,7 +46,7 @@ export function finishTask(
         : "Antwort eingetroffen · Ergebnis prüfen",
     ),
   );
+  task.history = task.history.slice(-500);
   delete task.submission;
-  if (savePref("board", JSON.stringify(tasks)))
-    window.dispatchEvent(new Event("hp:board"));
+  if (writeItems(tasks)) window.dispatchEvent(new Event("hp:board"));
 }

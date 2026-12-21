@@ -16,6 +16,7 @@ import type {
 import type { ApprovalDto } from "../lib/hermesApi";
 import { getBotVisual } from "../lib/botTheme";
 import { TasksSheet } from "./TasksSheet";
+import { PushQuiet } from "./PushQuiet";
 import { WorkBoard } from "./WorkBoard";
 import { MemorySheet } from "./MemorySheet";
 import { readPref, savePref } from "../lib/localOptions";
@@ -35,7 +36,7 @@ export function Today({
   profiles: HermesProfile[];
   avatars: Record<string, string | null | undefined>;
   approvals: ApprovalDto[];
-  openBot: (bot: string) => void;
+  openBot: (bot: string, session?: string) => void;
   assign: (bot: string, text: string, task: string) => void;
   review: (id: string) => void;
   actions: Record<string, () => void>;
@@ -153,7 +154,7 @@ export function Today({
           />
         </div>
         <div>
-          <WorkBoard profiles={profiles} assign={assign} />
+          <WorkBoard profiles={profiles} assign={assign} openBot={openBot} />
           <div className="today-card">
             <h3>Modelle & Gedächtnis</h3>
             {providers.length > 0 && (
@@ -212,9 +213,7 @@ export function Today({
                 <option value="silent">Still</option>
               </select>
             </label>
-            <p className="settings-hint">
-              System-Push und Freigaben bleiben aktiv.
-            </p>
+            <PushQuiet />
             <label>
               <input
                 type="checkbox"

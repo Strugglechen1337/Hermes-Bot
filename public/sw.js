@@ -33,6 +33,18 @@ async function loadIcon(iconPath) {
   }
 }
 
+async function pushOptions(tag) {
+  if(typeof tag!=="string" || !/^(hermes-bot-|hermes-group-|hermes-feed-refresh$)/.test(tag))return {renotify:true};
+  try {
+    const cache=await caches.open("hp-push-options-v1");
+    const mode=await (await cache.match("/__hp_push_mode"))?.text();
+    const hour=new Date().getHours();
+    if(mode==="silent" || (mode==="night" && (hour>=22 || hour<7)))return {silent:true,renotify:false};
+    if(mode==="bundle")return {renotify:false};
+  } catch { /* OS defaults when the preference store is unavailable. */ }
+  return {renotify:true};
+}
+
 self.addEventListener("push", (event) => {
   let data = {
     title: "Hermes Bots",
@@ -68,12 +80,12 @@ self.addEventListener("push", (event) => {
 
   event.waitUntil(
     Promise.all([
-      loadIcon(data.icon).then((icon) => self.registration.showNotification(data.title, {
+      Promise.all([loadIcon(data.icon),pushOptions(data.tag)]).then(([icon,options]) => self.registration.showNotification(data.title, {
         body: data.body,
         icon,
         badge: "/icon-180.png",
         tag: data.tag || "hermes-pocket",
-        renotify: true,
+        ...options,
         actions: [
           { action: "seen", title: "Gesehen" },
           { action: "open", title: "Öffnen" },

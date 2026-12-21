@@ -192,6 +192,7 @@ import {
 import { useVisualViewport } from "./lib/useVisualViewport";
 
 import { Sun as TodayIcon } from "lucide-react";
+import {configureBoard,watchBoard} from "./lib/boardSync";
 import {finishTask} from "./lib/taskBoard";
 import {loadBotDraft, saveBotDraft} from "./lib/draftStore";
 import {quiet, readPref} from "./lib/localOptions";
@@ -215,6 +216,8 @@ export const App: React.FC = () => {
   const [status, setStatus] = useState<HermesStatusResponse | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [user, setUser] = useState<HermesAuthUser | null>(null);
+  useEffect(() => { configureBoard(user); }, [user]);
+  useEffect(watchBoard, []);
   const [wsState, setWsState] = useState<WsConnectionState>("disconnected");
 
   const [tab, setTab] = useState<TabKey>("today");
@@ -2167,7 +2170,13 @@ export const App: React.FC = () => {
                   providers={cachedModelProviders}
                   unread={publicUnreadBotTotal}
                   approvals={openApprovals.filter(a=>publicProfiles.some(p=>p.name===a.bot)&&!hiddenProfiles.includes(a.bot))}
-                  review={setReviewId} openBot={name=>{setTab("bots");handleSelectBot(name);}} assign={handleForwardToBot}
+                  review={setReviewId}
+                  openBot={(name,sessionId)=>{
+                    setTab("bots");
+                    handleSelectBot(name);
+                    if(sessionId)setPushTargetSession({botName:name,sessionId,nonce:Date.now()});
+                  }}
+                  assign={handleForwardToBot}
                   actions={{
                     Briefings:()=>setShowPagesArchive(true), Verbrauch:()=>setShowUsage(true),
                     Einstellungen:()=>setShowAccountSheet(true), Pakete:()=>setShowPackages(true),
