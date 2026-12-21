@@ -69,6 +69,10 @@ import { HandoffCard } from "./HandoffCard";
 import { useHandoffs } from "../lib/useHandoffs";
 import { applyStreamDeltas, createDeltaBatcher } from "../lib/streamDeltas";
 import { memoByText } from "../lib/memoByText";
+
+/** Smooth jumps only when the device does not ask for reduced motion. */
+const scrollBehavior = (): ScrollBehavior =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 import { SummaryCard } from "./SummaryCard";
 import { ChatHistory, archiveKey, forgetSession } from "./ChatHistory";
 import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
@@ -880,7 +884,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       requestAnimationFrame(() => {
         const el = scrollRef.current?.querySelector(`[data-msg-idx="${targetIdx}"]`);
         if (el && typeof el.scrollIntoView === "function") {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
         }
       });
     },
@@ -1814,6 +1818,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     if (!browserBusy || !browserDesktop?.available) return;
     let cancelled = false;
     const tick = () => {
+      if (document.visibilityState === "hidden") return;
       void fetchBrowserDesktop(profile.name)
         .then((info) => {
           if (!cancelled && info.page) setLivePage(info.page);
@@ -3253,7 +3258,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             requestAnimationFrame(() => {
               const el = scrollRef.current?.querySelector(`[data-msg-idx="${targetIdx}"]`);
               if (el && typeof el.scrollIntoView === "function") {
-                el.scrollIntoView({ behavior: "smooth", block: "center" });
+                el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
               }
             });
           }

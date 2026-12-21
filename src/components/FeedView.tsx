@@ -157,6 +157,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   useEffect(() => {
     if (!curating) return;
     const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
       void fetchFeed()
         .then((res) => {
           setItems(res.items);

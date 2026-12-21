@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.55.0**
+Current Status: **v4.55.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.55.1** pauses the remaining polls while the app is hidden (shared-browser page in the chat, feed curation, tasks sheet; the MCP OAuth poll and the WebSocket ping keep running on purpose). Smooth in-chat jumps respect `prefers-reduced-motion`. `prefers-reduced-transparency: reduce` swaps glass blur for solid surfaces. 29 CSS rules for 17 class names no longer used anywhere were removed (−3.5 KB). Not done on purpose: `content-visibility` for message rows, because older messages prepend with height-based scroll restore and unrendered rows would only have an estimated height (scroll jumps). All 15 blur uses sit on fixed, sticky or transient layers and stay as designed.
 
 - **v4.55.0** streams answers in batches: `src/lib/streamDeltas.ts` hands text and reasoning chunks to React at most every 32 ms (timer, also in a background tab); any other WebSocket event first takes over the buffer, so order is kept; chunks of another session are dropped. Per-message text parsers in `DirectChatView` (pages, packages, deals, cron replies, reactions, secret tags) go through `src/lib/memoByText.ts` (text-keyed cache, 400 entries). `DirectChatView` is lazy-loaded from `BotsView` with an idle prefetch and a `ChatSkeleton` fallback: main bundle 437 → 297 KB (gzip 137 → 93 KB), chat chunk 116 KB (gzip 38 KB).
 

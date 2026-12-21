@@ -64,6 +64,8 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({
     if (!open) return;
     let cancelled = false;
     const refresh = () => {
+      // hidden app: wait; the visibilitychange listener refreshes on return
+      if (document.visibilityState === "hidden") return;
       if (document.hidden) return;
       setError(false);
       void fetchCronJobs("all")

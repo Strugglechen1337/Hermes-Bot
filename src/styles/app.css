@@ -146,10 +146,6 @@ a {
   padding: var(--header-top-pad) calc(14px + var(--safe-right)) 8px calc(14px + var(--safe-left));
 }
 
-.kb-open .topbar-subtitle {
-  display: none;
-}
-
 .topbar-title-group {
   display: flex;
   align-items: center;
@@ -162,14 +158,6 @@ a {
   font-size: 1.18rem;
   font-weight: 700;
   letter-spacing: -0.025em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.topbar-subtitle {
-  font-size: 0.74rem;
-  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -449,22 +437,6 @@ a {
   flex-shrink: 0;
 }
 
-.bot-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 12px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  transition: background 0.14s ease, border-color 0.14s ease;
-}
-
-.bot-row:hover {
-  background: var(--bg-surface-elevated);
-  border-color: var(--border-strong);
-}
-
 .bot-card {
   width: 100%;
   text-align: left;
@@ -602,22 +574,6 @@ a {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.bot-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 6px;
-}
-
-.mini-tag {
-  font-size: 0.69rem;
-  color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border-subtle);
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
 }
 
 /* ── Chat Screen (edge-to-edge floating glass header + floating composer) ──── */
@@ -850,30 +806,6 @@ a {
   color: var(--text-muted);
   padding: 0 4px;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.78);
-}
-
-.reasoning-box {
-  margin-bottom: 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background: rgba(255, 255, 255, 0.03);
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-}
-
-.reasoning-box summary {
-  cursor: pointer;
-  padding: 6px 10px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.reasoning-box pre {
-  margin: 0;
-  padding: 0 10px 8px;
-  white-space: pre-wrap;
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
 }
 
 /* Safe Markdown formatting inside bubbles */
@@ -1953,11 +1885,6 @@ a {
   flex: 1;
 }
 
-.prompt-choice-check {
-  color: var(--accent-indigo);
-  flex-shrink: 0;
-}
-
 .prompt-custom-row {
   display: flex;
   align-items: center;
@@ -2689,12 +2616,6 @@ a {
   flex-shrink: 0;
 }
 
-.chief-active-btn {
-  background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(245, 158, 11, 0.45);
-  color: #fbbf24;
-}
-
 /* ── Horizontal Swipeable Web Search Image Gallery & Lightbox ─────────────── */
 
 .md-image-carousel {
@@ -3035,12 +2956,6 @@ a {
   transform: translateX(18px);
 }
 
-.push-active-btn {
-  background: var(--status-ok-soft);
-  border-color: rgba(52, 211, 153, 0.38);
-  color: var(--status-ok);
-}
-
 /* ── Message Quick Actions (Copy, Share, Forward) ──────────────────────────── */
 
 .msg-actions-row {
@@ -3161,20 +3076,6 @@ a {
   width: 100%;
   justify-content: space-between;
   gap: 2px;
-}
-
-.desktop-sidebar .topbar-tool {
-  min-width: 0;
-  flex: 1 1 0;
-  padding: 2px 1px;
-}
-
-.desktop-sidebar .topbar-tool span {
-  font-size: 0.56rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
 }
 
 .desktop-sidebar .topbar-actions > .icon-btn {
@@ -4140,7 +4041,6 @@ a {
 }
 .handoff-chip.working { border-color: var(--accent, #f59e0b); }
 
-
 /* ───────── v3.0 polish: smoother motion, rounder surfaces ───────── */
 :root {
   --radius-md: 20px;
@@ -4415,29 +4315,11 @@ a {
 .topbar-actions { justify-content: center; gap: 10px; flex-shrink: 1; flex-wrap: nowrap; }
 /* the four tools in the top bar carry a short label (an iPhone shows no tooltips); every top-bar button is
    at least 44 px, Apple's minimum for a reliable tap */
-.topbar-tool {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 46px;
-  min-height: 44px;
-  padding: 2px 2px;
-  border-radius: 12px;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-}
-.topbar-tool span { font-size: 0.6rem; font-weight: 600; color: var(--text-muted); letter-spacing: 0.01em; }
-.topbar-tool:active { background: rgba(255, 255, 255, 0.07); }
 .topbar-actions > .icon-btn { min-width: 44px; min-height: 44px; }
 /* five tools + new bot + account (+ optional offline pill) on narrow phones & foldable outer cover displays */
 @media (max-width: 500px) {
   .topbar { padding-left: calc(8px + var(--safe-left)); padding-right: calc(8px + var(--safe-right)); }
   .topbar-actions { width: 100%; max-width: 100%; justify-content: space-between; gap: 2px; min-width: 0; }
-  .topbar-tool { min-width: 0; flex: 1 1 0; padding: 2px 1px; }
-  .topbar-tool span { font-size: 0.56rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .topbar-actions > .icon-btn { min-width: 38px; width: 38px; min-height: 38px; height: 38px; flex-shrink: 0; }
 }
 .packages-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
@@ -4446,17 +4328,6 @@ a {
 .today-line { margin: 0 0 8px; font-size: 0.82rem; color: var(--text-secondary); }
 .today-line.muted { font-size: 0.76rem; color: var(--text-muted); }
 .usage-split { margin-top: 4px; font-size: 0.74rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
 
 /* Who is the bot working for?  orange = you, green = another bot, violet = routine */
 .avatar.working.work-user::after { border-color: var(--accent-send); box-shadow: 0 0 12px rgba(245, 158, 11, 0.55); }
@@ -4512,11 +4383,7 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 
 /* bot profile sheet */
 .bot-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 4px 0 4px; }
-.bot-hero-name { font-size: 1.3rem; font-weight: 650; letter-spacing: -0.015em; margin-top: 8px; }
-.bot-hero-desc { font-size: 0.84rem; color: var(--text-muted); max-width: 30ch; }
 .bot-hero-model { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); font-size: 0.78rem; color: var(--text-secondary); }
-.edit-fields .field { margin-bottom: 14px; }
-.edit-fields .field label { font-size: 0.74rem; color: var(--text-muted); }
 
 /* Tasks / history rows: long titles shrink with an ellipsis instead of pushing the row out of the sheet */
 .task-list { grid-template-columns: minmax(0, 1fr); }
@@ -6064,23 +5931,6 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   gap: 10px;
 }
 
-.feed-header-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.feed-header-title h1 {
-  margin: 0;
-  font-size: 1.32rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.feed-header-icon {
-  color: var(--accent-send);
-}
-
 .feed-header-actions {
   display: flex;
   align-items: center;
@@ -6542,20 +6392,6 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   }
 }
 
-/* Calmer bot row secondary actions */
-.bot-row-menu-btn,
-.bot-more-btn {
-  opacity: 0.5;
-  transition: opacity 0.16s ease, background-color 0.16s ease;
-}
-
-.bot-row-menu-btn:hover,
-.bot-row-menu-btn:active,
-.bot-more-btn:hover,
-.bot-more-btn:active {
-  opacity: 1;
-}
-
 /* 2x3 Frosted Glass Hub Overlay */
 .hub-backdrop {
   position: fixed;
@@ -6729,4 +6565,28 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 .chat-skeleton-input {
   height: 44px;
   border-radius: 22px;
+}
+
+/* v4.55.1: "Transparenz reduzieren" on the device: solid surfaces instead of glass blur. */
+@media (prefers-reduced-transparency: reduce) {
+  .tabbar,
+  .glass-circle-btn,
+  .glass-title-pill,
+  .glass-title-pill-group,
+  .chat-pin-bar,
+  .msg-float-reactions,
+  .msg-float-actions,
+  .feed-status-banner,
+  .hub-panel {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: var(--bg-surface-elevated) !important;
+  }
+  .sheet-backdrop,
+  .msg-float-backdrop,
+  .hub-backdrop {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: rgba(0, 0, 0, 0.72) !important;
+  }
 }

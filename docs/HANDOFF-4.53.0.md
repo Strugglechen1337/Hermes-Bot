@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.55.1 (Claude, 21.12.2026)
+
+Performance-Runde Teil 2: Abfragen pausieren bei versteckter App (Browser-Status im Chat, Feed-Kuratierung, Aufgaben-Blatt; OAuth-Abfrage und WS-Ping laufen bewusst weiter). Sanftes Scrollen beachtet „Bewegung reduzieren“, „Transparenz reduzieren“ schaltet die Glas-Unschärfe ab. 29 ungenutzte CSS-Regeln entfernt (Skript prüft Kommentare/Klammern). Bewusst nicht gemacht: `content-visibility` für Nachrichten (Scrollsprünge beim Nachladen älterer Nachrichten). Unschärfe sitzt nur auf festen/kurz eingeblendeten Ebenen und bleibt. Offen: Oberflächen-Check aller Ansichten bei 375 px.
+
 ## Nachtrag v4.55.0 (Claude, 21.12.2026)
 
 Performance-Runde Teil 1: Streaming gebündelt (`src/lib/streamDeltas.ts`, höchstens alle 32 ms ein Update statt eines pro Textstück; andere Ereignisse übernehmen vorher den Puffer). Text-Auswertungen pro Nachricht zwischengespeichert (`src/lib/memoByText.ts`). Direktchat wird nachgeladen (Vorab-Laden im Leerlauf, Platzhalter `ChatSkeleton`): Haupt-Bundle 137 → 93 KB gzip. Offen aus dieser Runde: Unschärfe-Effekte reduzieren, Abfragen im Hintergrund pausieren, `content-visibility` für lange Chats, Bewegung reduzieren, CSS aufräumen, Oberflächen-Check aller Ansichten bei 375 px.
