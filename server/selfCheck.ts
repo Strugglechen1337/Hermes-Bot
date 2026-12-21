@@ -105,7 +105,7 @@ export function checkBackupAndCompat(now = Date.now()): CheckResult[] {
   if (b.at === null) out.push({ name: "Daten-Backup", status: "warn", detail: "noch kein Backup (das erste läuft automatisch)" });
   else if (!b.ok) out.push({ name: "Daten-Backup", status: "fail", detail: `letztes Backup fehlgeschlagen${b.error ? `: ${b.error}` : ""}` });
   else if (now - b.at > 36 * 3_600_000) out.push({ name: "Daten-Backup", status: "warn", detail: "älter als 36 Stunden" });
-  else out.push({ name: "Daten-Backup", status: "ok", detail: `${b.count} Stände, zuletzt ${new Date(b.at).toLocaleString("de-DE")}` });
+  else out.push({ name: "Daten-Backup", status: "ok", detail: `${b.count} Stände, zuletzt ${new Date(b.at).toLocaleString("de-DE")}${b.entries ? `, lesbar geprüft (${b.entries} Einträge)` : ""}` });
   const c = readCompatState();
   if (!c) out.push({ name: "Hermes-Schnittstellen", status: "warn", detail: "noch nicht geprüft (läuft automatisch)" });
   else if (!c.ok) out.push({ name: "Hermes-Schnittstellen", status: "warn", detail: c.failures.slice(0, 2).join("; ") });

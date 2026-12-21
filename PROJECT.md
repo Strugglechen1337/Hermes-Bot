@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.56.0**
+Current Status: **v4.57.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.57.0** backups are read back: after writing, every data archive is listed with `tar -tzf` (`verifyArchive`); a broken, truncated or empty archive turns the run into a failure (`Archiv nicht lesbar`) instead of a silent ok. The state stores `entries`; the self-check shows `lesbar geprüft (N Einträge)` and "Backup jetzt" says `Backup fertig und lesbar geprüft`. Also checked read-only against the real gateway: `bot_delivery.list` rows (`delivery_id` = 32–64 hex receipt name, states queued/claimed/working/waiting_on_you/failed, `waiting_on`, `reason: unknown_outcome`) match `parseLiveDeliveries`; no open delivery at check time. Nothing was sent.
 
 - **v4.56.0** compacts the GUI: the model/limit button and the quick actions share one row above the composer (`.composer-meta-row`, soft right fade on the chips); the feed category chips get the same fade and the wish input a short placeholder (`Feed-Thema wünschen …`, full hint in `title`/`aria-label`). Group chat: the action row is icon-only (`compact`, like the direct chat) and only under the newest bot message (others via long-press menu), the composer placeholder no longer contains the group name (long names wrapped it to three lines), group list and header show bot names instead of profile ids (`memberNames`). Desktop Today top nav: unread badges no longer overlap the tab label (`today.css`). Checked with extended sample data at 375 px and 1440 px: feed cards with picture, group chat with members, picture message, new messages since last open (chat opens at the bottom).
 

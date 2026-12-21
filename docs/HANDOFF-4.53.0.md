@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.57.0 (Claude, 21.12.2026)
+
+Backups werden jetzt zurückgelesen (`tar -tzf`): ein kaputtes oder leeres Archiv gilt als fehlgeschlagen statt still als ok. Systemcheck zeigt „lesbar geprüft (N Einträge)“, „Backup jetzt“ meldet „fertig und lesbar geprüft“. Echtes Server-Backup von heute Nacht geprüft: lesbar, 7 Stände. Außerdem nur lesend am echten Gateway geprüft: Die Felder von `bot_delivery.list` (ID-Format, Zustände, `waiting_on`, `unknown_outcome`) passen zu `parseLiveDeliveries`; zum Prüfzeitpunkt keine offene Anfrage. Nichts gesendet.
+
 ## Nachtrag v4.56.0 (Claude, 21.12.2026)
 
 GUI kompakter: Modell/Limit und Schnell-Aktionen in einer Zeile über der Eingabe (weicher Rand rechts). Feed: Filter mit weichem Rand, kurzer Platzhalter. Gruppenchat: Aktionen nur als Symbole und nur unter der neuesten Bot-Nachricht (Rest per langem Tippen), Platzhalter ohne Gruppennamen (lange Namen machten die Eingabe dreizeilig), Teilnehmer mit Bot-Namen statt Profil-IDs. Desktop „Heute“: Zähler überdecken die Tab-Beschriftung nicht mehr. Geprüft mit erweiterten Beispieldaten bei 375 px und 1440 px (Feed mit Bild, Gruppe mit Teilnehmern, neue Nachrichten seit dem letzten Öffnen). Ein Scrollsprung im Test kam von einer unrealistischen Nachrichten-ID (6.5) in den Testdaten, nicht von der App.

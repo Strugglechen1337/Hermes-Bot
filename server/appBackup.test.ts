@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { KEEP_ARCHIVES, getBackupStatus, runBackup } from "./appBackup.js";
+import { KEEP_ARCHIVES, getBackupStatus, runBackup, verifyArchive } from "./appBackup.js";
 
 function tmp(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -34,6 +34,9 @@ describe("app backup", () => {
     const base = Date.UTC(2026, 10, 1, 3, 0, 0);
     let last = await runBackup({ dir, dataDir: data, sharedDir: shared, hermesHome: home, now: base });
     expect(last.ok, JSON.stringify(last)).toBe(true);
+    // The archive was read back: data dir + file, shared dir + Belege + 2 files (trash excluded).
+    expect(last.entries).toBeGreaterThanOrEqual(4);
+    expect(getBackupStatus(dir).entries).toBe(last.entries);
     // Relative archive names work with both GNU tar and Windows bsdtar.
     const restored = tmp("hp-restore-");
     const restore = (file: string) => execFileSync("tar", ["-xzf", file, "-C", restored], { cwd: dir });
@@ -57,6 +60,12 @@ describe("app backup", () => {
     expect(status.file).toBe(last.file);
     // About 22 real tar processes: GNU tar from Git for Windows takes ~0.1 s each, more under parallel test load.
   }, 30_000);
+
+  it("reports a broken or truncated archive as unreadable", async () => {
+    const dir = tmp("hp-bk3-");
+    fs.writeFileSync(path.join(dir, "kaputt.tgz"), Buffer.from("not a gzip archive at all"));
+    await expect(verifyArchive(dir, "kaputt.tgz")).rejects.toThrow(/nicht lesbar/);
+  });
 
   it("reports a failure instead of throwing when there is nothing to back up", async () => {
     const dir = tmp("hp-bk2-");

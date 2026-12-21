@@ -1368,6 +1368,7 @@ export interface BackupStatusDto {
   ok: boolean;
   error?: string;
   count: number;
+  entries?: number;
 }
 
 export async function fetchBackupStatus(): Promise<BackupStatusDto> {

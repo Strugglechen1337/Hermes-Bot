@@ -2490,7 +2490,7 @@ export const App: React.FC = () => {
           {backupInfo && (
             <p className="settings-hint" style={{ marginTop: 8, marginBottom: 0 }}>
               {backupInfo.ok
-                ? `Backup fertig (${backupInfo.bytes ? Math.max(1, Math.round(backupInfo.bytes / 1024)) : 0} KB, ${backupInfo.count} Stände aufbewahrt).`
+                ? `Backup fertig${backupInfo.entries ? " und lesbar geprüft" : ""} (${backupInfo.bytes ? Math.max(1, Math.round(backupInfo.bytes / 1024)) : 0} KB${backupInfo.entries ? `, ${backupInfo.entries} Einträge` : ""}, ${backupInfo.count} Stände aufbewahrt).`
                 : `Backup fehlgeschlagen: ${backupInfo.error || "unbekannt"}`}
             </p>
           )}

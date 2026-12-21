@@ -32,6 +32,30 @@ export interface BackupStatus {
   ok: boolean;
   error?: string;
   count: number;
+  /** Files listed when the new archive was read back (`tar -tzf`); absent for states written before v4.57.0. */
+  entries?: number;
+}
+
+/**
+ * Reads a finished archive back (`tar -tzf`) so a broken or truncated file is reported as a failed
+ * backup instead of being kept as a silent "ok". Returns the number of listed entries.
+ */
+export async function verifyArchive(dir: string, file: string): Promise<number> {
+  const opts = { cwd: dir, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 };
+  let stdout: string;
+  try {
+    ({ stdout } = await execFileAsync("tar", ["-tzf", file], opts));
+  } catch {
+    if (process.platform !== "win32") throw new Error("Archiv nicht lesbar");
+    try {
+      ({ stdout } = await execFileAsync("tar", ["--force-local", "-tzf", file], opts));
+    } catch {
+      throw new Error("Archiv nicht lesbar");
+    }
+  }
+  const entries = stdout.split(/\r?\n/).filter((l) => l.trim()).length;
+  if (entries === 0) throw new Error("Archiv ist leer");
+  return entries;
 }
 
 function statePath(dir = backupDir()): string {
@@ -59,6 +83,7 @@ export function getBackupStatus(dir = backupDir()): BackupStatus {
       bytes: typeof s.bytes === "number" ? s.bytes : null,
       ok: s.ok !== false,
       ...(typeof s.error === "string" ? { error: s.error } : {}),
+      ...(typeof s.entries === "number" ? { entries: s.entries } : {}),
       count,
     };
   } catch {
@@ -209,6 +234,7 @@ async function runBackupInternal(
       }
     }
     fs.chmodSync(out, 0o600);
+    const entries = await verifyArchive(dir, file);
     await runConfigBackup(
       dir,
       opts.hermesHome ?? (process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes")),
@@ -218,7 +244,7 @@ async function runBackupInternal(
     for (const old of listArchives(dir).slice(0, Math.max(0, listArchives(dir).length - KEEP_ARCHIVES))) {
       fs.rmSync(path.join(dir, old), { force: true });
     }
-    const status: BackupStatus = { at: now, file, bytes, ok: true, count: listArchives(dir).length };
+    const status: BackupStatus = { at: now, file, bytes, ok: true, count: listArchives(dir).length, entries };
     writeBackupState(dir, status);
     return status;
   } catch (err) {
