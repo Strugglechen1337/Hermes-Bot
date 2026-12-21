@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HermesProfile } from "../../shared/types";
 import { BotsView } from "./BotsView";
+
+/** Lets lookups that settle right after a synchronous render (link previews, push status) land inside act(). */
+async function settle() {
+  await act(async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  });
+}
 
 function makeProfile(
   name: string,
@@ -33,7 +40,7 @@ describe("BotsView unread indicators and Chief showcase", () => {
     cleanup();
   });
 
-  it("renders Chief and pinned bots in the top showcase with star & unread badges, and unread badges on list items", () => {
+  it("renders Chief and pinned bots in the top showcase with star & unread badges, and unread badges on list items", async () => {
     const onSelectBot = vi.fn();
     const profiles = [
       makeProfile("nova", "Nova Chief", { chief: true }),
@@ -84,6 +91,7 @@ describe("BotsView unread indicators and Chief showcase", () => {
       screen.getByRole("button", { name: /Nova Chief \(Chef\) – 2 neue Nachrichten/i })
     );
     expect(onSelectBot).toHaveBeenCalledWith("nova");
+    await settle();
   });
 
   it("keeps unavailable personality text untouched when editing the description", async () => {
@@ -110,7 +118,7 @@ describe("BotsView unread indicators and Chief showcase", () => {
     } finally {api.mockRestore();}
   });
 
-  it("reveals actions only on a horizontal swipe without hiding the bot", () => {
+  it("reveals actions only on a horizontal swipe without hiding the bot", async () => {
     const hide = vi.fn();
     render(<BotsView profiles={[makeProfile("nova", "Nova")]} avatars={{}} loading={false}
       error={null} wsState="connected" selectedBotName={null} onSelectBot={vi.fn()}
@@ -129,6 +137,7 @@ describe("BotsView unread indicators and Chief showcase", () => {
     expect(hide).not.toHaveBeenCalled();
     swipe(300, 103);
     expect(screen.queryByText("Ausblenden")).toBeNull();
+    await settle();
   });
 
   function openNova() {

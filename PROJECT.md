@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.57.0**
+Current Status: **v4.57.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.57.1** tidies the test run and line endings: the five tests that left link-preview/push-status lookups settling after a synchronous render now await them inside `act()` (no more "not wrapped in act" warnings), the push watcher test asserts its dispatch log instead of printing it; the test output is now only the results. `.gitattributes` gets `* text=auto eol=lf`: one line ending (LF) in every working copy, also on Windows with `core.autocrlf` (the index was already LF, so no content changed). Release practice: after every deploy a headless Chrome loads the live page through an SSH tunnel and must render the login with "Gateway aktiv" and no page error (local release script, not in the repo).
 
 - **v4.57.0** backups are read back: after writing, every data archive is listed with `tar -tzf` (`verifyArchive`); a broken, truncated or empty archive turns the run into a failure (`Archiv nicht lesbar`) instead of a silent ok. The state stores `entries`; the self-check shows `lesbar geprüft (N Einträge)` and "Backup jetzt" says `Backup fertig und lesbar geprüft`. Also checked read-only against the real gateway: `bot_delivery.list` rows (`delivery_id` = 32–64 hex receipt name, states queued/claimed/working/waiting_on_you/failed, `waiting_on`, `reason: unknown_outcome`) match `parseLiveDeliveries`; no open delivery at check time. Nothing was sent.
 

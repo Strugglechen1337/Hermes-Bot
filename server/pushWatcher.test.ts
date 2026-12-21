@@ -203,6 +203,8 @@ describe("pushWatcher", () => {
   });
 
   it("seeds baseline without spamming and dispatches push when a bot finishes while backgrounded", async () => {
+    // The dispatch log is part of what this test expects; keep it out of the test output.
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "hp-watcher-test-"));
     tempDirs.push(tmpRoot);
 
@@ -313,5 +315,7 @@ describe("pushWatcher", () => {
     expect(countDedup).toBe(0);
 
     watcher.stop();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("Push watcher dispatched notification"));
+    log.mockRestore();
   });
 });

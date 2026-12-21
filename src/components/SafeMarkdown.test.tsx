@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SafeMarkdown, extractWebSearchImages, shareOrSaveLocalMedia } from "./SafeMarkdown";
+
+/** Lets lookups that settle right after a synchronous render (link previews, push status) land inside act(). */
+async function settle() {
+  await act(async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  });
+}
 
 afterEach(() => {
   cleanup();
@@ -177,7 +184,7 @@ describe("SafeMarkdown", () => {
 });
 
 describe("loose lists with link items", () => {
-  it("keeps items separated by blank lines in one list and shows them as cards", () => {
+  it("keeps items separated by blank lines in one list and shows them as cards", async () => {
     const text =
       "Diese drei:\n\n" +
       "1. [Rosa Babydoll mit String](https://shop.de/a) – kurz und weit schwingend, mit Spitze. **34,95 €**\n\n" +
@@ -186,11 +193,12 @@ describe("loose lists with link items", () => {
     const { container } = render(<SafeMarkdown text={text} />);
     expect(container.querySelectorAll(".md-product-card")).toHaveLength(3);
     expect(container.querySelectorAll("ol")).toHaveLength(0);
+    await settle();
   });
 });
 
 describe("leading suggestion card", () => {
-  it("stands first in the carousel and replaces its duplicate result", () => {
+  it("stands first in the carousel and replaces its duplicate result", async () => {
     const text =
       "1. [Rosa Babydoll](https://shop.de/a) – kurz und weit schwingend, mit Spitze. 34,95 €\n\n" +
       "1. [Tüll-Babydoll](https://shop.de/b) – elegant mit zartem Tüll und Trägern. 52,00 €";
@@ -200,11 +208,12 @@ describe("leading suggestion card", () => {
     const carousel = container.querySelector(".md-product-carousel")!;
     expect((carousel.firstElementChild as HTMLElement).dataset.testid).toBe("lead");
     expect(carousel.querySelectorAll(".md-product-card")).toHaveLength(1);
+    await settle();
   });
 });
 
 describe("results with the link under each bullet", () => {
-  it("renders them as cards", () => {
+  it("renders them as cards", async () => {
     const text =
       "Drei Stücke:\n\n" +
       "- **Negligé A** – mein Favorit für dich, 19,99 €, Größen 52/54 gelistet.\n  [Bei bonprix ansehen](https://bonprix.de/a)\n\n" +
@@ -213,6 +222,7 @@ describe("results with the link under each bullet", () => {
     const { container } = render(<SafeMarkdown text={text} />);
     expect(container.querySelectorAll(".md-product-card")).toHaveLength(2);
     expect(container.textContent).toContain("Preise zzgl. Versand.");
+    await settle();
   });
 });
 

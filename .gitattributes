@@ -1,3 +1,7 @@
+# One line ending for everyone: text files are stored and checked out with LF (also on Windows,
+# where core.autocrlf would otherwise mix CRLF and LF in the working copy). Git detects binaries.
+* text=auto eol=lf
+
 # Shell scripts and unit files must keep Unix line endings (also when cloned on Windows)
 *.sh text eol=lf
 *.service text eol=lf

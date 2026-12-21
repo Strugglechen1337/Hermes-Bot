@@ -5,6 +5,13 @@ import type { LiveDelivery } from "./botDeliveries";
 import type { WsConnectionState } from "./hermesWs";
 import { HANDOFF_POLL_MS, HANDOFF_STALE_MS, useHandoffs } from "./useHandoffs";
 
+/** Lets lookups that settle right after a synchronous render (link previews, push status) land inside act(). */
+async function settle() {
+  await act(async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  });
+}
+
 const fetchLiveDeliveries = vi.fn<(profile: string) => Promise<Map<string, LiveDelivery>>>();
 const fetchBotActivity = vi.fn<(names: string[]) => Promise<Record<string, { working: boolean; lastMs: number }>>>();
 
@@ -217,7 +224,7 @@ describe("useHandoffs with a simulated WebSocket", () => {
     expect(fetchBotActivity).not.toHaveBeenCalled();
   });
 
-  it("marks open requests of an old earlier round as stale, never the current one", () => {
+  it("marks open requests of an old earlier round as stale, never the current one", async () => {
     const old = Date.now() - HANDOFF_STALE_MS - 1000;
     const messages: HermesChatMessage[] = [
       { role: "user", content: "alt" },
@@ -228,5 +235,6 @@ describe("useHandoffs with a simulated WebSocket", () => {
     const hook = setup({ messages });
     expect(hook.result.current.cardFor(1, 0)).toMatchObject({ live: false, stale: true });
     expect(hook.result.current.cardFor(3, 0)).toMatchObject({ live: true, stale: false });
+    await settle();
   });
 });

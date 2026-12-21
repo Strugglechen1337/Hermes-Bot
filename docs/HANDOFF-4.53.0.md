@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.57.1 (Claude, 21.12.2026)
+
+Testausgabe aufgeräumt: keine act()-Warnungen mehr (fünf Tests warten ihre Vorschau-/Push-Abfragen ab), der Push-Test prüft seine Log-Zeile statt sie auszugeben. `.gitattributes`: `* text=auto eol=lf` – überall LF, auch unter Windows (Inhalt unverändert, Index war schon LF). Nach jedem Deploy lädt jetzt ein Chrome ohne Fenster die Live-Seite über einen SSH-Tunnel; Login mit „Gateway aktiv“ muss erscheinen, sonst bricht das Release ab (lokales Release-Skript).
+
 ## Nachtrag v4.57.0 (Claude, 21.12.2026)
 
 Backups werden jetzt zurückgelesen (`tar -tzf`): ein kaputtes oder leeres Archiv gilt als fehlgeschlagen statt still als ok. Systemcheck zeigt „lesbar geprüft (N Einträge)“, „Backup jetzt“ meldet „fertig und lesbar geprüft“. Echtes Server-Backup von heute Nacht geprüft: lesbar, 7 Stände. Außerdem nur lesend am echten Gateway geprüft: Die Felder von `bot_delivery.list` (ID-Format, Zustände, `waiting_on`, `unknown_outcome`) passen zu `parseLiveDeliveries`; zum Prüfzeitpunkt keine offene Anfrage. Nichts gesendet.
