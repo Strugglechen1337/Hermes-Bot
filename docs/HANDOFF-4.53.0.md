@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.55.0 (Claude, 21.12.2026)
+
+Performance-Runde Teil 1: Streaming gebündelt (`src/lib/streamDeltas.ts`, höchstens alle 32 ms ein Update statt eines pro Textstück; andere Ereignisse übernehmen vorher den Puffer). Text-Auswertungen pro Nachricht zwischengespeichert (`src/lib/memoByText.ts`). Direktchat wird nachgeladen (Vorab-Laden im Leerlauf, Platzhalter `ChatSkeleton`): Haupt-Bundle 137 → 93 KB gzip. Offen aus dieser Runde: Unschärfe-Effekte reduzieren, Abfragen im Hintergrund pausieren, `content-visibility` für lange Chats, Bewegung reduzieren, CSS aufräumen, Oberflächen-Check aller Ansichten bei 375 px.
+
 ## Nachtrag v4.54.2 (Claude, 21.12.2026)
 
 Erledigt: `useHandoffs`-Hook ausgelagert (`src/lib/useHandoffs.ts`, DirectChatView −180 Zeilen). Direktchat-Komponententest mit simulierter Verbindung (`src/components/DirectChatView.handoff.test.tsx`, Fake-`hermesWs` + `fetch`-Stub). Gegenprobe: Mit abgeschalteter Live-Erkennung bzw. abgeschaltetem Sitzungsfilter schlagen die Tests fehl. Einzige Verhaltensänderung: Private Chats fragen auch keine Bot-Aktivität mehr ab. Aus der Liste offener Punkte sind damit nur noch übrig: `bot_delivery.list` wurde nie gegen das Live-Gateway aufgerufen (nur nach Quelltext umgesetzt).

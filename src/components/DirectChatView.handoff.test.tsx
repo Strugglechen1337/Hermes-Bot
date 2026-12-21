@@ -141,4 +141,19 @@ describe("DirectChatView hand-offs with a simulated WebSocket", () => {
     expect(within(card).getAllByText(/Nicht beantwortet/i).length).toBeGreaterThan(0);
     expect(ws.calls.some((c) => c.method === "bot_delivery.list")).toBe(false);
   });
+
+  it("streams an answer in batches without losing or reordering chunks", async () => {
+    await renderChat();
+    act(() => ws.emit("message.start", {}));
+    act(() => {
+      for (const c of ["Der ", "Preis ", "ist ", "42 €."]) ws.emit("message.delta", { text: c });
+      // another event right after takes over the buffered text first
+      ws.emit("status.update", { text: "prüft" });
+      ws.emit("message.delta", { text: " Fertig" });
+      ws.emit("message.delta", { text: "", ignored: true });
+      ws.emit("message.delta", { text: "fremd" }, "s9");
+    });
+    expect(await screen.findByText(/Der Preis ist 42 €\. Fertig/)).toBeInTheDocument();
+    expect(screen.queryByText(/fremd/)).toBeNull();
+  });
 });

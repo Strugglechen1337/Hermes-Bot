@@ -71,7 +71,17 @@ import type { PushPreferences } from "../lib/pushClient";
 import { RECOMMENDED_ANTHROPIC_FALLBACK } from "../lib/usageLimits";
 import { BotAvatar } from "./BotAvatar";
 import { BotManageSheet } from "./BotManageSheet";
-import { DirectChatView } from "./DirectChatView";
+import { ChatSkeleton } from "./ChatSkeleton";
+// The chat is the biggest part of the app: load it on first use, but fetch it early once the app is idle.
+const loadDirectChatView = () => import("./DirectChatView").then((m) => ({ default: m.DirectChatView }));
+const DirectChatView = lazy(loadDirectChatView);
+if (typeof window !== "undefined") {
+  const warm = () => void loadDirectChatView().catch(() => undefined);
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
+    .requestIdleCallback;
+  if (idle) idle(warm, { timeout: 4000 });
+  else window.setTimeout(warm, 1500);
+}
 import { useBotActivity } from "../lib/useBotActivity";
 import { GettingStartedCard } from "./GettingStartedCard";
 import { assignBrowser, fetchBrowserAssignment, type BrowserKind } from "../lib/hermesApi";
@@ -886,6 +896,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
 
     return (
       <>
+        <Suspense fallback={<ChatSkeleton name={selectedProfile.display_name || selectedProfile.name} />}>
         <DirectChatView
           archiveAccount={archiveAccount}
           key={chatInstanceKey + String(isPrivateSelected)}
@@ -917,6 +928,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
           onOpenConnectors={onOpenConnectors}
           onRefreshProfiles={onRefreshProfiles}
         />
+        </Suspense>
         <input
           ref={editFileInputRef}
           type="file"

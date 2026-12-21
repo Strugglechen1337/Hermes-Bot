@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.54.2**
+Current Status: **v4.55.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.55.0** streams answers in batches: `src/lib/streamDeltas.ts` hands text and reasoning chunks to React at most every 32 ms (timer, also in a background tab); any other WebSocket event first takes over the buffer, so order is kept; chunks of another session are dropped. Per-message text parsers in `DirectChatView` (pages, packages, deals, cron replies, reactions, secret tags) go through `src/lib/memoByText.ts` (text-keyed cache, 400 entries). `DirectChatView` is lazy-loaded from `BotsView` with an idle prefetch and a `ChatSkeleton` fallback: main bundle 437 → 297 KB (gzip 137 → 93 KB), chat chunk 116 KB (gzip 38 KB).
 
 - **v4.54.2** moves all bot hand-off state out of `DirectChatView` into `src/lib/useHandoffs.ts` (live calls, stored status, the one 5 s poll of `bot_delivery.list` / activity, resets on session, round and connection changes; API `cardFor`, `liveCards`, `activity`, `onToolEvent`). Behaviour unchanged except that a private chat no longer asks other bots' activity either. Tests: `src/lib/useHandoffs.test.ts` (hook with simulated WebSocket events and fake timers) and `src/components/DirectChatView.handoff.test.tsx` (the real chat with a fake gateway: live card, ack → Hermes live state, events of other sessions ignored, failed call not polled).
 

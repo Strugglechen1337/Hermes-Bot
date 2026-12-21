@@ -67,6 +67,8 @@ import {
 import { getBotVisual } from "../lib/botTheme";
 import { HandoffCard } from "./HandoffCard";
 import { useHandoffs } from "../lib/useHandoffs";
+import { applyStreamDeltas, createDeltaBatcher } from "../lib/streamDeltas";
+import { memoByText } from "../lib/memoByText";
 import { SummaryCard } from "./SummaryCard";
 import { ChatHistory, archiveKey, forgetSession } from "./ChatHistory";
 import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
@@ -185,6 +187,14 @@ import {
 } from "./InChatPromptCards";
 import { SafeMarkdown } from "./SafeMarkdown";
 import { Sheet } from "./Sheet";
+
+// Text parsers used per message on every render; finished messages keep their text.
+const cachedStripSecretRequestTag = memoByText(stripSecretRequestTag);
+const cachedExtractPocketPages = memoByText(extractPocketPages);
+const cachedParseCronjobResponseMessage = memoByText(parseCronjobResponseMessage);
+const cachedExtractPackageCards = memoByText(extractPackageCards);
+const cachedExtractProductDeals = memoByText(extractProductDeals);
+const cachedExtractBotReactions = memoByText(extractBotReactions);
 
 const LimitSheet = lazy(() =>
   import("./LimitSheet").then((m) => ({ default: m.LimitSheet }))
@@ -619,7 +629,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   // an unchanged shipment reported again by a later routine run keeps its card only at the newest mention
   const hiddenPackageCards = useMemo(
-    () => repeatedPackageCards(messages.map((m) => (m.role === "assistant" || m.role === "user" ? extractPackageCards(m.content) : []))),
+    () => repeatedPackageCards(messages.map((m) => (m.role === "assistant" || m.role === "user" ? cachedExtractPackageCards(m.content) : []))),
     [messages]
   );
 
@@ -2042,11 +2052,29 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, [scrollToBottomWithSettle]);
 
   useEffect(() => {
+    // Answer text arrives in many small chunks: hand them to React at most every 32 ms instead of one
+    // re-render of the whole chat per chunk. Any other event first takes over what is buffered.
+    const deltas = createDeltaBatcher((d, sid) => {
+      if (sid !== activeSessionRef.current) return;
+      setMessages((prev) => applyStreamDeltas(prev, d));
+      scrollIfNearBottom();
+    });
     const unsubscribe = hermesWs.onEvent((ev) => {
       const currentSid = activeSessionRef.current;
       if (ev.sessionId && (!currentSid || ev.sessionId !== currentSid)) {
         return;
       }
+      if (ev.type === "message.delta" || ev.type === "reasoning.delta" || ev.type === "thinking.delta") {
+        const chunk = typeof ev.payload.text === "string" ? ev.payload.text : "";
+        if (!chunk) return;
+        if (typeof ev.payload.execution_generation === "number") {
+          execGenerationRef.current = ev.payload.execution_generation;
+        }
+        if (ev.type === "message.delta") setIsStreaming(true);
+        deltas.push(ev.type === "message.delta" ? "text" : "reasoning", chunk, currentSid);
+        return;
+      }
+      deltas.flush();
 
       if (typeof ev.payload.execution_generation === "number") {
         execGenerationRef.current = ev.payload.execution_generation;
@@ -2072,51 +2100,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           ];
         });
         scrollToBottom();
-      } else if (ev.type === "message.delta") {
-        const chunk = typeof ev.payload.text === "string" ? ev.payload.text : "";
-        if (!chunk) return;
-        setIsStreaming(true);
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last && last.role === "assistant" && last.streaming) {
-            next[next.length - 1] = { ...last, content: last.content + chunk };
-          } else {
-            next.push({
-              id: `stream-${Date.now()}`,
-              role: "assistant",
-              content: chunk,
-              streaming: true,
-              timestamp: Date.now(),
-            });
-          }
-          return next;
-        });
-        scrollIfNearBottom();
-      } else if (ev.type === "reasoning.delta" || ev.type === "thinking.delta") {
-        const chunk = typeof ev.payload.text === "string" ? ev.payload.text : "";
-        if (!chunk) return;
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last && last.role === "assistant" && last.streaming) {
-            next[next.length - 1] = {
-              ...last,
-              reasoning: (last.reasoning || "") + chunk,
-            };
-          } else {
-            next.push({
-              id: `stream-${Date.now()}`,
-              role: "assistant",
-              content: "",
-              reasoning: chunk,
-              streaming: true,
-              timestamp: Date.now(),
-            });
-          }
-          return next;
-        });
-        scrollIfNearBottom();
       } else if (ev.type === "tool.start" || ev.type === "tool.progress") {
         const toolName =
           (typeof ev.payload.tool_name === "string" && ev.payload.tool_name) ||
@@ -2196,7 +2179,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           setHandoverSummary(errMsg ? "" : finalText.trim());
         } else if (!errMsg && finalText.trim() && !/^(?:\[SILENT\]|NO_REPLY)$/i.test(finalText.trim())) {
           if (shouldSpeakReply(getVoiceReplySettings(profile.name), lastSentVoiceRef.current)) {
-            speakReply(`reply-${Date.now()}`, stripSecretRequestTag(finalText) || finalText, profile.name);
+            speakReply(`reply-${Date.now()}`, cachedStripSecretRequestTag(finalText) || finalText, profile.name);
           } else {
             playReceiveSound();
           }
@@ -2263,7 +2246,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             if (shouldNotifyBackgroundReply(finalText, lastSubmittedPromptRef.current)) {
               notifyIfBackgrounded({
                 title: visual.label,
-                body: stripSecretRequestTag(finalText).slice(0, 180),
+                body: cachedStripSecretRequestTag(finalText).slice(0, 180),
                 bot: profile.name,
               });
             }
@@ -2361,7 +2344,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       }
     });
 
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      deltas.clear();
+    };
   }, [refreshAccountUsage, scrollToBottom, scrollToBottomWithSettle]);
 
   function autoResizeInput(el: HTMLTextAreaElement | null) {
@@ -3452,8 +3438,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                 const nextTrim = nextAssistant.content.trim();
                 const isNextSilent = /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(nextTrim);
                 const rawHasUnrepeatedPage =
-                  extractPocketPages(msg.content).length > 0 &&
-                  extractPocketPages(nextAssistant.content).length === 0;
+                  cachedExtractPocketPages(msg.content).length > 0 &&
+                  cachedExtractPocketPages(nextAssistant.content).length === 0;
                 if (isNextSilent || (nextTrim.length > 0 && !rawHasUnrepeatedPage)) {
                   return null;
                 }
@@ -3466,8 +3452,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               !msg.streaming &&
               !msg.error &&
               isInternalBotNoiseMessage(msg) &&
-              extractPocketPages(msg.content).length === 0 &&
-              extractPackageCards(msg.content).length === 0;
+              cachedExtractPocketPages(msg.content).length === 0 &&
+              cachedExtractPackageCards(msg.content).length === 0;
             if (isInternalNoise) return null;
 
             const isEmptyAssistant =
@@ -3482,24 +3468,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               msg.role === "assistant" &&
               !msg.streaming &&
               !msg.error &&
-              extractBotReactions(msg.content).length > 0 &&
-              !stripSecretRequestTag(msg.content).trim() &&
-              extractPocketPages(msg.content).length === 0 &&
-              extractPackageCards(msg.content).length === 0;
+              cachedExtractBotReactions(msg.content).length > 0 &&
+              !cachedStripSecretRequestTag(msg.content).trim() &&
+              cachedExtractPocketPages(msg.content).length === 0 &&
+              cachedExtractPackageCards(msg.content).length === 0;
             if (isReactionOnlyAssistant) return null;
 
             const msgKey = String(msg.id ?? `idx-${i}`);
             const myEmojis = sessionReactions[msgKey] || [];
             const botEmojis = botReactionsByMsgIdx[i] || [];
             const allEmojis = Array.from(new Set([...myEmojis, ...botEmojis]));
-            const cronParsed = parseCronjobResponseMessage(msg.content);
+            const cronParsed = cachedParseCronjobResponseMessage(msg.content);
             let inheritedCronJobName: string | null = null;
             if (!cronParsed && msg.role === "assistant") {
               for (let k = i - 1; k >= 0; k -= 1) {
                 const prev = all[k];
                 if (prev.role === "user") {
                   if (/^\[Cronjob\s+"[^"]+"\s+output\b/i.test(prev.content.trim())) {
-                    inheritedCronJobName = parseCronjobResponseMessage(prev.content)?.jobName || null;
+                    inheritedCronJobName = cachedParseCronjobResponseMessage(prev.content)?.jobName || null;
                   }
                   break;
                 }
@@ -3560,7 +3546,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     }
                     onTouchStart={(e) => {
                       if (msg.streaming || !msg.content.trim()) return;
-                      const clean = stripSecretRequestTag(msg.content) || msg.content;
+                      const clean = cachedStripSecretRequestTag(msg.content) || msg.content;
                       const authorLabel = msg.role === "user" ? "Du" : visual.label;
                       startLongPress(e, msgKey, authorLabel, clean, msg.role);
                       startBubbleSwipe(e, msgKey, authorLabel, clean);
@@ -3580,7 +3566,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     onContextMenu={(e) => {
                       if (msg.streaming || !msg.content.trim()) return;
                       e.preventDefault();
-                      const clean = stripSecretRequestTag(msg.content) || msg.content;
+                      const clean = cachedStripSecretRequestTag(msg.content) || msg.content;
                       setContextMsg({
                         msgKey,
                         author: msg.role === "user" ? "Du" : visual.label,
@@ -3638,10 +3624,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     )}
                     {displayRawContent ? (
                       <>
-                        {stripSecretRequestTag(displayRawContent) &&
+                        {cachedStripSecretRequestTag(displayRawContent) &&
                           (() => {
-                            const proseText = stripSecretRequestTag(displayRawContent);
-                            const dealList = msg.role === "assistant" ? extractProductDeals(msg.content) : [];
+                            const proseText = cachedStripSecretRequestTag(displayRawContent);
+                            const dealList = msg.role === "assistant" ? cachedExtractProductDeals(msg.content) : [];
                             if (dealList.length === 0 || !containsLinkCardList(proseText)) {
                               if (foldLong && msg.role === "assistant" && !msg.streaming && !msg.error &&
                                   !inChatSearchOpen && proseText.length > 1500 && !dealList.length) {
@@ -3684,7 +3670,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                             );
                           })()}
                         {(msg.role === "assistant" || msg.role === "user") &&
-                          extractPocketPages(msg.content).map((page) => (
+                          cachedExtractPocketPages(msg.content).map((page) => (
                             <PocketPageCard
                               key={page.id}
                               page={page}
@@ -3692,7 +3678,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                             />
                           ))}
                         {(msg.role === "assistant" || msg.role === "user") &&
-                          extractPackageCards(msg.content).map((pkg, pIdx) =>
+                          cachedExtractPackageCards(msg.content).map((pkg, pIdx) =>
                             hiddenPackageCards.has(`${i}:${pIdx}`) ? null : (
                               <PackageTrackingCard
                                 key={`${pkg.shop}-${pkg.trackingNumber || pkg.orderNumber || pIdx}`}
@@ -3722,10 +3708,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                           ))}
                         {msg.role === "assistant" &&
                           (() => {
-                            const deals = extractProductDeals(msg.content);
+                            const deals = cachedExtractProductDeals(msg.content);
                             if (deals.length === 0) return null;
                             // already shown first inside the result cards
-                            if (containsLinkCardList(stripSecretRequestTag(displayRawContent))) return null;
+                            if (containsLinkCardList(cachedStripSecretRequestTag(displayRawContent))) return null;
                             return (
                               <div
                                 className={`deal-carousel ${deals.length === 1 ? "single" : ""}`}
@@ -3820,7 +3806,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                         aria-label="Auf Nachricht antworten"
                           title="Auf Nachricht antworten"
                         onClick={() => {
-                          const clean = (stripSecretRequestTag(msg.content) || msg.content)
+                          const clean = (cachedStripSecretRequestTag(msg.content) || msg.content)
                             .replace(/\s+/g, " ")
                             .trim();
                           setReplyTo({
@@ -3838,7 +3824,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                           className={`msg-action-btn${speakingMsgKey === msgKey ? " active" : ""}`}
                           aria-label={speakingMsgKey === msgKey ? "Vorlesen stoppen" : "Nachricht vorlesen"}
                           title={speakingMsgKey === msgKey ? "Vorlesen stoppen" : "Vorlesen"}
-                          onClick={() => toggleSpeakText(msgKey, stripSecretRequestTag(msg.content) || msg.content, { bot: profile.name })}
+                          onClick={() => toggleSpeakText(msgKey, cachedStripSecretRequestTag(msg.content) || msg.content, { bot: profile.name })}
                         >
                           {speakingMsgKey === msgKey ? <Square size={13} /> : <Volume2 size={15} />}
                         </button>
@@ -3849,7 +3835,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                         aria-label="Nachricht kopieren"
                           title="Nachricht kopieren"
                         onClick={() => {
-                          const clean = stripSecretRequestTag(msg.content) || msg.content;
+                          const clean = cachedStripSecretRequestTag(msg.content) || msg.content;
                           const key = String(msg.id ?? i);
                           void navigator.clipboard?.writeText(clean).then(() => {
                             setCopiedMsgKey(key);
@@ -3872,7 +3858,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                           aria-label="Nachricht teilen"
                           title="Nachricht teilen"
                           onClick={() => {
-                            const clean = stripSecretRequestTag(msg.content) || msg.content;
+                            const clean = cachedStripSecretRequestTag(msg.content) || msg.content;
                             void navigator
                               .share({ title: visual.label, text: clean })
                               .catch(() => undefined);
