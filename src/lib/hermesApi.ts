@@ -1,4 +1,5 @@
 import { cleanId, extractDeliveryOutcomes, extractHandoffs, parseDeliveryAck } from "./botHandoff";
+import { storedSubmissionIds } from "./liveTurn";
 import type {
   HermesAuthUser,
   HermesChatMessage,
@@ -418,6 +419,7 @@ export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
         ? parseDeliveryAck(content)
         : null;
     if (!content.trim() && !reasoning && handoffs.length === 0 && (role === "tool" || role === "assistant")) continue;
+    const submissionIds = role === "user" ? storedSubmissionIds(obj.display_metadata) : [];
     result.push({
       id,
       row_id: typeof obj.row_id === "number" ? obj.row_id : undefined,
@@ -430,6 +432,7 @@ export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
       tool_name: typeof obj.tool_name === "string" ? obj.tool_name : typeof obj.name === "string" ? obj.name : null,
       timestamp: (obj.timestamp ?? obj.created_at ?? null) as string | number | null,
       display_kind: typeof obj.display_kind === "string" ? obj.display_kind : null,
+      ...(submissionIds.length ? { submission_ids: submissionIds } : {}),
       ...(handoffs.length ? { handoffs } : {}),
     });
   }

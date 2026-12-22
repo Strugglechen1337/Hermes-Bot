@@ -11,6 +11,18 @@ export interface HermesGatewayEvent {
   payload: Record<string, unknown>;
   sessionId?: string;
   seq?: number;
+  /** The queued send this frame belongs to (Hermes stamps it on every frame of a turn). */
+  admissionId?: string;
+}
+
+/** One stored frame of a session, as `session.events.since` returns it. */
+type EventParams = Record<string, unknown>;
+
+export interface ReplayResult {
+  events?: EventParams[];
+  replay_epoch?: string;
+  last_sequence?: number;
+  snapshot_required?: boolean;
 }
 
 type EventListener = (event: HermesGatewayEvent) => void;
@@ -21,6 +33,35 @@ type ServerRequestListener = (req: HermesServerRequest) => void;
 export class UnconfirmedSubmission extends Error {}
 
 const UNCONFIRMED_ON_DROP_METHODS = new Set(["prompt.submit", "groups.send"]);
+
+/** A send without an answer for this long: check whether the connection is still alive. */
+const SEND_PROBE_MS = 4_000;
+const PROBE_TIMEOUT_MS = 3_000;
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+/**
+ * Hermes puts the turn's number and the send's id next to the payload, not into it. The app reads both from
+ * the payload, so they are copied there (without them "Stopp" named an old turn and was refused).
+ */
+function toGatewayEvent(params: EventParams): HermesGatewayEvent {
+  const payload = { ...asRecord(params.payload) };
+  if (payload.execution_generation === undefined && typeof params.execution_generation === "number") {
+    payload.execution_generation = params.execution_generation;
+  }
+  const persisted = asRecord(payload.persisted_turn);
+  if (payload.submission_id === undefined && typeof persisted.submission_id === "string") {
+    payload.submission_id = persisted.submission_id;
+  }
+  return {
+    type: String(params.type),
+    payload,
+    sessionId: typeof params.session_id === "string" ? params.session_id : undefined,
+    seq: typeof params.seq === "number" ? params.seq : undefined,
+    admissionId: typeof params.admission_id === "string" ? params.admission_id : undefined,
+  };
+}
 
 interface PendingRpc {
   method: string;
@@ -43,6 +84,8 @@ export class HermesWsClient {
   private eventListeners = new Set<EventListener>();
   private stateListeners = new Set<StateListener>();
   private serverRequestListeners = new Set<ServerRequestListener>();
+  /** Per session: the newest event already handled, so a repeat is dropped and a gap can be filled. */
+  private cursors = new Map<string, { epoch: string; seq: number }>();
 
   getState(): WsConnectionState {
     return this.state;
@@ -72,6 +115,79 @@ export class HermesWsClient {
     }
   }
 
+  private emitEvent(params: EventParams): void {
+    const sid = typeof params.session_id === "string" ? params.session_id : "";
+    const epoch = typeof params.replay_epoch === "string" ? params.replay_epoch : "";
+    const seq = typeof params.seq === "number" ? params.seq : 0;
+    if (sid && epoch && seq > 0) {
+      const last = this.cursors.get(sid);
+      if (last && last.epoch === epoch && seq <= last.seq) return;
+      this.cursors.set(sid, { epoch, seq });
+    }
+    const event = toGatewayEvent(params);
+    for (const listener of this.eventListeners) listener(event);
+  }
+
+  private emitServerRequest(req: HermesServerRequest): void {
+    if (this.serverRequestListeners.size > 0) {
+      for (const listener of this.serverRequestListeners) listener(req);
+    } else {
+      // Decline politely if no handler is mounted for this request
+      this.sendErrorResponse(req.id, 4404, "No active view to answer this request.");
+    }
+  }
+
+  /** A session snapshot already contains everything up to `seq`: older frames must not be applied again. */
+  noteCursor(sessionId: string, epoch: unknown, seq: unknown): void {
+    if (!sessionId || typeof epoch !== "string" || !epoch || typeof seq !== "number") return;
+    const last = this.cursors.get(sessionId);
+    if (last && last.epoch === epoch && last.seq >= seq) return;
+    this.cursors.set(sessionId, { epoch, seq });
+  }
+
+  eventsSince(sessionId: string, profile: string, epoch: string, seq: number): Promise<ReplayResult> {
+    return this.call<ReplayResult>(
+      "session.events.since",
+      { session_id: sessionId, profile, replay_epoch: epoch, last_sequence: Math.max(0, seq) },
+      8_000
+    );
+  }
+
+  /**
+   * After a reconnect: fetches exactly the events missed meanwhile and hands them to the listeners as if the
+   * connection had never dropped. False when Hermes no longer has them all; the chat then has to be reloaded.
+   */
+  async catchUp(sessionId: string, profile: string): Promise<boolean> {
+    const last = this.cursors.get(sessionId);
+    if (!last) return false;
+    const replay = await this.eventsSince(sessionId, profile, last.epoch, last.seq);
+    if (!Array.isArray(replay?.events) || replay.snapshot_required !== false) {
+      this.cursors.delete(sessionId);
+      return false;
+    }
+    for (const params of replay.events) {
+      if (params && typeof params.type === "string") this.emitEvent({ session_id: sessionId, ...params });
+    }
+    return true;
+  }
+
+  /** Shows a question again that Hermes reports as still open (its first delivery went to a lost connection). */
+  redeliverRequests(list: unknown): void {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      const req = asRecord(item);
+      if (typeof req.method !== "string" || (typeof req.id !== "string" && typeof req.id !== "number")) continue;
+      this.emitServerRequest({ id: req.id, method: req.method, params: asRecord(req.params) });
+    }
+  }
+
+  /** Closes a connection that no longer answers, so the reconnect starts now instead of at the next heartbeat. */
+  private probe(target: WebSocket, reason: string): void {
+    this.call("gateway.ping", {}, PROBE_TIMEOUT_MS).catch(() => {
+      if (this.ws === target) this.forceTearDown(target, reason);
+    });
+  }
+
   private resumeListenerInstalled = false;
 
   private connectingSince = 0;
@@ -89,12 +205,7 @@ export class HermesWsClient {
       if (!this.shouldReconnect) return;
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         // Probe half-open TCP sockets after iOS standby/network roaming and force teardown on timeout
-        const activeWs = this.ws;
-        this.call("gateway.ping", {}, 4_000).catch(() => {
-          if (this.ws === activeWs) {
-            this.forceTearDown(activeWs, "resume_ping_timeout");
-          }
-        });
+        this.probe(this.ws, "resume_ping_timeout");
         return;
       }
       if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
@@ -145,6 +256,7 @@ export class HermesWsClient {
     this.shouldReconnect = false;
     this.clearTimers();
     this.queuedResponses = [];
+    this.cursors.clear();
     this.rejectAllPending("Verbindung getrennt");
     if (this.ws) {
       try {
@@ -238,35 +350,17 @@ export class HermesWsClient {
 
       // Server -> Client event notification
       if (frame.method === "event" && frame.params && typeof frame.params.type === "string") {
-        const event: HermesGatewayEvent = {
-          type: frame.params.type,
-          payload: (frame.params.payload && typeof frame.params.payload === "object"
-            ? frame.params.payload
-            : {}) as Record<string, unknown>,
-          sessionId: typeof frame.params.session_id === "string" ? frame.params.session_id : undefined,
-          seq: typeof frame.params.seq === "number" ? frame.params.seq : undefined,
-        };
-        for (const listener of this.eventListeners) {
-          listener(event);
-        }
+        this.emitEvent(frame.params as unknown as EventParams);
         return;
       }
 
       // Server -> Client RPC request (has both method and id, e.g. clarify)
       if (typeof frame.method === "string" && frame.id !== undefined && frame.id !== null) {
-        const req: HermesServerRequest = {
+        this.emitServerRequest({
           id: frame.id,
           method: frame.method,
-          params: (frame.params && typeof frame.params === "object" ? frame.params : {}) as Record<string, unknown>,
-        };
-        if (this.serverRequestListeners.size > 0) {
-          for (const listener of this.serverRequestListeners) {
-            listener(req);
-          }
-        } else {
-          // Decline politely if no handler is mounted for this request
-          this.sendErrorResponse(req.id, 4404, "No active view to answer this request.");
-        }
+          params: asRecord(frame.params),
+        });
         return;
       }
 
@@ -377,7 +471,14 @@ export class HermesWsClient {
       params,
     });
 
+    const socket = this.ws;
     return new Promise<T>((resolve, reject) => {
+      if (UNCONFIRMED_ON_DROP_METHODS.has(method)) {
+        // After standby a dead connection can still look open; do not let a message wait for the heartbeat.
+        setTimeout(() => {
+          if (this.pending.has(id) && this.ws === socket) this.probe(socket, "send_unanswered");
+        }, SEND_PROBE_MS);
+      }
       const timer = setTimeout(() => {
         this.pending.delete(id);
         const message = `Zeitüberschreitung bei ${method}`;
@@ -392,7 +493,7 @@ export class HermesWsClient {
       });
 
       try {
-        this.ws!.send(payload);
+        socket.send(payload);
       } catch (err) {
         this.pending.delete(id);
         clearTimeout(timer);

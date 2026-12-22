@@ -63,7 +63,13 @@ async function mintHermesWsTicket(
  * The default stays below Hermes's own 180 s request timeout.
  */
 const DEFAULT_HOLD_MS = 170_000;
-const MAX_BUFFERED_FRAMES = 500;
+/** A long answer is thousands of tiny frames; past this the app is told to load the chat again. */
+const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
+/**
+ * A phone that drops out of the network or freezes the app often never closes its connection. Without a check the
+ * bridge kept writing into the void: questions and answers from that time were lost.
+ */
+const DEFAULT_PING_MS = 20_000;
 const MAX_QUEUED_CLIENT_MESSAGES = 64;
 
 interface QueuedFrame {
@@ -79,6 +85,11 @@ interface Bridge {
   pendingRequests: Map<string, string>;
   /** Events that arrived while no client was attached. */
   buffered: QueuedFrame[];
+  bufferedBytes: number;
+  /** Events were dropped because the buffer was full. */
+  overflowed: boolean;
+  /** Events sent to the client since its last sign of life: sent again if it turns out to be gone. */
+  unconfirmed: QueuedFrame[];
   /** A prompt is running (client sent prompt.submit, no message.complete/error yet). */
   busySince: number | null;
   /** Client messages sent before the upstream socket finished connecting. */
@@ -97,6 +108,23 @@ function holdMs(): number {
   if (raw === undefined || raw === "") return DEFAULT_HOLD_MS;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_HOLD_MS;
+}
+
+function pingMs(): number {
+  const parsed = Number(process.env.HERMES_POCKET_WS_PING_MS);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_PING_MS;
+}
+
+function bufferEvent(bridge: Bridge, item: QueuedFrame) {
+  if (bridge.overflowed) return;
+  bridge.bufferedBytes += item.data.length;
+  if (bridge.bufferedBytes > MAX_BUFFERED_BYTES) {
+    bridge.overflowed = true;
+    bridge.buffered = [];
+    bridge.bufferedBytes = 0;
+    return;
+  }
+  bridge.buffered.push(item);
 }
 
 function sessionKey(cookieHeader: string | undefined): string {
@@ -160,6 +188,8 @@ function parseFrame(data: Buffer | string, isBinary: boolean): Record<string, un
 
 function holdBridge(bridge: Bridge) {
   bridge.client = null;
+  // The app skips what it already has (every event is numbered), so sending these again is safe.
+  for (const item of bridge.unconfirmed.splice(0)) bufferEvent(bridge, item);
   const previous = heldBridges.get(bridge.key);
   if (previous && previous !== bridge) {
     if (previous.holdTimer) clearTimeout(previous.holdTimer);
@@ -208,6 +238,28 @@ function armHoldTimer(bridge: Bridge) {
 
 function attachClient(bridge: Bridge, clientWs: WebSocket) {
   bridge.client = clientWs;
+  bridge.unconfirmed = [];
+
+  let alive = true;
+  let sentBeforePing = 0;
+  const heartbeat = setInterval(() => {
+    if (clientWs.readyState !== WebSocket.OPEN) return;
+    if (!alive) {
+      // "close" follows and holds the Hermes connection if something is still running.
+      clientWs.terminate();
+      return;
+    }
+    alive = false;
+    sentBeforePing = bridge.unconfirmed.length;
+    clientWs.ping();
+  }, pingMs());
+  heartbeat.unref?.();
+  clientWs.on("pong", () => {
+    alive = true;
+    if (bridge.client === clientWs) bridge.unconfirmed.splice(0, sentBeforePing);
+    sentBeforePing = 0;
+  });
+  clientWs.once("close", () => clearInterval(heartbeat));
 
   clientWs.on("message", (data, isBinary) => {
     const payload = isBinary
@@ -276,8 +328,17 @@ function replayToClient(bridge: Bridge, clientWs: WebSocket) {
     if (clientWs.readyState === WebSocket.OPEN) clientWs.send(frame);
   }
   const buffered = bridge.buffered.splice(0);
+  bridge.bufferedBytes = 0;
+  if (bridge.overflowed) {
+    bridge.overflowed = false;
+    if (clientWs.readyState === WebSocket.OPEN) {
+      clientWs.send(JSON.stringify({ jsonrpc: "2.0", method: "event", params: { type: "session.replay_gap", payload: {} } }));
+    }
+  }
   for (const item of buffered) {
-    if (clientWs.readyState === WebSocket.OPEN) clientWs.send(item.data, { binary: item.isBinary });
+    if (clientWs.readyState !== WebSocket.OPEN) continue;
+    clientWs.send(item.data, { binary: item.isBinary });
+    bridge.unconfirmed.push(item);
   }
 }
 
@@ -384,6 +445,9 @@ export function attachHermesWsBridge(
           client: null,
           pendingRequests: new Map(),
           buffered: [],
+          bufferedBytes: 0,
+          overflowed: false,
+          unconfirmed: [],
           busySince: null,
           clientQueue: [],
           holdTimer: null,
@@ -494,11 +558,19 @@ export function attachHermesWsBridge(
           const slim = slimWsFrame(frame);
           const out: Buffer | string = slim ?? (data as Buffer);
           const outBinary = slim ? false : isBinary;
+          // Open questions are kept in pendingRequests and answers to calls belong to the old connection.
+          const replayable = eventType !== undefined && !isInteractiveEvent;
+          const item: QueuedFrame = {
+            data: typeof out === "string" ? Buffer.from(out, "utf8") : out,
+            isBinary: outBinary,
+          };
           if (client && client.readyState === WebSocket.OPEN) {
             client.send(out, { binary: outBinary });
-          } else if (!client && !isServerRequest && !isInteractiveEvent && bridge.buffered.length < MAX_BUFFERED_FRAMES) {
-            // Held while the app is in the background: keep events for the reconnect.
-            bridge.buffered.push({ data: typeof out === "string" ? Buffer.from(out, "utf8") : out, isBinary: outBinary });
+            if (replayable) bridge.unconfirmed.push(item);
+          } else if (replayable) {
+            // Held while the app is in the background, or its connection is just closing: keep for the reconnect.
+            if (client) bridge.unconfirmed.push(item);
+            else bufferEvent(bridge, item);
           }
         });
 

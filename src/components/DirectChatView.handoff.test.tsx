@@ -33,6 +33,10 @@ const ws = vi.hoisted(() => {
       connect: () => {},
       sendResponse: () => {},
       sendErrorResponse: () => {},
+      noteCursor: () => {},
+      redeliverRequests: () => {},
+      catchUp: async () => false,
+      eventsSince: async () => ({ events: [], snapshot_required: true }),
       call: async (method: string, params: Record<string, unknown> = {}) => {
         calls.push({ method, params });
         if (method === "session.resume") return { session_id: "s1", messages: [], running: true };

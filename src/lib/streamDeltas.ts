@@ -1,4 +1,5 @@
 import type { HermesChatMessage } from "../../shared/types";
+import { startAnswer, streamingIndex } from "./liveTurn";
 
 export interface PendingDeltas {
   text: string;
@@ -9,26 +10,22 @@ export interface PendingDeltas {
  * Appends buffered answer and reasoning text to the streaming assistant message, or starts one.
  * Same result as applying every chunk on its own, in one state update.
  */
-export function applyStreamDeltas(prev: HermesChatMessage[], d: PendingDeltas, now = Date.now()): HermesChatMessage[] {
+export function applyStreamDeltas(
+  prev: HermesChatMessage[],
+  d: PendingDeltas,
+  submissionId?: string | null,
+  now = Date.now()
+): HermesChatMessage[] {
   if (!d.text && !d.reasoning) return prev;
-  const next = [...prev];
-  const last = next[next.length - 1];
-  if (last && last.role === "assistant" && last.streaming) {
-    next[next.length - 1] = {
-      ...last,
-      ...(d.text ? { content: last.content + d.text } : {}),
-      ...(d.reasoning ? { reasoning: (last.reasoning || "") + d.reasoning } : {}),
-    };
-  } else {
-    next.push({
-      id: `stream-${now}`,
-      role: "assistant",
-      content: d.text,
-      ...(d.reasoning ? { reasoning: d.reasoning } : {}),
-      streaming: true,
-      timestamp: now,
-    });
-  }
+  // The answer being written is not always the last message: another one may have been sent meanwhile.
+  const next = [...startAnswer(prev, submissionId, now)];
+  const idx = streamingIndex(next);
+  const live = next[idx];
+  next[idx] = {
+    ...live,
+    ...(d.text ? { content: live.content + d.text } : {}),
+    ...(d.reasoning ? { reasoning: (live.reasoning || "") + d.reasoning } : {}),
+  };
   return next;
 }
 

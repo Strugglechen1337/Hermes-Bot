@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.61.0**
+Current Status: **v4.62.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.62.0** messenger-grade chat: messages can be written offline and are sent on their own, a lost confirmation is repeated under the same id (Hermes de-duplicates), a running answer continues without gaps after a reconnect or when a chat is opened mid-answer, several quick messages keep their own answers, Stop works for every turn, groups use the same outbox, dead phone connections are noticed by the bridge, and typing no longer redraws the whole chat.
 
 - **v4.61.0** bug-fix round 3 (views, proxy, browser): Escape closes only the top viewer, quick swipes in a PDF no longer zoom, a failed mail test is reported as failed, a failed MCP install no longer starts the login, the field stays above the keyboard after turning the phone, redirects and timeouts pass the proxy correctly, quiet groups keep their preview, dictation and read-aloud stop reliably, and broken requests get a proper 400/413.
 

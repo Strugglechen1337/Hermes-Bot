@@ -95,27 +95,3 @@ export function olderThanShown(shown: HermesChatMessage[], page: HermesChatMessa
   const idx = page.findIndex((m) => sameAnchorMessage(m, head));
   return idx > 0 ? page.slice(0, idx) : [];
 }
-
-/**
- * A refresh while the bot is still writing holds only what is already saved. Keep the text streamed so far,
- * unless the saved chat already holds this answer, and never show a saved part of it twice.
- */
-export function keepStreamingAnswer(prev: HermesChatMessage[], merged: HermesChatMessage[]): HermesChatMessage[] {
-  const live = prev[prev.length - 1];
-  if (!live || live.role !== "assistant" || !live.streaming) return merged;
-  const text = (live.content || "").trim();
-  if (!text) return merged;
-  let turnStart = merged.length;
-  while (turnStart > 0 && merged[turnStart - 1].role !== "user") turnStart--;
-  const isAnswer = (m: HermesChatMessage) => m.role === "assistant" && Boolean((m.content || "").trim());
-  const turn = merged.slice(turnStart);
-  if (turn.some((m) => isAnswer(m) && m.content.trim().startsWith(text))) return merged;
-  const rest = turn.filter((m) => !(isAnswer(m) && !m.handoffs?.length && text.startsWith(m.content.trim())));
-  return [...merged.slice(0, turnStart), ...rest, live];
-}
-
-/** The bot is no longer writing: an answer still marked as running becomes a normal message. */
-export function settleStreamingAnswer(messages: HermesChatMessage[]): HermesChatMessage[] {
-  if (!messages.some((m) => m.streaming)) return messages;
-  return messages.map((m) => (m.streaming ? { ...m, streaming: false } : m));
-}

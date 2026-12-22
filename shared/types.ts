@@ -122,6 +122,14 @@ export interface HermesChatMessage {
   streaming?: boolean;
   error?: string | null;
   attachments?: HermesChatAttachmentPreview[];
+  /** User rows: the ids of the sends this message came from. */
+  submission_ids?: string[];
+  /** Only on this device: the chat a message was just sent to, until the stored version arrives. */
+  sent_session?: string;
+  /** Only on this device: when an answer finished here, until its stored version arrives. */
+  settled_at?: number;
+  /** Only on this device: keeps the bubble's identity on screen when its stored version arrives. */
+  ui_key?: string;
 }
 
 export interface HermesRoomMember {
@@ -502,5 +510,8 @@ export interface JsonRpcEventFrame {
     payload?: Record<string, unknown>;
     session_id?: string;
     seq?: number;
+    replay_epoch?: string;
+    execution_generation?: number;
+    admission_id?: string;
   };
 }

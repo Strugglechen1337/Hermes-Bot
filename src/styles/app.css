@@ -5114,39 +5114,21 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   margin-top: 8px;
 }
 
-.offline-queue-card {
-  max-width: min(86%, 360px);
-  border-radius: 16px;
-  padding: 10px 12px;
-  background: rgba(34, 37, 46, 0.9);
-  border: 1px dashed rgba(245, 158, 11, 0.55);
-  color: var(--text-primary);
+/* A message still waiting looks like any other, only paler, with its state below */
+.queued-msg .msg-bubble { opacity: 0.62; white-space: pre-wrap; word-break: break-word; }
+.queued-msg-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; }
+.queued-msg.stopped .queued-msg-status { color: var(--status-err); }
+.queued-msg-btn {
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
-
-.offline-queue-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--accent);
-  margin-bottom: 4px;
-}
-
-.offline-queue-text {
-  font-size: 0.88rem;
-  line-height: 1.4;
-  white-space: pre-wrap;
-  word-break: break-word;
-  opacity: 0.88;
-}
-
-.offline-queue-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
+.queued-msg-btn:disabled { opacity: 0.5; cursor: default; }
 
 /* Compact live-status strip right above the composer */
 .composer-live-status {

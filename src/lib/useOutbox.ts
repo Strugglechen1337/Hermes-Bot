@@ -11,7 +11,8 @@ export function failedAttempt(item: Item, transient: boolean) {
   return {
     ...item,
     attempts,
-    paused: item.unconfirmed || !transient || attempts >= 5,
+    // Repeating a send is safe (Hermes knows its id), so only a real refusal or a long streak of failures stops it.
+    paused: !transient || attempts >= 8,
     retryAt: Date.now() + Math.min(60000, 2000 * 2 ** (attempts - 1)),
   };
 }
@@ -116,8 +117,9 @@ export function useOutbox(
     [ready, session, send, profile],
   );
   useEffect(() => {
-    const head = items.find((i) => !i.session || i.session === session);
-    if (!ready || busy || !head || head.paused) return;
+    // A stopped message must not hold up the ones after it.
+    const head = items.find((i) => !i.paused && (!i.session || i.session === session));
+    if (!ready || busy || !head) return;
     const timer = window.setTimeout(
       () => void retry(head),
       Math.max(350, (head.retryAt ?? 0) - Date.now()),

@@ -132,6 +132,65 @@ describe("wsBridge hold while a Hermes request is unanswered", () => {
     await waitFor(() => upstreamClosed === 1);
   });
 
+  const delta = (seq: number) =>
+    JSON.stringify({ jsonrpc: "2.0", method: "event", params: { type: "message.delta", session_id: "s1", seq, payload: { text: `t${seq}` } } });
+
+  it("notices a phone that vanished without closing and sends again what it never got", async () => {
+    process.env.HERMES_POCKET_WS_PING_MS = "60";
+    try {
+      // Never answers a ping, like a frozen app.
+      const ws = new WebSocket(`ws://127.0.0.1:${bffPort}/api/ws`, { headers: { cookie: "sid=abc" }, autoPong: false });
+      await new Promise((r) => ws.on("open", r));
+      await waitFor(() => upstreamSockets.length === 1);
+      ws.send(submit);
+      await waitFor(() => upstreamReceived.length === 1);
+      upstreamSockets[0].send(delta(1));
+      await waitFor(() => heldBridgeCount() === 1);
+      upstreamSockets[0].send(delta(2));
+      upstreamSockets[0].send(delta(3));
+      await new Promise((r) => setTimeout(r, 50));
+
+      const back = await connectClient();
+      await waitFor(() => back.messages.length === 3);
+      expect(back.messages.map((m) => JSON.parse(m).params.seq)).toEqual([1, 2, 3]);
+      // A living client stays connected and its confirmed events are not kept.
+      await new Promise((r) => setTimeout(r, 200));
+      expect(back.ws.readyState).toBe(WebSocket.OPEN);
+      back.ws.close();
+      await waitFor(() => heldBridgeCount() === 1);
+      const again = await connectClient();
+      upstreamSockets[0].send(delta(4));
+      await waitFor(() => again.messages.length > 0);
+      expect(again.messages.map((m) => JSON.parse(m).params.seq)).toEqual([4]);
+      again.ws.close();
+    } finally {
+      delete process.env.HERMES_POCKET_WS_PING_MS;
+    }
+  });
+
+  it("keeps a long answer while the phone is away and asks for a reload only when it is too much", async () => {
+    const first = await connectClient();
+    await waitFor(() => upstreamSockets.length === 1);
+    first.ws.send(submit);
+    await waitFor(() => upstreamReceived.length === 1);
+    first.ws.close();
+    await waitFor(() => heldBridgeCount() === 1);
+    for (let i = 1; i <= 1200; i++) upstreamSockets[0].send(delta(i));
+    await new Promise((r) => setTimeout(r, 150));
+    const second = await connectClient();
+    await waitFor(() => second.messages.length === 1200);
+    second.ws.close();
+    await waitFor(() => heldBridgeCount() === 1);
+    const big = JSON.stringify({ jsonrpc: "2.0", method: "event", params: { type: "message.delta", session_id: "s1", seq: 9, payload: { text: "x".repeat(3_000_000) } } });
+    for (let i = 0; i < 3; i++) upstreamSockets[0].send(big);
+    await new Promise((r) => setTimeout(r, 300));
+    const third = await connectClient();
+    await waitFor(() => third.messages.length >= 1);
+    expect(JSON.parse(third.messages[0]).params.type).toBe("session.replay_gap");
+    expect(third.messages).toHaveLength(1);
+    third.ws.close();
+  });
+
   const submit = JSON.stringify({ jsonrpc: "2.0", id: "hp-1", method: "prompt.submit", params: { text: "x" } });
   const complete = JSON.stringify({
     jsonrpc: "2.0",

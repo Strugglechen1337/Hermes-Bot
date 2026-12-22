@@ -68,6 +68,8 @@ import {
 import { getBotVisual } from "../lib/botTheme";
 import { HandoffCard } from "./HandoffCard";
 import { useHandoffs } from "../lib/useHandoffs";
+import { useComposerText } from "../lib/composerText";
+import { ComposerTextarea } from "./ComposerTextarea";
 import { applyStreamDeltas, createDeltaBatcher } from "../lib/streamDeltas";
 import { memoByText } from "../lib/memoByText";
 
@@ -82,7 +84,17 @@ import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { isContextCompactionMessage, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import { repeatedPackageCards } from "../lib/packageDedupe";
-import { keepOlderMessages, keepStreamingAnswer, olderThanShown, settleStreamingAnswer } from "../lib/olderMessages";
+import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
+import {
+  carryUiKeys,
+  completeAnswer,
+  mergeLiveTail,
+  partialAnswer,
+  restoreLiveAnswer,
+  sealSegment,
+  settleStreamingAnswer,
+  startAnswer,
+} from "../lib/liveTurn";
 import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/reactionNotice";
 import { areMessageListsEquivalent, computeStableMessageKeys, createHistoryWindow, loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { consumePrefetchedChat } from "../lib/chatPrefetch";
@@ -257,6 +269,28 @@ export interface DirectChatViewProps {
   onRefreshProfiles: () => Promise<void> | void;
 }
 
+/** What `session.resume` / `session.create` report about a chat (the messages come over REST). */
+interface SessionSnapshot {
+  session_id?: string;
+  messages?: unknown[];
+  running?: boolean;
+  execution_generation?: number;
+  replay_epoch?: string;
+  last_sequence?: number;
+  inflight?: { assistant?: string; streaming?: boolean } | null;
+  pending_approval?: HermesPendingApproval | null;
+  prompts?: HermesPendingApproval[];
+  pending_connection?: HermesConnectionRequest | null;
+  open_requests?: unknown[];
+  usage?: Record<string, unknown> | null;
+  info?: { usage?: Record<string, unknown> | null } | null;
+}
+
+/** How far back a chat opened mid-answer looks for the text written so far (Hermes keeps 512 events). */
+const LIVE_REPLAY_EVENTS = 480;
+/** No sign of life for this long while the bot is "writing": ask Hermes whether it still is. */
+const SILENT_TURN_MS = 30_000;
+
 interface QueuedAttachment {
   id: string;
   file: File;
@@ -365,7 +399,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [loadingChat, setLoadingChat] = useState(true);
   const [chatError, setChatError] = useState<string | null>(null);
 
-  const [input, setInput] = useState(() => isPrivateBot ? '' : loadBotDraft(profile.name));
+  const { composer, hasText, setInput } = useComposerText(() => (isPrivateBot ? "" : loadBotDraft(profile.name)));
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -374,8 +408,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, [profile.name, isPrivateBot]);
 
   useEffect(() => {
-    saveBotDraft(profile.name, isPrivateBot ? "" : input);
-  }, [profile.name, input, isPrivateBot]);
+    const save = () => saveBotDraft(profile.name, isPrivateBot ? "" : composer.get());
+    save();
+    return composer.subscribe(save);
+  }, [profile.name, composer, isPrivateBot]);
   const [attachments, setAttachments] = useState<QueuedAttachment[]>([]);
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -518,6 +554,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   /** Open Hermes requests that arrived on the current connection; only these can still be answered. */
   const liveRequestIdsRef = useRef<Set<string>>(new Set());
   const execGenerationRef = useRef<number>(0);
+  const activeTitleRef = useRef(activeTitle);
+  activeTitleRef.current = activeTitle;
+  /** Hermes' id of a send -> our id of it, so an answer lands below the message it belongs to. */
+  const admissionsRef = useRef<Map<string, string>>(new Map());
+  /** Messages on their way (upload, submit): a refresh meanwhile must not drop them. */
+  const sendingRef = useRef<Set<string>>(new Set());
+  const lastEventAtRef = useRef(0);
+  const flushDeltasRef = useRef<() => void>(() => undefined);
   const sessionLoadGenRef = useRef<number>(0);
   const loadingChatRef = useRef<boolean>(true);
   const cachedShownSidRef = useRef<string | null>(initialCachedRef.current?.sessionId ?? null);
@@ -544,7 +588,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [replyTo, setReplyTo] = useState<{ author: string; excerpt: string } | null>(null);
-  const [delivery, setDelivery] = useState<{id: string; confirmed: boolean} | null>(null);
+  const [delivery, setDelivery] = useState<{ id: string; confirmed: boolean; waiting?: boolean } | null>(null);
   const sentAt = useRef<{session:string; start:number; id:string} | null>(null);
   const [contextMsg, setContextMsg] = useState<{
     msgKey: string;
@@ -846,7 +890,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [pinnedMessages, setPinnedMessages] = useState<PinnedChatMessage[]>([]);
   const [activePinCursor, setActivePinCursor] = useState(0);
   const outbox = useOutbox(profile.name, isPrivateBot, activeSessionId,
-    wsState === "connected" && !loadingChat && !isStreaming && !uploadingAttachments, handleSendRef);
+    wsState === "connected" && !loadingChat && !uploadingAttachments, handleSendRef);
+  const removeFromOutbox = outbox.remove;
+  const outboxItemsRef = useRef(outbox.items);
+  outboxItemsRef.current = outbox.items;
+  // A message whose confirmation got lost shows up in the stored chat: it did arrive.
+  useEffect(() => {
+    if (outbox.items.length === 0) return;
+    const stored = new Set(messages.flatMap((m) => (m.sent_session ? [] : m.submission_ids ?? [])));
+    for (const item of outbox.items) if (stored.has(item.id)) removeFromOutbox(item.id);
+  }, [messages, outbox.items, removeFromOutbox]);
 
   const pinnedKeySet = useMemo(() => new Set(pinnedMessages.map((p) => p.msgKey)), [pinnedMessages]);
 
@@ -929,8 +982,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const olderServerOffsetRef = useRef<{ sid: string; offset: number }>({ sid: "", offset: 0 });
   const createdBlobUrlsRef = useRef<Set<string>>(new Set());
   const inFlightAttachmentsRef = useRef<typeof attachments>([]);
-  const activeModelOverrideRef = useRef(activeModelOverride);
-  activeModelOverrideRef.current = activeModelOverride;
 
   useEffect(() => {
     mountedProfileRef.current = profile.name;
@@ -1143,7 +1194,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       preserveAnchor = true
     ) => {
       setMessages((prev) => {
-        const next = computeNext(prev);
+        const next = carryUiKeys(prev, computeNext(prev));
         if (next === prev || areMessageListsEquivalent(prev, next)) {
           return prev;
         }
@@ -1238,6 +1289,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // Auto-sync missed messages when returning from standby / screen lock, regaining network,
   // or while viewing a chat where cron jobs / background deliveries may append messages
   const syncGenRef = useRef(0);
+  const recheckTurnRef = useRef<(sid: string) => void>(() => undefined);
   const loadSessionHistoryRef = useRef<((sid: string, title?: string) => Promise<void>) | null>(null);
   useEffect(() => {
     let resumeTimer: number | null = null;
@@ -1292,31 +1344,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           applyLoadedHistory((prev) => {
             // messages loaded further back ("Ältere laden") are not in the newest page: keep them in front
             const merged = keepOlderMessages(prev, fresh);
-            return isStreamingRef.current ? keepStreamingAnswer(prev, merged) : merged;
+            return mergeLiveTail(prev, merged, {
+              sessionId: sid,
+              streaming: isStreamingRef.current,
+              sending: sendingRef.current,
+            });
           }, true);
-          if (forceEvenIfStreaming && isStreamingRef.current) {
-            // Re-check live running state after standby so a frozen iOS WebSocket
-            // never leaves the chat stuck on "schreibt…" after the bot already finished.
-            if (hermesWs.getState() === "connected") {
-              void hermesWs
-                .call<{ running?: boolean; inflight?: { streaming?: boolean } | null }>(
-                  "session.attach",
-                  { session_id: sid, profile: profile.name }
-                )
-                .then((snap) => {
-                  if (activeSessionRef.current !== sid) return;
-                  const running = Boolean(snap?.running || snap?.inflight?.streaming);
-                  setIsStreaming(running);
-                  // Nothing is being written any more: a kept partial answer must not look unfinished forever.
-                  if (!running) setMessages(settleStreamingAnswer);
-                })
-                .catch(() => {
-                  if (activeSessionRef.current === sid) setIsStreaming(false);
-                });
-            } else {
-              setIsStreaming(false);
-            }
-          }
+          // Back from standby: ask whether the bot is still writing (offline, the reconnect does this).
+          if (forceEvenIfStreaming && isStreamingRef.current && attachedOnWsRef.current) recheckTurnRef.current(sid);
           onMarkBotRead?.(profile.name, { sessionId: sid, messages: fresh });
           scrollIfNearBottom();
         })
@@ -1345,6 +1380,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     window.addEventListener("pointerdown", resetIdle);
     window.addEventListener("keydown", resetIdle);
     const poll = () => {
+      const openSid = activeSessionRef.current;
+      if (
+        openSid && isStreamingRef.current && attachedOnWsRef.current && document.visibilityState === "visible" &&
+        Date.now() - lastEventAtRef.current > SILENT_TURN_MS
+      ) {
+        // A lost final event must not leave the chat on "schreibt…" forever.
+        lastEventAtRef.current = Date.now();
+        recheckTurnRef.current(openSid);
+      }
       syncLatestMessages(false, true);
       pollTimer = window.setTimeout(poll, hermesWs.getState() === "connected" && ++idle > 5 ? 15000 : 3000);
     };
@@ -1496,6 +1540,66 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     setPendingSecret((cur) => (isLiveRequest(cur?.id) ? cur : null));
   };
 
+  /** Takes over what Hermes says about a chat right now: still writing? open questions? usage? */
+  const applySnapshotState = (snapshot: SessionSnapshot | null | undefined, sid: string | null) => {
+    if (typeof snapshot?.execution_generation === "number") {
+      execGenerationRef.current = snapshot.execution_generation;
+    }
+    attachedOnWsRef.current = Boolean(sid);
+    lastEventAtRef.current = Date.now();
+    const running = Boolean(snapshot?.running || snapshot?.inflight?.streaming);
+    setIsStreaming(running);
+    if (!running) {
+      // Nothing is being written any more: a kept partial answer must not look unfinished forever.
+      setMessages(settleStreamingAnswer);
+      setActiveTool(null);
+      setLiveStatus(null);
+    }
+    // Questions Hermes still waits on, although the connection they were asked on is gone.
+    const open = (snapshot?.open_requests ?? []).filter(
+      (r) => !isLiveRequest((r as { id?: unknown } | null)?.id)
+    );
+    hermesWs.redeliverRequests(open);
+    const split = splitSnapshotPrompt(snapshot?.pending_approval || snapshot?.prompts?.[0] || null);
+    const clarify = isClarifyAlreadyAnswered(sid, split.clarify) ? null : split.clarify;
+    setPendingApproval((cur) => split.approval ?? (isLiveRequest(cur?.server_request_id) ? cur : null));
+    setPendingClarify((cur) => clarify ?? (isLiveRequest(cur?.id) ? cur : null));
+    setPendingSecret((cur) => (isLiveRequest(cur?.id) ? cur : null));
+    setPendingConnection(snapshot?.pending_connection || null);
+    const snapUsage = snapshot?.usage || snapshot?.info?.usage;
+    if (snapUsage && typeof snapUsage === "object") {
+      setUsage((prev) => mergeUsagePayload(prev, snapUsage));
+    }
+  };
+
+  const resumeSession = (sid: string) =>
+    hermesWs.call<SessionSnapshot>("session.resume", { session_id: sid, profile: profile.name, omit_messages: true });
+
+  recheckTurnRef.current = (sid) => {
+    void resumeSession(sid)
+      .then((snapshot) => {
+        if (activeSessionRef.current !== sid) return;
+        const wasStreaming = isStreamingRef.current;
+        applySnapshotState(snapshot, sid);
+        if (wasStreaming && !snapshot?.running) window.dispatchEvent(new Event("hp:chat-sync"));
+      })
+      .catch(() => undefined);
+  };
+
+  /** Text of the running answer written before this chat was opened (null when Hermes no longer has it). */
+  const fetchLiveAnswer = async (snapshot: SessionSnapshot, sid: string) => {
+    const { replay_epoch: epoch, last_sequence: last } = snapshot;
+    if (!epoch || typeof last !== "number") return null;
+    if (!snapshot.running) {
+      hermesWs.noteCursor(sid, epoch, last);
+      return null;
+    }
+    const replay = await hermesWs.eventsSince(sid, profile.name, epoch, last - LIVE_REPLAY_EVENTS).catch(() => null);
+    if (!Array.isArray(replay?.events) || replay.snapshot_required !== false) return null;
+    hermesWs.noteCursor(sid, replay.replay_epoch, replay.last_sequence);
+    return partialAnswer(replay.events, snapshot.execution_generation ?? null);
+  };
+
   const loadSessionHistory = useCallback(
     async (sessionId: string, titleHint?: string | null) => {
       const seq = ++historyLoadSeqRef.current;
@@ -1513,10 +1617,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       setChatError(null);
       setActiveSessionId(sessionId);
       setActiveTitle(titleHint?.trim() || "Unterhaltung");
-      setIsStreaming(false);
-      setLiveStatus(null);
-      setActiveTool(null);
-      setLivePage(null);
+      if (!isSameActiveSession) {
+        setIsStreaming(false);
+        setLiveStatus(null);
+        setActiveTool(null);
+        setLivePage(null);
+      }
       if (isSameActiveSession) {
         // Back from another app (e.g. to read an SMS code): the server has just replayed the open request.
         keepOnlyLiveRequests();
@@ -1536,9 +1642,23 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           // entire history twice over both WebSocket and HTTP.
           const prefetchedHistory = consumePrefetchedChat(profile.name, sessionId);
           const restHistoryPromise = (
-            prefetchedHistory ??
+            prefetchedHistory?.then((early) => early ?? fetchSessionMessages(sessionId, profile.name)) ??
             fetchSessionMessages(sessionId, profile.name)
           ).catch(() => null);
+          const ownRows = (prev: HermesChatMessage[]) =>
+            sameAsShown ? prev : prev.filter((m) => m.sent_session === sessionId);
+          // Show the messages as soon as they are here; Hermes may need longer to report the chat's state.
+          let complete = false;
+          void restHistoryPromise.then((early) => {
+            if (complete || !early?.length || historyLoadSeqRef.current !== seq) return;
+            applyLoadedHistory(
+              (prev) => mergeLiveTail(ownRows(prev), sameAsShown ? keepOlderMessages(prev, early) : early, {
+                sessionId, streaming: sameAsShown, sending: sendingRef.current,
+              }),
+              sameAsShown
+            );
+            scrollToBottom();
+          });
           // Only record the server stamp when we actually fetched fresh history (not a cached prefetch),
           // otherwise a stale prefetch could freeze follow-up `onlyIfChanged` polls.
           if (!prefetchedHistory) {
@@ -1552,80 +1672,55 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           } else {
             lastChatStampRef.current = null;
           }
-          const snapshot = await hermesWs.call<{
-            session_id?: string;
-            messages?: unknown[];
-            running?: boolean;
-            execution_generation?: number;
-            inflight?: { assistant?: string; streaming?: boolean } | null;
-            pending_approval?: HermesPendingApproval | null;
-            prompts?: HermesPendingApproval[];
-            pending_connection?: HermesConnectionRequest | null;
-            usage?: Record<string, unknown> | null;
-            info?: { usage?: Record<string, unknown> | null } | null;
-          }>("session.resume", {
-            session_id: sessionId,
-            profile: profile.name,
-            omit_messages: true,
-          });
+          const snapshot = await resumeSession(sessionId);
           if (historyLoadSeqRef.current !== seq) return;
           const resolvedSid = snapshot?.session_id || sessionId;
           if (snapshot?.session_id) {
             setActiveSessionId(snapshot.session_id);
           }
-          if (typeof snapshot?.execution_generation === "number") {
-            execGenerationRef.current = snapshot.execution_generation;
-          }
-          attachedOnWsRef.current = true;
-          const restLoaded =
+          const loaded =
             resolvedSid === sessionId
               ? await restHistoryPromise
               : await fetchSessionMessages(resolvedSid, profile.name).catch(() => null);
           if (historyLoadSeqRef.current !== seq) return;
-          const wsLoaded = normalizeMessages(snapshot?.messages || []);
-          let loaded = restLoaded && restLoaded.length > 0 ? restLoaded : wsLoaded;
-          if (snapshot?.inflight?.assistant) {
-            loaded = [
-              ...loaded,
-              {
-                id: "inflight",
-                role: "assistant",
-                content: snapshot.inflight.assistant,
-                streaming: Boolean(snapshot.inflight.streaming || snapshot.running),
-              },
-            ];
-          }
-          applyLoadedHistory(() => loaded, sameAsShown);
+          if (!loaded) throw new Error("Chatverlauf konnte nicht geladen werden.");
+          const inflight = snapshot?.inflight?.assistant;
+          const live = inflight ? { text: inflight, done: false } : await fetchLiveAnswer(snapshot ?? {}, resolvedSid);
+          if (historyLoadSeqRef.current !== seq) return;
+          const running = Boolean(snapshot?.running || snapshot?.inflight?.streaming) && !live?.done;
+          complete = true;
+          // Text already received belongs to the old list; what comes from now on continues the restored answer.
+          flushDeltasRef.current();
+          applyLoadedHistory((prev) => {
+            const own = ownRows(prev);
+            const stored = sameAsShown ? keepOlderMessages(prev, loaded) : loaded;
+            const withLive = running && live?.text ? restoreLiveAnswer(own, live.text) : own;
+            return mergeLiveTail(withLive, stored, { sessionId: resolvedSid, streaming: running, sending: sendingRef.current });
+          }, sameAsShown);
           onRegisterSession?.(profile.name, resolvedSid);
           onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
-          setIsStreaming(Boolean(snapshot?.running || snapshot?.inflight?.streaming));
-          {
-            const split = splitSnapshotPrompt(snapshot?.pending_approval || snapshot?.prompts?.[0] || null);
-            const clarify = isClarifyAlreadyAnswered(resolvedSid, split.clarify) ? null : split.clarify;
-            setPendingApproval((cur) => split.approval ?? (isLiveRequest(cur?.server_request_id) ? cur : null));
-            setPendingClarify((cur) => clarify ?? (isLiveRequest(cur?.id) ? cur : null));
-          }
-          setPendingConnection(snapshot?.pending_connection || null);
-          const snapUsage = snapshot?.usage || snapshot?.info?.usage;
-          if (snapUsage && typeof snapUsage === "object") {
-            setUsage((prev) => mergeUsagePayload(prev, snapUsage));
-          }
+          applySnapshotState({ ...snapshot, running, inflight: null }, resolvedSid);
           void refreshAccountUsage(resolvedSid);
         } else {
           const prefetched = await (consumePrefetchedChat(profile.name, sessionId) ?? Promise.resolve(null));
           const loaded = prefetched ?? (await fetchSessionMessages(sessionId, profile.name));
           if (historyLoadSeqRef.current !== seq) return;
-          applyLoadedHistory(() => loaded, sameAsShown);
+          applyLoadedHistory((prev) => (sameAsShown ? keepOlderMessages(prev, loaded) : loaded), sameAsShown);
           onRegisterSession?.(profile.name, sessionId);
           onMarkBotRead?.(profile.name, { sessionId, messages: loaded });
         }
         scrollToBottom();
       } catch (err) {
         if (historyLoadSeqRef.current !== seq) return;
+        setIsStreaming(false);
         try {
           const loaded = await fetchSessionMessages(sessionId, profile.name);
           if (historyLoadSeqRef.current !== seq) return;
-          setMessages(loaded);
+          applyLoadedHistory((prev) =>
+            mergeLiveTail(prev.filter((m) => m.sent_session === sessionId), loaded, {
+              sessionId, streaming: false, sending: sendingRef.current,
+            })
+          );
         } catch {
           if (historyLoadSeqRef.current !== seq) return;
           setChatError(
@@ -1670,18 +1765,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           }
         }
 
-        const snapshot = await hermesWs.call<{
-          session_id?: string;
-          messages?: unknown[];
-          running?: boolean;
-          execution_generation?: number;
-          inflight?: { assistant?: string; streaming?: boolean } | null;
-          pending_approval?: HermesPendingApproval | null;
-          prompts?: HermesPendingApproval[];
-          pending_connection?: HermesConnectionRequest | null;
-          usage?: Record<string, unknown> | null;
-          info?: { usage?: Record<string, unknown> | null } | null;
-        }>("session.create", {
+        const snapshot = await hermesWs.call<SessionSnapshot>("session.create", {
           profile: profile.name,
           request_id: randomClientId(isPrivateBot ? "privchat" : "botchat"),
           source: "gui",
@@ -1691,10 +1775,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         const resolvedSid = snapshot?.session_id || null;
         setActiveSessionId(resolvedSid);
         setActiveTitle(canonicalTitle);
-        if (typeof snapshot?.execution_generation === "number") {
-          execGenerationRef.current = snapshot.execution_generation;
-        }
-        attachedOnWsRef.current = Boolean(resolvedSid);
 
         let loaded = normalizeMessages(snapshot?.messages || []);
         if (loaded.length === 0 && resolvedSid) {
@@ -1709,24 +1789,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             streaming: Boolean(snapshot.inflight.streaming || snapshot.running),
           });
         }
+        const live = resolvedSid && !snapshot?.inflight?.assistant ? await fetchLiveAnswer(snapshot ?? {}, resolvedSid) : null;
+        const running = Boolean(snapshot?.running || snapshot?.inflight?.streaming) && !live?.done;
+        flushDeltasRef.current();
         if (loaded.length > 0 || !silentReattach) {
-          // A silent re-attach must never replace a fuller history with an older, shorter snapshot.
-          applyLoadedHistory((prev) => (silentReattach && prev.length > loaded.length ? prev : loaded));
+          applyLoadedHistory((prev) => {
+            const known = running && live?.text ? restoreLiveAnswer(prev, live.text) : prev;
+            // A silent re-attach must never replace a fuller history with an older, shorter snapshot.
+            if (silentReattach && known.length > loaded.length) return known;
+            return mergeLiveTail(known, loaded, { sessionId: resolvedSid, streaming: running, sending: sendingRef.current });
+          });
         }
         onRegisterSession?.(profile.name, resolvedSid);
         onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
-        setIsStreaming(Boolean(snapshot?.running || snapshot?.inflight?.streaming));
-        {
-          const split = splitSnapshotPrompt(snapshot?.pending_approval || snapshot?.prompts?.[0] || null);
-          const clarify = isClarifyAlreadyAnswered(resolvedSid, split.clarify) ? null : split.clarify;
-          setPendingApproval((cur) => split.approval ?? (isLiveRequest(cur?.server_request_id) ? cur : null));
-          setPendingClarify((cur) => clarify ?? (isLiveRequest(cur?.id) ? cur : null));
-        }
-        setPendingConnection(snapshot?.pending_connection || null);
-        const snapUsage = snapshot?.usage || snapshot?.info?.usage;
-        if (snapUsage && typeof snapUsage === "object") {
-          setUsage((prev) => mergeUsagePayload(prev, snapUsage));
-        }
+        applySnapshotState({ ...snapshot, running, inflight: null }, resolvedSid);
         void refreshAccountUsage(resolvedSid);
         if (!silentReattach) {
           scrollToBottom();
@@ -1857,6 +1933,30 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, [refreshSessionsList]);
+
+  /**
+   * The connection is back while this chat was open: Hermes hands over exactly what was missed, so nothing has to be
+   * reloaded and a running answer simply continues. Only when it no longer has all of it is the chat loaded again.
+   */
+  const reattachSession = async (sid: string, title: string) => {
+    try {
+      if (messages.length > 0 && (await hermesWs.catchUp(sid, profile.name))) {
+        const snapshot = await resumeSession(sid);
+        if (activeSessionRef.current !== sid || (snapshot?.session_id && snapshot.session_id !== sid)) {
+          throw new Error("chat_changed");
+        }
+        flushDeltasRef.current();
+        applySnapshotState(snapshot, sid);
+        void refreshAccountUsage(sid);
+        window.dispatchEvent(new Event("hp:chat-sync"));
+        return;
+      }
+    } catch {
+      // Dropped again: the next connection starts over.
+      if (hermesWs.getState() !== "connected") return;
+    }
+    if (activeSessionRef.current === sid) await loadSessionHistoryRef.current?.(sid, title);
+  };
 
   loadingChatRef.current = loadingChat;
 
@@ -2032,9 +2132,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
     if (loadingChat || loadingChatRef.current) return;
     if (!attachedOnWsRef.current) {
-      if (activeSessionId && (activeTitle !== canonicalTitle || activeSessionId === mainChatId)) {
+      if (activeSessionId && (activeTitle !== canonicalTitle || !mainChatId || activeSessionId === mainChatId)) {
         // Resume exactly the chat that is shown (never let a create call pick another one).
-        void loadSessionHistory(activeSessionId, activeTitle);
+        void reattachSession(activeSessionId, activeTitle);
       } else {
         void openCanonicalBotChat(undefined, messages.length > 0);
       }
@@ -2111,15 +2211,24 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   useEffect(() => {
     // Answer text arrives in many small chunks: hand them to React at most every 32 ms instead of one
     // re-render of the whole chat per chunk. Any other event first takes over what is buffered.
+    let turnSubmission: string | null = null;
     const deltas = createDeltaBatcher((d, sid) => {
       if (sid !== activeSessionRef.current) return;
-      setMessages((prev) => applyStreamDeltas(prev, d));
+      const submission = turnSubmission;
+      setMessages((prev) => applyStreamDeltas(prev, d, submission));
       scrollIfNearBottom();
     });
+    flushDeltasRef.current = deltas.flush;
     const unsubscribe = hermesWs.onEvent((ev) => {
       const currentSid = activeSessionRef.current;
       if (ev.sessionId && (!currentSid || ev.sessionId !== currentSid)) {
         return;
+      }
+      if (ev.sessionId) lastEventAtRef.current = Date.now();
+      if (ev.admissionId) {
+        const submission = admissionsRef.current.get(ev.admissionId) ?? null;
+        if (submission !== turnSubmission) deltas.flush();
+        turnSubmission = submission;
       }
       if (ev.type === "message.delta" || ev.type === "reasoning.delta" || ev.type === "thinking.delta") {
         const chunk = typeof ev.payload.text === "string" ? ev.payload.text : "";
@@ -2142,21 +2251,19 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         setLiveStatus(null);
         setToolSteps(0);
         setLivePage(null);
-        setMessages((prev) => {
-          if (prev.length > 0 && prev[prev.length - 1].streaming) return prev;
-          return [
-            ...prev,
-            {
-              id: `stream-${Date.now()}`,
-              role: "assistant",
-              content: "",
-              reasoning: "",
-              streaming: true,
-              timestamp: Date.now(),
-            },
-          ];
-        });
+        const submission = turnSubmission;
+        setMessages((prev) => startAnswer(prev, submission));
+        // The message that waited behind another answer is being worked on now.
+        setDelivery((cur) => (cur?.waiting && (!submission || cur.id === `u-${submission}`) ? { ...cur, waiting: false } : cur));
         scrollToBottom();
+      } else if (ev.type === "message.interim") {
+        const text = typeof ev.payload.text === "string" ? ev.payload.text : "";
+        const submission = turnSubmission;
+        setMessages((prev) => sealSegment(prev, { text, submissionId: submission }));
+        scrollIfNearBottom();
+      } else if (ev.type === "session.replay_gap") {
+        // Hermes ended this subscription because the phone was too slow: load the chat again.
+        if (currentSid) void loadSessionHistoryRef.current?.(currentSid, activeTitleRef.current);
       } else if (ev.type === "tool.start" || ev.type === "tool.progress") {
         const toolName =
           (typeof ev.payload.tool_name === "string" && ev.payload.tool_name) ||
@@ -2242,30 +2349,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           }
         }
         lastSentVoiceRef.current = false;
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last && last.role === "assistant" && last.streaming) {
-            next[next.length - 1] = {
-              ...last,
-              content: finalText || last.content,
-              reasoning: finalReasoning ?? last.reasoning,
-              streaming: false,
-              error: errMsg,
-            };
-          } else if (finalText || errMsg) {
-            next.push({
-              id: `done-${Date.now()}`,
-              role: "assistant",
-              content: finalText,
-              reasoning: finalReasoning,
-              streaming: false,
-              error: errMsg,
-              timestamp: Date.now(),
-            });
-          }
-          return next;
-        });
+        const submissionId =
+          (typeof ev.payload.submission_id === "string" && ev.payload.submission_id) || turnSubmission;
+        // An answer proves the message arrived, even if its confirmation was lost.
+        if (submissionId && outboxItemsRef.current.some((i) => i.id === submissionId)) {
+          removeFromOutbox(submissionId);
+          sendingRef.current.delete(submissionId);
+          setDelivery((cur) => (cur?.id === `u-${submissionId}` ? { id: cur.id, confirmed: true } : cur));
+        }
+        setMessages((prev) =>
+          completeAnswer(prev, { text: finalText, reasoning: finalReasoning, error: errMsg, submissionId })
+        );
         if (isNearBottomRef.current) {
           scrollToBottomWithSettle();
         } else {
@@ -2411,7 +2505,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
     return () => {
       unsubscribe();
-      deltas.clear();
+      deltas.flush();
+      flushDeltasRef.current = () => undefined;
     };
   }, [refreshAccountUsage, scrollToBottom, scrollToBottomWithSettle]);
 
@@ -2711,7 +2806,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   async function handleSend(overrideText?: string, queued?: QueuedOfflineMessage) {
     stopActiveDictation();
     const isProgrammatic = overrideText !== undefined;
-    const rawText = (overrideText ?? textareaRef.current?.value ?? input).trim();
+    const rawText = (overrideText ?? textareaRef.current?.value ?? composer.get()).trim();
     const pendingFiles = isProgrammatic ? [] : [...attachments];
     if (!rawText && pendingFiles.length === 0) return;
 
@@ -2738,29 +2833,35 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       // Unknown slash command falls through as normal text
     }
 
-    const entry = queued ?? {
+    const entry: QueuedOfflineMessage = queued ?? {
       taskId: !isPrivateBot && !isProgrammatic && boardDraft.current?.text === rawText
         ? boardDraft.current.id : undefined,
       id: randomClientId("sub"), text, createdAt: Date.now(),
       session: activeSessionId ?? initialSessionId ?? undefined,
     };
-    if (wsState !== "connected") {
+    const clearComposer = () => {
+      if (isProgrammatic) return;
+      setInput("");
+      saveBotDraft(profile.name, "");
+      setReplyTo(null);
+      if (textareaRef.current) {
+        textareaRef.current.value = "";
+        textareaRef.current.style.height = "auto";
+      }
+    };
+    // Offline, or earlier messages still waiting: line up behind them, so nothing is lost or overtakes.
+    const mustWait =
+      !queued && pendingFiles.length === 0 &&
+      outbox.items.some((i) => !i.paused && (!i.session || i.session === entry.session));
+    if (wsState !== "connected" || mustWait) {
       if (pendingFiles.length === 0 && text.trim()) {
         outbox.put(entry);
         setChatError(null);
-        if (!isProgrammatic) {
-          setInput("");
-          saveBotDraft(profile.name, "");
-          setReplyTo(null);
-          if (textareaRef.current) {
-            textareaRef.current.value = "";
-            textareaRef.current.style.height = "auto";
-          }
-        }
+        clearComposer();
         scrollToBottom(true);
         return;
       }
-      setChatError("Keine Live-Verbindung zum Hermes-Gateway. Dateien können erst online gesendet werden.");
+      setChatError("Gerade offline. Fotos und Dateien lassen sich erst mit Verbindung senden.");
       return;
     }
 
@@ -2774,14 +2875,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       if (pendingFiles.length > 0) {
         inFlightAttachmentsRef.current = pendingFiles;
       }
-      setInput("");
-      saveBotDraft(profile.name, "");
-      setReplyTo(null);
+      clearComposer();
       setAttachments([]);
-      if (textareaRef.current) {
-        textareaRef.current.value = "";
-        textareaRef.current.style.height = "auto";
-      }
       // Guard against late iOS keyboard dictation commits arriving right after send
       clearGuardTimer = window.setTimeout(() => {
         setInput((cur) => (cur.trim() === rawText ? "" : cur));
@@ -2793,8 +2888,35 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     }
 
     let sid = activeSessionId;
+    // Another answer is still being written: Hermes works on this message right after it.
+    const behindAnswer = isStreamingRef.current;
     const optimisticId = `u-${entry.id}`;
-    let appendedOptimistic = false;
+    // The bubble appears at once, before anything is uploaded or confirmed.
+    let keepBubble = false;
+    sendingRef.current.add(entry.id);
+    // One whose confirmation was lost is already there and keeps its place: its answer may stand below it.
+    setMessages((prev) => prev.some((m) => m.id === optimisticId) ? prev : [
+      ...prev,
+      {
+        id: optimisticId,
+        ui_key: optimisticId,
+        role: "user",
+        content: text,
+        timestamp: Date.now(),
+        submission_ids: [entry.id],
+        sent_session: sid ?? undefined,
+        attachments: pendingFiles.map((a) => ({
+          name: a.file.name,
+          isImage: a.isImage,
+          previewUrl: a.previewUrl,
+        })),
+      },
+    ]);
+    setDelivery({ id: optimisticId, confirmed: false });
+    scrollToBottom(true);
+    const moveToSession = (id: string) => {
+      setMessages((prev) => prev.map((m) => (m.id === optimisticId ? { ...m, sent_session: id } : m)));
+    };
     try {
       if (!sid) {
         const hasCanonical = sessions.some((s) => (s.title || "").trim() === canonicalTitle);
@@ -2813,6 +2935,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           execGenerationRef.current = created.execution_generation;
         }
         attachedOnWsRef.current = true;
+        moveToSession(sid);
         setActiveSessionId(sid);
         setMainChatId(sid);
         onRegisterSession?.(profile.name, sid);
@@ -2821,15 +2944,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         );
         void refreshSessionsList(false);
       } else if (!attachedOnWsRef.current) {
-        const resumed = await hermesWs.call<{
-          session_id?: string;
-          execution_generation?: number;
-        }>("session.resume", {
-          session_id: sid,
-          profile: profile.name,
-          omit_messages: true,
-        });
-        if (resumed?.session_id) sid = resumed.session_id;
+        const resumed = await resumeSession(sid);
+        if (resumed?.session_id && resumed.session_id !== sid) {
+          sid = resumed.session_id;
+          moveToSession(sid);
+        }
         if (typeof resumed?.execution_generation === "number") {
           execGenerationRef.current = resumed.execution_generation;
         }
@@ -2892,50 +3011,53 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         .filter(Boolean)
         .join("\n\n");
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: optimisticId,
-          role: "user",
-          content: text,
-          timestamp: Date.now(),
-          attachments: pendingFiles.map((a) => ({
-            name: a.file.name,
-            isImage: a.isImage,
-            previewUrl: a.previewUrl,
-          })),
-        },
-      ]);
-      appendedOptimistic = true;
       inFlightAttachmentsRef.current = [];
-      setDelivery({id: optimisticId, confirmed: false});
       setIsStreaming(true);
-      scrollToBottom(true);
+      lastEventAtRef.current = Date.now();
 
       const start = performance.now();
-      if(!isPrivateBot && sid)sentAt.current=isStreaming?null:{session:sid,start,id:entry.id};
-      await hermesWs.call("prompt.submit", {
-        session_id: sid,
-        profile: profile.name,
-        submission_id: entry.id,
-        text: combinedText,
-        ...(imageAttachments.length > 0 ? { attachments: imageAttachments } : {}),
-        ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
-      }).then(()=>{if(!isPrivateBot)recordDelivery(performance.now()-start,true);},err=>{
-        if(sentAt.current?.id===entry.id)sentAt.current=null;
-        if(!isPrivateBot)recordDelivery(performance.now()-start,false);
-        throw err;
-      });
-      setDelivery(current => current?.id === optimisticId ? {...current, confirmed: true} : current);
+      if (!isPrivateBot && sid) sentAt.current = behindAnswer ? null : { session: sid, start, id: entry.id };
+      const receipt = await hermesWs
+        .call<{ admission_id?: string; status?: string }>("prompt.submit", {
+          session_id: sid,
+          profile: profile.name,
+          submission_id: entry.id,
+          text: combinedText,
+          ...(imageAttachments.length > 0 ? { attachments: imageAttachments } : {}),
+          ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
+        })
+        .catch((err: unknown) => {
+          // Sent again after a lost confirmation: Hermes already has exactly this message.
+          if (queued && err instanceof Error && err.message.includes("admission_conflict")) return null;
+          if (sentAt.current?.id === entry.id) sentAt.current = null;
+          if (!isPrivateBot) recordDelivery(performance.now() - start, false);
+          throw err;
+        });
+      if (!isPrivateBot) recordDelivery(performance.now() - start, true);
+      if (receipt?.admission_id) {
+        const known = admissionsRef.current;
+        known.set(receipt.admission_id, entry.id);
+        if (known.size > 50) known.delete(known.keys().next().value!);
+      }
+      setDelivery((current) =>
+        current?.id === optimisticId
+          ? { ...current, confirmed: true, waiting: behindAnswer && (receipt?.status ?? "queued") === "queued" }
+          : current
+      );
       if (queued) outbox.remove(entry.id);
-      if(entry.taskId && sid && !isPrivateBot){
-        boardDraft.current=null;
-        trackTask(entry.taskId,profile.name,sid,entry.id);
+      if (queued && sid && receipt?.status !== "queued") {
+        // An earlier attempt had arrived, and its answer may already be there: compare with Hermes.
+        recheckTurnRef.current(sid);
+        window.dispatchEvent(new Event("hp:chat-sync"));
+      }
+      if (entry.taskId && sid && !isPrivateBot) {
+        boardDraft.current = null;
+        trackTask(entry.taskId, profile.name, sid, entry.id);
       }
     } catch (err) {
       if (clearGuardTimer !== null) window.clearTimeout(clearGuardTimer);
       setUploadingAttachments(false);
-      setIsStreaming(false);
+      if (!behindAnswer) setIsStreaming(false);
       if (handoverPendingRef.current) {
         handoverPendingRef.current = false;
         setHandoverBusy(false);
@@ -2944,31 +3066,46 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           handoverTimerRef.current = null;
         }
       }
-      if (appendedOptimistic) {
-        setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
-      }
       const unconfirmed = err instanceof UnconfirmedSubmission;
-      if (pendingFiles.length === 0 && text.trim() && (queued || unconfirmed || isTransientNetworkError(err))) {
+      const transient = unconfirmed || isTransientNetworkError(err);
+      if (pendingFiles.length === 0 && text.trim() && (queued || transient)) {
         inFlightAttachmentsRef.current = [];
-        outbox.put(failedAttempt({...entry, unconfirmed, session: sid ?? entry.session}, isTransientNetworkError(err)));
+        // Same id on the next attempt: Hermes answers a repeat with the message it already has.
+        const next = failedAttempt({ ...entry, unconfirmed: undefined, session: sid ?? entry.session }, transient);
+        outbox.put(next);
+        // It may have arrived: the bubble stays where it is until the next attempt settles it.
+        keepBubble = !next.paused;
+        if (next.paused) setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
         setChatError(null);
         return;
       }
-      setInput(text);
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+      setInput((cur) => (cur.trim() ? cur : text));
       if (pendingFiles.length > 0) setAttachments(pendingFiles);
       inFlightAttachmentsRef.current = [];
       setChatError(unconfirmed ? "Versand nicht bestätigt. Bitte vor erneutem Senden den Verlauf prüfen." : err instanceof Error ? err.message : "Nachricht konnte nicht gesendet werden.");
+    } finally {
+      if (!keepBubble) sendingRef.current.delete(entry.id);
     }
   }
   handleSendRef.current = handleSend;
 
   async function handleInterrupt() {
     if (!activeSessionId || wsState !== "connected") return;
-    try {
-      await hermesWs.call("session.interrupt", {
-        session_id: activeSessionId,
+    const sid = activeSessionId;
+    const stop = () =>
+      hermesWs.call("session.interrupt", {
+        session_id: sid,
         profile: profile.name,
         execution_generation: execGenerationRef.current,
+      });
+    try {
+      await stop().catch(async (err: unknown) => {
+        if (!(err instanceof Error) || !err.message.includes("stale_generation")) throw err;
+        // The answer to stop is a newer one than this chat knew of: ask for its number once.
+        const snapshot = await resumeSession(sid);
+        if (typeof snapshot?.execution_generation === "number") execGenerationRef.current = snapshot.execution_generation;
+        if (snapshot?.running) await stop();
       });
       setIsStreaming(false);
       setActiveTool(null);
@@ -3218,33 +3355,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       const buyText = picked.url
         ? `Bitte bestelle ${picked.title} bei ${picked.shop} für ${picked.price} (${picked.url}) und bereite alles bis zur finalen Bestellübersicht vor.`
         : `Bitte bestelle ${picked.title} bei ${picked.shop} für ${picked.price} und bereite alles bis zur finalen Bestellübersicht vor.`;
-      const optimisticBuyId = `u-buy-${Date.now()}`;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: optimisticBuyId,
-          role: "user",
-          content: buyText,
-          timestamp: Date.now(),
-        },
-      ]);
-      setIsStreaming(true);
-      setChatError(null);
-      scrollToBottomWithSettle(true);
-      const modelOverride = activeModelOverrideRef.current;
-      void hermesWs
-        .call("prompt.submit", {
-          session_id: sid,
-          profile: profile.name,
-          submission_id: randomClientId("sub"),
-          text: buyText,
-          ...(modelOverride ? { model_override: modelOverride } : {}),
-        })
-        .catch((err) => {
-          setIsStreaming(false);
-          setMessages((prev) => prev.filter((m) => m.id !== optimisticBuyId));
-          setChatError(err instanceof Error ? err.message : "Bestellanfrage konnte nicht gesendet werden.");
-        });
+      void handleSendRef.current(buyText);
   }
 
   return (
@@ -3488,7 +3599,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   ))
                 : null;
             if (handoffCards && !msg.streaming && !msg.content.trim() && !msg.error) {
-              return <React.Fragment key={stableMessageKeys[i]}>{handoffCards}</React.Fragment>;
+              return <React.Fragment key={msg.ui_key ?? stableMessageKeys[i]}>{handoffCards}</React.Fragment>;
             }
 
             const isSilentAck =
@@ -3563,7 +3674,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                 : null;
 
             return (
-              <React.Fragment key={stableMessageKeys[i]}>
+              <React.Fragment key={msg.ui_key ?? stableMessageKeys[i]}>
                 {showDivider && (
                   <div className="chat-time-divider">
                     {formatChatDividerTime(msg.timestamp)}
@@ -3804,37 +3915,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       botLabel={visual.label}
                       disabled={isStreaming || wsState !== "connected"}
                       onReply={(answer) => {
-                        const sid = activeSessionRef.current;
-                        if (!sid || wsState !== "connected" || isStreaming) return;
-                        const optimisticId = `u-choice-${Date.now()}`;
-                        setMessages((prev) => [
-                          ...prev,
-                          {
-                            id: optimisticId,
-                            role: "user",
-                            content: answer,
-                            timestamp: Date.now(),
-                          },
-                        ]);
-                        setIsStreaming(true);
-                        scrollToBottomWithSettle(true);
-                        void hermesWs
-                          .call("prompt.submit", {
-                            session_id: sid,
-                            profile: profile.name,
-                            submission_id: randomClientId("sub"),
-                            text: answer,
-                            ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
-                          })
-                          .catch((err) => {
-                            setIsStreaming(false);
-                            setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
-                            setChatError(
-                              err instanceof Error
-                                ? err.message
-                                : "Antwort konnte nicht gesendet werden."
-                            );
-                          });
+                        if (!activeSessionRef.current || wsState !== "connected" || isStreaming) return;
+                        void handleSendRef.current(answer);
                       }}
                     />
                   )}
@@ -3842,7 +3924,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                     <div className="msg-time">
                       {formatShortTime(msg.timestamp)}
                       {msg.role === "user" && delivery && delivery.id === msg.id && (
-                        <span role="status">{delivery.confirmed ? " · Gesendet" : " · Wird gesendet…"}</span>
+                        <span role="status">
+                          {!delivery.confirmed ? " · Wird gesendet…" : delivery.waiting ? " · Kommt als Nächstes dran" : " · Gesendet"}
+                        </span>
                       )}
                     </div>
                   )}
@@ -4029,8 +4113,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         )}
 
         <OfflineQueueStack
-          items={outbox.items}
-          connected={wsState === "connected" && !loadingChat && !isStreaming && !uploadingAttachments}
+          items={outbox.items.filter((i) => i.paused || !messages.some((m) => m.id === `u-${i.id}`))}
+          connected={wsState === "connected" && !loadingChat && !uploadingAttachments}
           busy={outbox.busy}
           session={activeSessionId}
           volatile={outbox.volatile}
@@ -4341,7 +4425,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           </button>
             );
           })()}
-          {!isStreaming && (botQuickPrompts.length > 0 || !input.trim()) && (
+          {!isStreaming && (botQuickPrompts.length > 0 || !hasText) && (
             <div className="quick-prompts-bar" aria-label="Schnell-Aktionen">
               {botQuickPrompts.map((qp, idx) => (
                 <button
@@ -4373,7 +4457,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           )}
         </div>
 
-        {attachments.length > 0 && !input.trim() && (
+        {attachments.length > 0 && !hasText && (
           <div className="quick-prompts-bar" aria-label="Vorschläge für den Anhang">
             {attachmentSuggestions(attachments.some((a) => a.isImage)).map((sg) => (
               <button
@@ -4497,17 +4581,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           >
             <Plus size={19} />
           </button>
-          <textarea
+          <ComposerTextarea
             ref={textareaRef}
-            className="composer-input"
-            rows={1}
-            enterKeyHint="enter"
-            value={input}
+            composer={composer}
             onFocus={() => scrollToBottomWithSettle(true)}
-            onChange={(e) => {
-              setInput(e.target.value);
-              autoResizeInput(e.target);
-            }}
             onKeyDown={(e) => {
               if (shouldSubmitComposerOnKeyDown(e)) {
                 e.preventDefault();
@@ -4551,7 +4628,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             >
               <ArrowUp size={18} strokeWidth={2.5} />
             </button>
-          ) : isStreaming && !input.trim() && attachments.length === 0 ? (
+          ) : isStreaming && !hasText && attachments.length === 0 ? (
             <button
               type="button"
               className="send-btn stop"
@@ -4567,8 +4644,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               aria-label="Nachricht senden"
               disabled={
                 uploadingAttachments ||
-                (!input.trim() && attachments.length === 0) ||
-                wsState !== "connected"
+                (!hasText && attachments.length === 0) ||
+                (attachments.length > 0 && wsState !== "connected")
               }
               onClick={() => void handleSend()}
             >
@@ -4656,7 +4733,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   icon: <MessageSquarePlus size={18} />,
                   label: "Neuer Chat mit Zitat",
                   onClick: async () => {
-                    if (isStreaming || wsState !== "connected" || input.trim() || attachments.length) {
+                    if (isStreaming || wsState !== "connected" || composer.hasText() || attachments.length) {
                       setContextMsg(null);
                       setChatError("Für einen Abzweig bitte online gehen, die Antwort abwarten und den Entwurf abschließen.");
                       return;

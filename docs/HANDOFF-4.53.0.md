@@ -1,5 +1,22 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.62.0 (Claude, 22.12.2026)
+
+**Chat wie ein Messenger (Senden, Mitlesen, Verbindung).** Grundlage war das Verhalten im Hermes-Quellcode: `prompt.submit` und `groups.send` sind über `submission_id`/`event_id` wiederholbar, `session.attach` gibt es nicht, und `execution_generation`/`admission_id` stehen neben dem Payload.
+
+- **Neu `src/lib/liveTurn.ts`:** alles, was nur das Gerät weiß (gerade gesendet, laufende Antwort, Text vor einem Werkzeug), und wie es mit dem gespeicherten Verlauf zusammengeführt wird (`mergeLiveTail`). Zuordnung über `display_metadata.submission_id`, nicht über Textvergleich. Ersetzt `keepStreamingAnswer`.
+- **Mehrere Nachrichten hintereinander:** Antworten stehen unter ihrer eigenen Frage, nichts erscheint doppelt. Wartende Nachrichten zeigen „Kommt als Nächstes dran“.
+- **Offline senden:** Text geht immer (auch am iPhone), wartet als blasse Blase und wird von selbst gesendet. „Versand nicht bestätigt“ gibt es nicht mehr: Es wird mit derselben Nummer wiederholt, höchstens 8 Versuche. Gilt auch für Gruppen (`useOutbox` mit `group:<id>`).
+- **Nach Verbindungsabbruch oder App-Wechsel:** `hermesWs.catchUp` holt über `session.events.since` genau die verpassten Ereignisse, danach `session.resume`. Ereignisse werden je Sitzung über `seq`/`replay_epoch` nur einmal angewendet. Fehlt etwas, wird neu geladen.
+- **Chat mitten in einer Antwort öffnen:** Der bisherige Text wird aus den letzten Ereignissen wiederhergestellt (`partialAnswer`).
+- **Stopp-Knopf:** nutzt die Nummer der laufenden Antwort; bei `stale_generation` wird sie einmal nachgefragt.
+- **„schreibt…“ bleibt nicht mehr hängen:** nach 30 s Stille fragt die vorhandene Abfrageschleife einmal bei Hermes nach (keine neue Schleife).
+- **`server/wsBridge.ts`:** Ping alle 20 s. Eine tote Handy-Verbindung wird erkannt, die Hermes-Verbindung gehalten und Unbestätigtes erneut geschickt. Puffer 8 MB statt 500 Ereignisse, darüber `session.replay_gap`.
+- **Tempo:** Der Eingabetext liegt außerhalb des Chat-Zustands (`composerText.ts`, `ComposerTextarea.tsx`), ein Tastendruck zeichnet nur noch das Feld neu. Der Verlauf erscheint, sobald er da ist, statt auf `session.resume` zu warten.
+- **Tests:** neu `liveTurn.test.ts`, `DirectChatView.sending.test.tsx`, `composerText.test.tsx`, dazu Verbindung und Bridge. Server-Tests laufen jetzt ohne Browser-Umgebung. Zusätzlich im Browser mit Beispieldaten geprüft: Abbruch, offline, verlorene Bestätigung, Stopp, Gruppen. Mit echten Bots wurde nichts gesendet.
+
+**Offen:** Funktionen und Oberfläche durchgehen und entschlacken; ganze Funktionen nur nach Rückfrage entfernen.
+
 ## Nachtrag v4.61.0 (Claude, 22.12.2026)
 
 Bugfix-Runde 3, damit ist docs/HANDOFF-4.60.2-bugfixes.md vollständig abgearbeitet. Bewusste Abweichungen von der Liste: Gruppen-Vorschauen lesen je Raum die neuesten 30 Nachrichten statt nur zu filtern, damit ein lebhafter Raum einen ruhigen nicht verdrängt; useHandoffs unterscheidet zwei gleiche Fragen über ihre Anzahl statt über die ID, weil sich die ID beim Speichern ändert; beim Drehen mit offener Tastatur kommt die volle Höhe aus den Bildschirmmaßen. Neue Tests: Doppeltippen, Diktat, Weiterleitungen, fehlerhafte Anfragen, verschachtelte browser-Blöcke. Offen: auf einem echten iPhone prüfen (Drehen mit Tastatur, Audio bei Stummschaltung, 2FA nach App-Wechsel).

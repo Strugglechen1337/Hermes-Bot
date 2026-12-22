@@ -1,5 +1,5 @@
 import React from "react";
-import { RefreshCw, Square, Trash2, WifiOff } from "lucide-react";
+import { AlertCircle, Clock, Square } from "lucide-react";
 import type { QueuedOfflineMessage } from "../lib/chatEnhancements";
 
 function formatActiveToolStatus(activeTool: string | null, liveStatus: string | null): string {
@@ -76,42 +76,41 @@ export const OfflineQueueStack: React.FC<OfflineQueueStackProps> = ({
   onRetry,
   onRemove,
 }) => {
-  if (items.length === 0) return null;
+  // While one is being sent, the chat already shows it as a normal bubble.
+  const waiting = items.filter((item) => item.id !== busy);
+  if (waiting.length === 0) return null;
   return (
-    <div className="offline-queue-stack" role="status" aria-label="Warteschlange bei fehlender Verbindung">
-      {items.map((item) => (
-        <div key={item.id} className="offline-queue-card">
-          <div className="offline-queue-head">
-            <WifiOff size={13} />
-            <span>{busy === item.id ? "Wird gesendet…" : item.session && item.session !== session
-              ? "Im ursprünglichen Chat fortsetzen" : item.unconfirmed ? "Versand nicht bestätigt · erst Verlauf prüfen"
-              : item.paused ? "Versand angehalten · bitte prüfen"
-              : !connected ? "Wartet auf Verbindung oder freien Chat…" : "Versand vorgemerkt"}
-              {volatile && " · nur bis zum Verlassen des Chats"}</span>
+    <div className="offline-queue-stack" role="status" aria-label="Noch nicht gesendete Nachrichten">
+      {waiting.map((item) => {
+        const elsewhere = Boolean(item.session && item.session !== session);
+        const stopped = elsewhere || Boolean(item.paused);
+        return (
+          <div key={item.id} className={`msg-row user queued-msg${stopped ? " stopped" : ""}`}>
+            <div className="msg-bubble">{item.text}</div>
+            <div className="msg-time queued-msg-status">
+              {stopped ? <AlertCircle size={12} aria-hidden="true" /> : <Clock size={12} aria-hidden="true" />}
+              <span>
+                {elsewhere
+                  ? "Gehört zu einem anderen Chat"
+                  : item.paused
+                    ? "Nicht gesendet"
+                    : connected
+                      ? "Wird gesendet…"
+                      : "Wird gesendet, sobald du online bist"}
+                {volatile && " · nur solange der Chat offen ist"}
+              </span>
+              {stopped && !elsewhere && (
+                <button type="button" className="queued-msg-btn" disabled={!connected || !!busy} onClick={() => onRetry(item)}>
+                  Erneut senden
+                </button>
+              )}
+              <button type="button" className="queued-msg-btn" onClick={() => onRemove(item.id)}>
+                Löschen
+              </button>
+            </div>
           </div>
-          <div className="offline-queue-text">{item.text}</div>
-          <div className="offline-queue-actions">
-            <button
-              type="button"
-              className="btn sm"
-              disabled={!connected || !!busy || !!(item.session && item.session !== session)}
-              onClick={() => {
-                if (!item.unconfirmed || window.confirm("Der Bot könnte die Nachricht bereits bearbeiten. Trotzdem erneut senden?")) onRetry(item);
-              }}
-            >
-              <RefreshCw size={12} /> {item.unconfirmed ? "Erneut senden" : "Jetzt senden"}
-            </button>
-            <button
-              type="button"
-              className="btn sm ghost"
-              disabled={busy === item.id}
-              onClick={() => onRemove(item.id)}
-            >
-              <Trash2 size={12} /> Entfernen
-            </button>
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 };

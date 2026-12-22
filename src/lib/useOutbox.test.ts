@@ -42,7 +42,7 @@ it("bounds retries and retains submission id", () => {
   let next = failedAttempt(item, true);
   expect(next.retryAt).toBeGreaterThan(Date.now());
   expect(next.paused).toBe(false);
-  for (let i = 0; i < 4; i++) next = failedAttempt(next, true);
+  for (let i = 0; i < 7; i++) next = failedAttempt(next, true);
   expect(next.paused).toBe(true);
   expect(next.id).toBe(item.id);
   expect(failedAttempt(item, false).paused).toBe(true);
@@ -56,16 +56,24 @@ it("observes overnight quiet time", () => {
   ]);
 });
 
-it("does not resend an unconfirmed submission without explicit action", async () => {
+it("repeats an unconfirmed submission on its own under the same id", async () => {
   vi.useFakeTimers();
-  const pending = failedAttempt({...item, unconfirmed: true}, true);
+  const pending = failedAttempt(item, true);
   saveOfflineQueue("alpha", [pending]);
   const send = { current: vi.fn(async () => {}) };
-  const hook = renderHook(() => useOutbox("alpha", false, "a", true, send));
-  await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
-  expect(send.current).not.toHaveBeenCalled();
-  await act(async () => hook.result.current.retry(hook.result.current.items[0]));
+  renderHook(() => useOutbox("alpha", false, "a", true, send));
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
   expect(send.current).toHaveBeenCalledWith(item.text, pending);
+});
+it("does not let a refused message hold up the next one", async () => {
+  vi.useFakeTimers();
+  const next = { ...item, id: "sub-2", text: "danach" };
+  saveOfflineQueue("alpha", [failedAttempt(item, false), next]);
+  const send = { current: vi.fn(async () => {}) };
+  renderHook(() => useOutbox("alpha", false, "a", true, send));
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(send.current).toHaveBeenCalledTimes(1);
+  expect(send.current).toHaveBeenCalledWith("danach", next);
 });
 it("keeps the send timer running across unrelated cross-tab storage events", async () => {
   vi.useFakeTimers();

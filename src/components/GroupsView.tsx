@@ -34,6 +34,11 @@ import type {
   HermesRoomState,
 } from "../../shared/types";
 import { buildGroupMembersPayload } from "../lib/botCollaboration";
+import { isTransientNetworkError, type QueuedOfflineMessage } from "../lib/chatEnhancements";
+import { failedAttempt, useOutbox } from "../lib/useOutbox";
+import { useComposerText } from "../lib/composerText";
+import { ComposerTextarea } from "./ComposerTextarea";
+import { OfflineQueueStack } from "./ChatLiveStatusBar";
 import { useModalDialog } from "../lib/useModalDialog";
 import { getBotVisual, getProfileAvatarByName } from "../lib/botTheme";
 
@@ -546,7 +551,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [roomState, setRoomState] = useState<HermesRoomState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [input, setInput] = useState(() => loadGroupDraft(room.room_id));
+  const { composer, hasText, setInput } = useComposerText(() => loadGroupDraft(room.room_id));
   const [attachments, setAttachments] = useState<
     Array<{ id: string; file: File; isImage: boolean; previewUrl?: string }>
   >([]);
@@ -555,10 +560,18 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const createdBlobUrlsRef = useRef<Set<string>>(new Set());
   const inFlightAttachmentsRef = useRef<typeof attachments>([]);
+  const sendQueuedRef = useRef<(text?: string, item?: QueuedOfflineMessage) => Promise<void>>(async () => undefined);
+  const outbox = useOutbox(
+    `group:${room.room_id}`, false, room.room_id, wsState === "connected" && !uploadingAttachments, sendQueuedRef
+  );
+  /** Text messages on their way right now: shown at once, before Hermes confirms them. */
+  const [onTheWay, setOnTheWay] = useState<QueuedOfflineMessage[]>([]);
 
   useEffect(() => {
-    saveGroupDraft(room.room_id, input);
-  }, [room.room_id, input]);
+    const save = () => saveGroupDraft(room.room_id, composer.get());
+    save();
+    return composer.subscribe(save);
+  }, [room.room_id, composer]);
 
   const [showContextSheet, setShowContextSheet] = useState(false);
   const [purpose, setPurpose] = useState("");
@@ -1049,19 +1062,64 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     return () => window.clearInterval(timer);
   }, [anyBotBusy, syncRoom, wsState]);
 
-  // Auto-resize group composer textarea for multi-line messages
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
-  }, [input]);
+  /** Sends one text. If the connection fails it waits in the outbox; Hermes recognises a repeat by its id. */
+  async function deliver(entry: QueuedOfflineMessage) {
+    setOnTheWay((prev) => [...prev.filter((i) => i.id !== entry.id), entry]);
+    try {
+      const res = await hermesWs.call<{ event?: HermesRoomEvent }>("groups.send", {
+        room_id: room.room_id,
+        event_id: entry.id,
+        payload: { text: entry.text, thread_id: room.room_id },
+      });
+      outbox.remove(entry.id);
+      const sent = res?.event;
+      if (sent?.event_id && typeof sent.seq === "number") {
+        setEvents((prev) =>
+          prev.some((e) => e.event_id === sent.event_id) ? prev : [...prev, sent].sort((a, b) => a.seq - b.seq)
+        );
+      }
+      setError(null);
+      void syncRoom(true);
+    } catch (err) {
+      const transient = err instanceof UnconfirmedSubmission || isTransientNetworkError(err);
+      outbox.put(failedAttempt(entry, transient));
+      if (!transient) setError(err instanceof Error ? err.message : "Gruppennachricht fehlgeschlagen.");
+    } finally {
+      if (mountedRef.current) setOnTheWay((prev) => prev.filter((i) => i.id !== entry.id));
+    }
+  }
+  sendQueuedRef.current = async (_text, item) => {
+    if (item) await deliver(item);
+  };
 
   async function handleSend() {
     stopDictation();
-    const rawText = (textareaRef.current?.value ?? input).trim();
+    const rawText = (textareaRef.current?.value ?? composer.get()).trim();
     const pendingFiles = attachments;
-    if ((!rawText && pendingFiles.length === 0) || wsState !== "connected") return;
+    if (!rawText && pendingFiles.length === 0) return;
+    if (pendingFiles.length === 0) {
+      const entry: QueuedOfflineMessage = {
+        id: randomClientId("msg"),
+        text: replyTo ? `> ${replyTo.author}: ${replyTo.excerpt}\n\n${rawText}` : rawText,
+        createdAt: Date.now(),
+        session: room.room_id,
+      };
+      setInput("");
+      saveGroupDraft(room.room_id, "");
+      setReplyTo(null);
+      if (textareaRef.current) textareaRef.current.value = "";
+      // Guard against late iOS keyboard dictation commits arriving right after send
+      window.setTimeout(() => setInput((cur) => (cur.trim() === rawText ? "" : cur)), 90);
+      // Offline, or earlier messages still waiting: line up behind them.
+      if (wsState !== "connected" || outbox.items.some((i) => !i.paused)) outbox.put(entry);
+      else void deliver(entry);
+      scrollToBottomWithSettle(true);
+      return;
+    }
+    if (wsState !== "connected") {
+      setError("Gerade offline. Fotos und Dateien lassen sich erst mit Verbindung senden.");
+      return;
+    }
     const previousReply = replyTo;
     if (pendingFiles.length > 0) {
       inFlightAttachmentsRef.current = pendingFiles;
@@ -1583,6 +1641,16 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           })
         )}
 
+        <OfflineQueueStack
+          items={[...outbox.items.filter((i) => !onTheWay.some((o) => o.id === i.id)), ...onTheWay]}
+          connected={wsState === "connected"}
+          session={room.room_id}
+          busy=""
+          volatile={outbox.volatile}
+          onRetry={(item) => void outbox.retry(item)}
+          onRemove={outbox.remove}
+        />
+
         {activities.length > 0 && (
           <div className="chip-row" style={{ marginTop: 4 }}>
             {activities.map((act) => (
@@ -1660,14 +1728,10 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           >
             <Paperclip size={18} />
           </button>
-          <textarea
+          <ComposerTextarea
             ref={textareaRef}
-            className="composer-input"
-            rows={1}
-            enterKeyHint="enter"
-            value={input}
+            composer={composer}
             onFocus={() => scrollToBottomWithSettle(true)}
-            onChange={(e) => setInput(e.target.value)}
             onPaste={(e) => {
               const images = extractPastedImages(e.clipboardData);
               if (images.length > 0) {
@@ -1700,7 +1764,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           >
             <Mic size={17} />
           </button>
-          {anyBotBusy && !input.trim() && attachments.length === 0 ? (
+          {anyBotBusy && !hasText && attachments.length === 0 ? (
             <button
               type="button"
               className="send-btn stop"
@@ -1714,7 +1778,10 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
               type="button"
               className="send-btn"
               aria-label="In Gruppe senden"
-              disabled={(!input.trim() && attachments.length === 0) || sending || wsState !== "connected"}
+              disabled={
+                (!hasText && attachments.length === 0) || sending ||
+                (attachments.length > 0 && wsState !== "connected")
+              }
               onClick={() => void handleSend()}
             >
               <ArrowUp size={19} />

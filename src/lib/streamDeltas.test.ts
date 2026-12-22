@@ -9,8 +9,8 @@ describe("applyStreamDeltas", () => {
   const user: HermesChatMessage = { role: "user", content: "Hi" };
 
   it("starts a streaming message and appends to it, keeping older message objects", () => {
-    const a = applyStreamDeltas([user], { text: "Hal", reasoning: "" }, 5);
-    expect(a[1]).toEqual({ id: "stream-5", role: "assistant", content: "Hal", streaming: true, timestamp: 5 });
+    const a = applyStreamDeltas([user], { text: "Hal", reasoning: "" }, null, 5);
+    expect(a[1]).toMatchObject({ id: "stream-5", role: "assistant", content: "Hal", streaming: true, timestamp: 5 });
     const b = applyStreamDeltas(a, { text: "lo", reasoning: "denke" });
     expect(b[1]).toMatchObject({ content: "Hallo", reasoning: "denke", streaming: true });
     expect(b[0]).toBe(user);
@@ -19,7 +19,7 @@ describe("applyStreamDeltas", () => {
   it("starts a new message after a finished one and ignores empty input", () => {
     const done: HermesChatMessage = { role: "assistant", content: "alt" };
     expect(applyStreamDeltas([done], { text: "", reasoning: "" })).toEqual([done]);
-    const next = applyStreamDeltas([done], { text: "", reasoning: "r" }, 9);
+    const next = applyStreamDeltas([done], { text: "", reasoning: "r" }, null, 9);
     expect(next[1]).toMatchObject({ content: "", reasoning: "r", streaming: true });
   });
 });
