@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.69.0**
+Current Status: **v4.70.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.70.0** A push when AI pictures are finished and nobody is looking. `server/imageGen.ts`: the POST carries `owner` and `name` (never for private bots). Every `GET ?job=` counts as someone watching; when a job ends and its final state is not fetched within 8 s of the last question, exactly one push goes out (tag `hermes-images-<owner>`, link `/?image=<owner>&job=<id>&style=<style>`), also after a failure, and without the typed description or the bot's answer. A hidden app must therefore never poll (`followImageJob`). `DELETE ?job=` mutes a job; the app sends it when a picture is taken while others are still being made. The push has no `bot` field on purpose: that would mark the bot unread and open its chat. `lib/appLink.ts` is now the only parser for links into the app (start address, pending navigation of the service worker, `hp:open-link` message), so `/?tab=feed` and `/?tab=routines`, which the server had always sent, finally open their page. `usePictureWindow(owner)` in `lib/resumePoint.ts` lets a picture window be opened from outside (`setWantedImage`).
 
 - **v4.69.0** Locking the phone no longer costs progress. `lib/imageJobs.ts` remembers the last picture job per owner (localStorage, 24 h) and follows it through cut connections; the client chooses the job id, so a repeated POST returns the same job, and after a BFF restart finished pictures are read from disk. `lib/resumePoint.ts` notes what was in progress when the app was hidden (chat, group or picture window, never a private bot); the next start within 60 min goes on there. A chat opened mid-turn rebuilds current text part, tool and step from `session.events.since`; the gateway's `inflight` text (the whole turn in one piece) is only the fallback. The message menu is a portal now (v4.68.0 had put the navigation on top of it) and fits low screens; hub, briefing viewer and live browser keep clear of the strip of a folded iPhone Duo.
 
@@ -104,7 +106,7 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
 - **v4.46.1** keeps Today compact. The daily report and board open on demand. The account menu owns per-device landing page, notification, model and memory controls. README screenshots are from isolated browser fixtures.
 
 - **v4.46.0** adds opt-in task sync via `/api/pocket/board` (GET and POST). The BFF uses the authenticated Hermes account, rejects stale revisions, preserves private records and stores each board atomically under the existing data directory. Limits are 500 tasks and 2 MiB per board. The browser keeps an account-specific working copy and last shared snapshot for merging. Disabling sync retains both copies. Only enable on trusted devices.
-- Device-specific Web Push preferences live in the service worker cache. Only ordinary chat, group and feed notifications use quiet mode. The service worker never grants approvals or sends messages.
+- Device-specific Web Push preferences live in the service worker cache. Only ordinary chat, group, feed and picture notifications use quiet mode. The service worker never grants approvals or sends messages.
 
 - **v4.45.0** starts on Today. `Today.tsx` embeds the activity summary from `TasksSheet` and the local `WorkBoard`. Only matching gateway submission and session IDs advance a task to review. Board status does not authorize actions. `useOutbox.ts` handles retry timing and acknowledgments. Private drafts and private queued texts must stay out of persistent storage.
 - The CI workflow checks type safety, tests, production bundles and generated version consistency on Ubuntu with Node 22.

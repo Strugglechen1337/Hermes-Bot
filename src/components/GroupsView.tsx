@@ -36,7 +36,7 @@ import type {
 import { buildGroupMembersPayload } from "../lib/botCollaboration";
 import { isTransientNetworkError, type QueuedOfflineMessage } from "../lib/chatEnhancements";
 import { failedAttempt, useOutbox } from "../lib/useOutbox";
-import { isResumedImage, useResumePoint } from "../lib/resumePoint";
+import { usePictureWindow, useResumePoint } from "../lib/resumePoint";
 import { useComposerText } from "../lib/composerText";
 import { ComposerTextarea } from "./ComposerTextarea";
 import { OfflineQueueStack } from "./ChatLiveStatusBar";
@@ -545,7 +545,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [events, setEvents] = useState<HermesRoomEvent[]>([]);
   const roomPicVersion = useGroupAvatars(useMemo(() => [room.room_id], [room.room_id]))[room.room_id];
   const [savingPic, setSavingPic] = useState(false);
-  const [showPicGen, setShowPicGen] = useState(() => isResumedImage(`group:${room.room_id}`));
+  const [showPicGen, setShowPicGen] = usePictureWindow(`group:${room.room_id}`);
   const [showPicLightbox, setShowPicLightbox] = useState(false);
   const picLightboxRef = useRef<HTMLDivElement | null>(null);
   useModalDialog(showPicLightbox, () => setShowPicLightbox(false), picLightboxRef);
@@ -1931,6 +1931,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
       <ImageGenSheet
         open={showPicGen}
         owner={`group:${room.room_id}`}
+        ownerName={room.name}
         kind="group"
         title="Gruppenbild erzeugen"
         defaultSubject={room.name}

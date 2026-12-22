@@ -1,5 +1,16 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.70.0 (Claude, 22.12.2026)
+
+**Mitteilung, sobald die KI-Bilder fertig sind.** Ist das Fenster zu oder das Handy gesperrt, meldet sich der Server per Push. Ein Tipp öffnet genau das Bildfenster mit den Vorschlägen, auch auf einem anderen Gerät.
+
+- **Server** (`server/imageGen.ts`): Der Auftrag trägt `owner` und `name` (bei privaten Bots nicht, sie melden sich nie). Jede Abfrage `GET ?job=` heißt „es schaut jemand zu“. Endet ein Auftrag und holt in den 8 Sekunden nach der letzten Abfrage niemand das Ergebnis ab, geht genau eine Mitteilung raus, auch bei einem Fehlschlag. Weder der eingetippte Wunsch noch die Antwort des Bots stehen darin. `DELETE ?job=` schaltet sie ab; das schickt die App, wenn ein Bild übernommen wird, während andere noch entstehen. Bewusst ohne `bot`-Feld: Es würde den Bot als ungelesen markieren und den Chat öffnen.
+- **App:** Eine verborgene App darf deshalb nicht weiterfragen (`askIfVisible` in `src/lib/imageJobs.ts`). `src/lib/appLink.ts` liest alle Links in die App an einer Stelle: Startadresse, gemerktes Ziel des Service Workers und die Nachricht `hp:open-link`. `usePictureWindow(owner)` in `src/lib/resumePoint.ts` öffnet ein Bildfenster von außen; sind gerade die Einstellungen eines anderen Bots offen, wartet es, bis sie geschlossen sind. Das Bildfenster verspricht die Mitteilung nur, wenn dieses Gerät Mitteilungen bekommt.
+- **Service Worker** (`public/sw.js`): `hermes-images-…` hält sich an Nachtruhe, Bündelung und „lautlos“.
+- **Dabei gefunden und behoben:** Die Mitteilung zum Feed (`/?tab=feed`) führte nur zur Startseite, die zu fehlgeschlagenen Routinen (`/?tab=routines`) in den Chat des Bots. Beide öffnen jetzt ihre Seite.
+
+**Geprüft:** neue Tests für gesperrt, zugeschaut, kurz vor Schluss gesperrt, früh übernommen, Fehlschlag, privater Bot, Push aus, anderes Gerät, Nachtruhe und jedes Tippziel mit laufender und beendeter App; der Versandweg bis kurz vor den Push-Dienst; im Browser mit Beispieldaten (466 × 678, 375 × 812 und breit) Bot, Gruppe, Hintergrund, Feed und Routinen, auch über andere offene Fenster hinweg. **Nicht geprüft:** eine echte Mitteilung auf dem echten Handy (zum Testen wird keine versendet). Startet der Dienst neu, während Bilder entstehen, gehen sie weiterhin verloren, und es kommt keine Mitteilung.
+
 ## Nachtrag v4.69.0 (Claude, 22.12.2026)
 
 **Handy sperren kostet keinen Fortschritt mehr.** Beim Sperren trennt iOS jede Verbindung, bei Speichermangel startet die App neu. Bisher beendete die erste fehlgeschlagene Abfrage die Bild-Anzeige, und die Auftragsnummer war weg, obwohl der Server weitermalte.

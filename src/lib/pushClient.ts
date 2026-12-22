@@ -56,6 +56,11 @@ export function isPushSupportedInBrowser(): boolean {
   );
 }
 
+/** True when this device shows notifications of the app. */
+export function isPushActiveHere(): boolean {
+  return isPushSupportedInBrowser() && Notification.permission === "granted" && !isPushDisabledOnThisDevice();
+}
+
 export function isIosStandaloneMode(): boolean {
   if (typeof window === "undefined") return false;
   const nav = navigator as Navigator & { standalone?: boolean };
@@ -448,5 +453,15 @@ export async function clearGroupNotifications(roomId: string): Promise<void> {
     reg.active?.postMessage({ type: "hp:clear-bot-notifications", room: clean });
   } catch {
     // Non-fatal
+  }
+}
+
+/** How the pictures turned out is on screen: the notification about it is not needed any more. */
+export async function clearImageNotifications(owner: string): Promise<void> {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration("/sw.js");
+    for (const n of (await reg?.getNotifications({ tag: `hermes-images-${owner}` })) ?? []) n.close();
+  } catch {
+    // Not every browser lets the app close its notifications.
   }
 }

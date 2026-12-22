@@ -2,7 +2,8 @@ import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Readable } from "node:stream";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Done = (err: Error | null, stdout: string) => void;
 const runs = vi.hoisted(() => [] as { args: string[]; done: Done }[]);
@@ -11,7 +12,17 @@ vi.mock("node:child_process", async (original) => ({
   execFile: (_bin: string, args: string[], _options: object, done: Done) => void runs.push({ args, done }),
 }));
 
-vi.mock("./push.js", async (original) => ({ ...(await original<object>()), verifyHermesSession: async () => true }));
+const push = vi.hoisted(() => ({ sent: [] as Record<string, string>[], active: true, privateBots: [] as string[] }));
+vi.mock("./push.js", async (original) => ({
+  ...(await original<object>()),
+  verifyHermesSession: async () => true,
+  hasActivePushSubscriptions: () => push.active,
+  isBotPrivateOnServer: (bot: string) => push.privateBots.includes(bot),
+  dispatchPushNotification: async (payload: Record<string, string>) => {
+    push.sent.push(payload);
+    return { sent: 1, failed: 0, total: 1 };
+  },
+}));
 
 import { findImageFile, getImageDir, handlePocketImageGenRoute, isInsideHermesHome, startImageJob } from "./imageGen.js";
 
@@ -36,9 +47,18 @@ async function withRoute(run: (call: (query: string, body?: object) => Promise<{
   }
 }
 
+/** The bot has made picture `i`. */
+function finish(i: number) {
+  const file = path.join(home, `made-${i}.png`);
+  fs.writeFileSync(file, `picture ${i}`);
+  expect(isInsideHermesHome(file)).toBe(true);
+  runs[i].done(null, `MEDIA:${file.replace(/^[A-Z]:/i, "").replaceAll("\\", "/")}\n`);
+}
+
 let home = "";
 beforeEach(() => {
   runs.length = 0;
+  Object.assign(push, { sent: [], active: true, privateBots: [] });
   // On the project's own drive: the bot answers with a path like /a/b.png, which Windows reads relative to it.
   const base = path.join(process.cwd(), "node_modules", ".cache");
   fs.mkdirSync(base, { recursive: true });
@@ -52,12 +72,6 @@ afterEach(() => {
 });
 
 it("hands over every picture as soon as it is done, in a fixed order", async () => {
-  const finish = (i: number) => {
-    const file = path.join(home, `made-${i}.png`);
-    fs.writeFileSync(file, `picture ${i}`);
-    expect(isInsideHermesHome(file)).toBe(true);
-    runs[i].done(null, `MEDIA:${file.replace(/^[A-Z]:/i, "").replaceAll("\\", "/")}\n`);
-  };
   const job = startImageJob("avatar", "anime", "", 3)!;
   await vi.waitFor(() => expect(runs).toHaveLength(3));
   expect(job).toMatchObject({ status: "running", images: [] });
@@ -110,5 +124,125 @@ it("still hands out the finished pictures after the server was started anew", as
     expect(await call(`?job=${id}`)).toMatchObject({ status: 200, data: { status: "done", images: [`${id}-0`, `${id}-2`] } });
     expect((await call(`?job=${"f".repeat(16)}`)).status).toBe(404);
     expect((await call("?job=../../etc/passwd")).status).toBe(404);
+  });
+});
+
+describe("the notification about finished pictures", () => {
+  /** A new one for every test, because the server remembers its jobs. */
+  let id = "0".repeat(16);
+  const order = (more: object = {}) => ({
+    id, kind: "avatar", style: "anime", subject: "rote Haare", count: 2, owner: "avatar:mika", name: "Mika", ...more,
+  });
+  /** Calls the route without a network, so that the clock can be turned. */
+  const call = async (query: string, body?: object, { method = body ? "POST" : "GET", origin = "http://app" } = {}) => {
+    let data: Record<string, unknown> = {};
+    const req = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), { method, headers: { host: "app", origin } });
+    const res = { writeHead: () => {}, end: (text: string) => void (data = JSON.parse(text)) };
+    await handlePocketImageGenRoute(req as never, res as never, {} as never, new URL(`http://app/api/pocket/imagegen${query}`));
+    return data;
+  };
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  /** The picture window is open and visible: it asks every 2.5 s. */
+  const watch = async (ms: number) => {
+    let last: Record<string, unknown> = {};
+    for (let t = 0; t < ms; t += 2_500) {
+      await pass(2_500);
+      last = await call(`?job=${id}`);
+    }
+    return last;
+  };
+  beforeEach(() => {
+    id = (parseInt(id, 16) + 1).toString(16).padStart(16, "0");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it("comes at once when the phone has been locked for a while, and leads back to the pictures", async () => {
+    await call("", order());
+    expect(await watch(10_000)).toMatchObject({ status: "running", notify: true });
+    await pass(20_000);
+    finish(0);
+    await pass(0);
+    expect(push.sent).toEqual([]);
+    finish(1);
+    await pass(0);
+    expect(push.sent).toEqual([{
+      title: "Bilder für Mika",
+      body: "2 Vorschläge sind fertig. Tippe, um einen auszusuchen.",
+      tag: "hermes-images-avatar:mika",
+      url: `/?image=avatar%3Amika&job=${id}&style=anime`,
+    }]);
+    // What was typed is nobody's business on a lock screen.
+    expect(JSON.stringify(push.sent)).not.toContain("rote Haare");
+    await pass(60_000);
+    expect(push.sent).toHaveLength(1);
+  });
+
+  it("does not come while someone is looking at the picture window", async () => {
+    await call("", order());
+    await watch(20_000);
+    finish(0);
+    finish(1);
+    const end = await watch(2_500);
+    expect(end).toMatchObject({ status: "done", images: [`${id}-0`, `${id}-1`] });
+    expect(end.notify).toBeUndefined();
+    await pass(60_000);
+    expect(push.sent).toEqual([]);
+  });
+
+  it("comes a little later when the phone was locked just before the end", async () => {
+    await call("", order());
+    await watch(20_000);
+    await pass(1_000);
+    finish(0);
+    runs[1].done(null, "Das geht leider nicht.");
+    await pass(6_000);
+    expect(push.sent).toEqual([]);
+    await pass(1_500);
+    expect(push.sent).toMatchObject([{ body: "Ein Vorschlag ist fertig. Tippe, um ihn anzusehen." }]);
+  });
+
+  it("does not come when a picture was taken before all of them were done", async () => {
+    await call("", order());
+    await watch(10_000);
+    finish(0);
+    await watch(2_500);
+    // Only the app itself may say so.
+    const foreign = { method: "DELETE", origin: "http://elsewhere" };
+    expect(await call(`?job=${id}`, undefined, foreign)).toMatchObject({ error: "forbidden_origin" });
+    expect((await call(`?job=${id}`)).notify).toBe(true);
+    await call(`?job=${id}`, undefined, { method: "DELETE" });
+    finish(1);
+    await pass(60_000);
+    expect(push.sent).toEqual([]);
+    expect(await call(`?job=${id}`)).toMatchObject({ status: "done", images: [`${id}-0`, `${id}-1`] });
+  });
+
+  it("also says when nothing came of it, without repeating the bot's words", async () => {
+    await call("", order({ kind: "background", owner: "background", name: "den Chat-Hintergrund" }));
+    await pass(20_000);
+    for (const run of runs) run.done(null, "Dafür fehlt mir die Freigabe.");
+    await pass(0);
+    expect(push.sent).toMatchObject([{
+      title: "Bilder für den Chat-Hintergrund",
+      body: "Das hat leider nicht geklappt. Tippe, um es noch einmal zu versuchen.",
+      url: `/?image=background&job=${id}&style=anime`,
+    }]);
+    expect(await call(`?job=${id}`)).toMatchObject({ status: "error", error: "Dafür fehlt mir die Freigabe." });
+  });
+
+  it.each([
+    ["the app does not say whose pictures they are, as for private bots", { owner: undefined }, {}],
+    ["the bot is private on the server", {}, { privateBots: ["mika"] }],
+    ["notifications are switched off", {}, { active: false }],
+    ["the owner makes no sense", { owner: "avatar:../mika" }, {}],
+  ])("never comes when %s", async (_, more, setup) => {
+    Object.assign(push, setup);
+    await call("", order(more));
+    expect((await call(`?job=${id}`)).notify).toBeUndefined();
+    finish(0);
+    finish(1);
+    await pass(60_000);
+    expect(push.sent).toEqual([]);
   });
 });

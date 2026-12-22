@@ -4,7 +4,7 @@ import { fetchServerUiPreferences, updateServerUiPreferences } from "../lib/herm
 import { clearGroupAvatar, groupAvatarUrl, refreshGroupAvatars, saveGroupAvatar, useGroupAvatars } from "../lib/groupAvatars";
 import { cropToJpeg } from "../lib/imageGen";
 import { CHAT_BG_ID } from "./ChatBackground";
-import { isResumedImage } from "../lib/resumePoint";
+import { usePictureWindow } from "../lib/resumePoint";
 import { ImageGenSheet } from "./ImageGenSheet";
 import { Sheet } from "./Sheet";
 
@@ -17,7 +17,7 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
   const [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [gen, setGen] = useState(() => isResumedImage("background"));
+  const [gen, setGen] = usePictureWindow("background");
   const versions = useGroupAvatars([CHAT_BG_ID, ...themes.map((t) => themeKey(t.id))]);
   const hasActive = Boolean(versions[CHAT_BG_ID]);
 
@@ -131,6 +131,7 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
         <ImageGenSheet
           open
           owner="background"
+          ownerName="den Chat-Hintergrund"
           kind="background"
           title="Neuen Hintergrund erzeugen"
           subjectLabel="Motiv / Stimmung (optional)"

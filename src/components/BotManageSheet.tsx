@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import type { HermesProfile } from "../../shared/types";
 import { getBotVisual } from "../lib/botTheme";
-import { isResumedImage } from "../lib/resumePoint";
+import { usePictureWindow } from "../lib/resumePoint";
 import type { WsConnectionState } from "../lib/hermesWs";
 import { BotAvatar } from "./BotAvatar";
 import { Sheet } from "./Sheet";
@@ -135,7 +135,7 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
   const requestClose = () => {
     if (canLeave()) onClose();
   };
-  const [showAvatarGen, setShowAvatarGen] = useState(() => isResumedImage(`avatar:${profile.name}`));
+  const [showAvatarGen, setShowAvatarGen] = usePictureWindow(`avatar:${profile.name}`);
   const [showMemory, setShowMemory] = useState(false);
   const [showVoice, setShowVoice] = useState(false);
   const [serverVoices, setServerVoices] = useState<ServerVoices | null>(null);
@@ -545,6 +545,7 @@ export const BotManageSheet: React.FC<BotManageSheetProps> = ({
         <ImageGenSheet
           open={showAvatarGen}
           owner={`avatar:${profile.name}`}
+          ownerName={vis.label}
           discreet={isPrivate}
           kind="avatar"
           title="Profilbild erzeugen"

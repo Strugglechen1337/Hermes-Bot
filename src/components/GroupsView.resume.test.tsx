@@ -28,7 +28,7 @@ vi.mock("../lib/hermesWs", async (original) => {
     },
   };
 });
-import { clearResumedImage, takeResumePoint, watchResumePoint } from "../lib/resumePoint";
+import { setWantedImage, takeResumePoint, watchResumePoint } from "../lib/resumePoint";
 import { GroupsView } from "./GroupsView";
 
 const profiles = [{ name: "nova", display_name: "Nova" }, { name: "mika", display_name: "Mika" }] as unknown as HermesProfile[];
@@ -51,7 +51,7 @@ beforeEach(() => {
 afterEach(() => {
   stop();
   cleanup();
-  clearResumedImage();
+  setWantedImage(null);
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -64,6 +64,14 @@ it("opens the picture window again above the group's settings", async () => {
   const windows = [...document.querySelectorAll(".sheet-backdrop")].map((el) => el.querySelector("h2")?.textContent);
   expect(windows).toEqual(["Gruppen-Einstellungen", "Gruppenbild erzeugen"]);
   expect(screen.getByLabelText("Gruppenname / Thema")).toHaveValue("Reiseplanung");
+});
+
+it("opens the picture window of the open group when its notification is tapped", async () => {
+  room();
+  await settle();
+  expect(screen.queryByText("Gruppenbild erzeugen")).toBeNull();
+  await act(async () => setWantedImage("group:r1"));
+  expect(screen.getByText("Gruppenbild erzeugen")).toBeTruthy();
 });
 
 it("is found again after a restart only while its bots are working", async () => {

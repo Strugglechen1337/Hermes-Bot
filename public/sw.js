@@ -33,8 +33,9 @@ async function loadIcon(iconPath) {
   }
 }
 
+/** What keeps quiet when the user wants it quiet; approvals and warnings never do. */
 function isOrdinaryPushTag(tag) {
-  return typeof tag === "string" && /^(hermes-bot-|hermes-group-|hermes-feed-refresh$)/.test(tag);
+  return typeof tag === "string" && /^(hermes-bot-|hermes-group-|hermes-images-|hermes-feed-refresh$)/.test(tag);
 }
 
 async function pushOptions(tag) {
@@ -226,20 +227,23 @@ self.addEventListener("notificationclick", (event) => {
         : "/";
   let targetRoom = "";
   let targetSession = "";
+  // Finished pictures or a page such as the feed: only the link says where to go.
+  let targetLink = "";
   try {
-    const parsedUrl = new URL(targetUrl, self.location.origin);
-    targetRoom = (parsedUrl.searchParams.get("room") || "").trim();
-    targetSession = (parsedUrl.searchParams.get("session") || "").trim();
+    const params = new URL(targetUrl, self.location.origin).searchParams;
+    targetRoom = (params.get("room") || "").trim();
+    targetSession = (params.get("session") || "").trim();
+    if (!targetRoom && (params.has("image") || params.has("tab"))) targetLink = targetUrl;
   } catch {
     // ignore
   }
 
   event.waitUntil(
     (async () => {
-      // Persist target bot/session or group room in Cache Storage before focusing/opening so iOS Safari
+      // Persist the target in Cache Storage before focusing/opening so iOS Safari
       // standalone PWAs never lose the deep-link if postMessage fires while frozen
       // or if openWindow strips query parameters.
-      if ((targetBot || targetRoom) && typeof caches !== "undefined") {
+      if ((targetBot || targetRoom || targetLink) && typeof caches !== "undefined") {
         try {
           const cache = await caches.open("hp-push-nav");
           await cache.put(
@@ -249,6 +253,7 @@ self.addEventListener("notificationclick", (event) => {
                 bot: targetBot,
                 session: targetSession,
                 room: targetRoom,
+                link: targetLink,
                 ts: Date.now(),
               }),
               { headers: { "Content-Type": "application/json" } }
@@ -273,9 +278,11 @@ self.addEventListener("notificationclick", (event) => {
           }
           const navMsg = targetRoom
             ? { type: "hp:open-room", room: targetRoom }
-            : targetBot
-              ? { type: "hp:open-bot", bot: targetBot, session: targetSession }
-              : null;
+            : targetLink
+              ? { type: "hp:open-link", link: targetLink }
+              : targetBot
+                ? { type: "hp:open-bot", bot: targetBot, session: targetSession }
+                : null;
           if (navMsg) {
             client.postMessage(navMsg);
             setTimeout(() => {

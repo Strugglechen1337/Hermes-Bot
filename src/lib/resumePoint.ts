@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 /**
  * Where to go on after a restart. A phone often throws the app out of memory while it is locked; it then starts
@@ -19,7 +19,6 @@ const STORAGE_KEY = "hermes-pocket.resume";
 const FRESH_MS = 60 * 60_000;
 
 const active = new Set<ResumePoint>();
-let image: string | null = null;
 
 /** Names what is being worked on in this view; null when nothing is. Never use it for private bots. */
 export function useResumePoint(point: ResumePoint | null): void {
@@ -72,14 +71,36 @@ export function takeResumePoint(): ResumePoint | null {
   forget();
   if (typeof saved.at !== "number" || Date.now() - saved.at > FRESH_MS) return null;
   const text = (key: keyof ResumePoint) => (typeof saved[key] === "string" ? (saved[key] as string) : undefined);
-  image = text("image") ?? null;
+  setWantedImage(text("image") ?? null);
   return { bot: text("bot"), session: text("session"), room: text("room"), image: text("image") };
 }
 
-/** True until the picture window of this owner is open again. */
-export const isResumedImage = (owner: string): boolean => image === owner;
+let image: string | null = null;
+const imageWatchers = new Set<() => void>();
+const watchImage = (tell: () => void) => {
+  imageWatchers.add(tell);
+  return () => void imageWatchers.delete(tell);
+};
 
-/** The window is open again, or something else was opened instead. */
-export function clearResumedImage(): void {
-  image = null;
+/**
+ * Whose picture window is to open by itself, after a restart or because its notification was tapped. The view it
+ * belongs to does that as soon as it is on screen. Null: the window is open, or something else was opened instead.
+ */
+export function setWantedImage(owner: string | null): void {
+  image = owner;
+  for (const tell of imageWatchers) tell();
+}
+export const isWantedImage = (owner: string): boolean => image === owner;
+export const useWantedImage = (): string | null => useSyncExternalStore(watchImage, () => image);
+
+/** Open or closed, for the view a picture window belongs to. It also opens when it is wanted. */
+export function usePictureWindow(owner: string): [boolean, (open: boolean) => void] {
+  const wanted = useWantedImage() === owner;
+  const [open, setOpen] = useState(wanted);
+  useEffect(() => {
+    if (!wanted || !isWantedImage(owner)) return;
+    setOpen(true);
+    setWantedImage(null);
+  }, [wanted, owner]);
+  return [open, setOpen];
 }

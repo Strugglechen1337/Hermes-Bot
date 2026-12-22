@@ -2,6 +2,10 @@
 
 export type ImageKind = "avatar" | "group" | "background";
 
+/** Whose pictures: "avatar:<bot>", "group:<room>" or "background". */
+export const isImageOwner = (owner: string): boolean =>
+  /^(?:background|avatar:[a-zA-Z0-9][\w-]{0,63}|group:[\w.:@-]{1,120})$/.test(owner);
+
 export interface ImageStyle {
   id: string;
   label: string;

@@ -4,7 +4,8 @@ import { fetchImageJob, ImageJobRefused } from "./imageGen";
 export interface ImageJob {
   id: string;
   style: string;
-  subject: string;
+  /** Missing when another device asked for them. */
+  subject?: string;
   startedAt: number;
   /** The finished pictures; missing while they are still being made. */
   images?: string[];
@@ -47,6 +48,16 @@ export function saveImageJob(owner: string, job: ImageJob | null): void {
   }
 }
 
+/** Window event: `detail` is the owner whose remembered job was replaced from outside the picture window. */
+export const IMAGE_JOB_REPLACED = "hp:image-job-replaced";
+
+/** A tapped notification brings its pictures along, also to a device that did not ask for them. */
+export function adoptImageJob(owner: string, id: string, style: string): void {
+  if (loadImageJob(owner)?.id === id) return;
+  saveImageJob(owner, { id, style, startedAt: Date.now() });
+  window.dispatchEvent(new CustomEvent(IMAGE_JOB_REPLACED, { detail: owner }));
+}
+
 /** Signing out leaves nothing of this on the device. */
 export function clearImageJobs(): void {
   try {
@@ -64,6 +75,8 @@ export function newImageJob(style: string, subject: string): ImageJob {
 export interface ImageJobNews {
   images: string[];
   running: boolean;
+  /** A notification will tell when they are done, in case nobody is looking by then. */
+  notify?: boolean;
   /** No connection right now; it goes on by itself. */
   offline?: boolean;
   error?: string;
@@ -91,9 +104,9 @@ export function followImageJob(
     stopped = true;
     window.clearTimeout(timer);
     current?.abort();
-    document.removeEventListener("visibilitychange", onReturn);
-    window.removeEventListener("pageshow", onReturn);
-    window.removeEventListener("online", onReturn);
+    document.removeEventListener("visibilitychange", askIfVisible);
+    window.removeEventListener("pageshow", askIfVisible);
+    window.removeEventListener("online", askIfVisible);
   };
   const end = (news: Omit<ImageJobNews, "running">) => {
     stop();
@@ -122,7 +135,7 @@ export function followImageJob(
       if (Date.now() - job.startedAt > TOO_LONG_MS) {
         return end({ images, error: "Das dauert zu lange. Bitte später noch einmal versuchen." });
       }
-      tell({ images, running: true });
+      tell({ images, running: true, notify: state.notify });
     } catch (err) {
       if (outdated()) return;
       if (err instanceof ImageJobRefused) return end({ images, over: true, error: err.message });
@@ -131,16 +144,17 @@ export function followImageJob(
     } finally {
       window.clearTimeout(limit);
     }
-    // A hidden app does not ask; onReturn does as soon as it is visible again.
-    if (document.visibilityState !== "hidden") timer = window.setTimeout(() => void ask(), ASK_EVERY_MS);
+    timer = window.setTimeout(askIfVisible, ASK_EVERY_MS);
   };
-  function onReturn() {
+  // A hidden app does not ask, but does at once when it is visible again. The server relies on that: to whoever does
+  // not come for the finished pictures it sends a notification.
+  function askIfVisible() {
     if (document.visibilityState !== "hidden") void ask();
   }
 
-  document.addEventListener("visibilitychange", onReturn);
-  window.addEventListener("pageshow", onReturn);
-  window.addEventListener("online", onReturn);
+  document.addEventListener("visibilitychange", askIfVisible);
+  window.addEventListener("pageshow", askIfVisible);
+  window.addEventListener("online", askIfVisible);
   void ask();
   return stop;
 }

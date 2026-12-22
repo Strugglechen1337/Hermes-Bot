@@ -4,9 +4,15 @@ import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { type ImageKind, buildImagePrompt } from "../shared/imageStyles.js";
+import { type ImageKind, buildImagePrompt, isImageOwner } from "../shared/imageStyles.js";
 import type { ServerConfig } from "./config.js";
-import { getPushDataDir, verifyHermesSession } from "./push.js";
+import {
+  dispatchPushNotification,
+  getPushDataDir,
+  hasActivePushSubscriptions,
+  isBotPrivateOnServer,
+  verifyHermesSession,
+} from "./push.js";
 import { isSameOriginRequest } from "./security.js";
 
 /**
@@ -21,6 +27,16 @@ const RUN_TIMEOUT_MS = 200_000;
 const KINDS = new Set<ImageKind>(["avatar", "group", "background"]);
 const JOB_ID = /^[0-9a-f]{16}$/;
 const MAX_IMAGES = 4;
+/** An open picture window asks every 2.5 s. When nobody has asked for this long, nobody is looking. */
+const WATCHED_MS = 8_000;
+
+/** Whose pictures these are, so that a notification can say so and lead back there. */
+export interface ImageNotice {
+  /** See `isImageOwner`. */
+  owner: string;
+  /** "Bilder für <name>" */
+  name: string;
+}
 
 export interface ImageJob {
   id: string;
@@ -28,6 +44,13 @@ export interface ImageJob {
   images: string[];
   error?: string;
   createdAt: number;
+  style: string;
+  /** Missing for private bots, which never send a notification, and once the user has taken one of the pictures. */
+  notice?: ImageNotice;
+  /** When a picture window last asked about this job. */
+  askedAt: number;
+  /** A picture window knows how it ended. */
+  seen: boolean;
 }
 
 const jobs = new Map<string, ImageJob>();
@@ -117,12 +140,41 @@ function pruneOldJobs(): void {
   }
 }
 
+/** True when a notification may be sent about this job and at least one device receives it. */
+function canAnnounce(job: ImageJob): boolean {
+  if (!job.notice || !hasActivePushSubscriptions()) return false;
+  const [kind, bot] = job.notice.owner.split(":");
+  return kind !== "avatar" || !isBotPrivateOnServer(bot);
+}
+
+/** The job is over: tell whoever is not looking, because the phone is locked or the window was closed. */
+function announce(job: ImageJob): void {
+  const send = async () => {
+    if (job.seen || !job.notice || !canAnnounce(job)) return;
+    const ready = job.images.length;
+    const { sent, failed } = await dispatchPushNotification({
+      title: job.notice.name ? `Bilder für ${job.notice.name}` : "Deine Bilder",
+      body:
+        ready > 1
+          ? `${ready} Vorschläge sind fertig. Tippe, um einen auszusuchen.`
+          : ready === 1
+            ? "Ein Vorschlag ist fertig. Tippe, um ihn anzusehen."
+            : "Das hat leider nicht geklappt. Tippe, um es noch einmal zu versuchen.",
+      tag: `hermes-images-${job.notice.owner}`,
+      // The job and its style belong to the link: the device that opens it need not be the one that asked.
+      url: `/?${new URLSearchParams({ image: job.notice.owner, job: job.id, style: job.style })}`,
+    });
+    console.log(`[hermes-pocket] Push about finished pictures (sent=${sent}, failed=${failed})`);
+  };
+  setTimeout(() => void send().catch(() => undefined), Math.max(0, job.askedAt + WATCHED_MS - Date.now())).unref();
+}
+
 export function startImageJob(
   kind: ImageKind,
   style: string,
   subject: string,
   count: number,
-  id = crypto.randomBytes(8).toString("hex")
+  { id = crypto.randomBytes(8).toString("hex"), notice }: { id?: string; notice?: ImageNotice } = {}
 ): ImageJob | null {
   const n = Math.max(1, Math.min(MAX_IMAGES, Math.round(count) || 3));
   const prompts: string[] = [];
@@ -132,7 +184,8 @@ export function startImageJob(
     prompts.push(p);
   }
   pruneOldJobs();
-  const job: ImageJob = { id, status: "running", images: [], createdAt: Date.now() };
+  const now = Date.now();
+  const job: ImageJob = { id, status: "running", images: [], createdAt: now, style, notice, askedAt: now, seen: false };
   // first the folder: when that fails, no job may stay "running" and block the next ones
   fs.mkdirSync(getImageDir(), { recursive: true });
   jobs.set(job.id, job);
@@ -158,7 +211,7 @@ export function startImageJob(
   }).catch(() => {
     job.status = "error";
     job.error = "Die Bild-Erzeugung ist fehlgeschlagen.";
-  });
+  }).finally(() => announce(job));
   return job;
 }
 
@@ -185,9 +238,11 @@ function sendJson(res: ServerResponse, status: number, payload: Record<string, u
 }
 
 /**
- * POST {id?, kind, style, subject?, count?} -> {jobId} (the same id again returns the job that already exists)
- * GET ?job=<id>                         -> {status, images, error?} (images grows while the job is running)
+ * POST {id?, kind, style, subject?, count?, owner?, name?} -> {jobId}
+ *   The same id again returns the job that already exists. With `owner`, a notification follows when nobody is looking.
+ * GET ?job=<id>                         -> {status, images, error?, notify?} (images grows while the job is running)
  * GET ?file=<jobId-n>                   -> the picture
+ * DELETE ?job=<id>                      -> no notification about this job any more; its pictures stay
  */
 export async function handlePocketImageGenRoute(
   req: IncomingMessage,
@@ -220,20 +275,39 @@ export async function handlePocketImageGenRoute(
       return true;
     }
     const jobId = parsedUrl.searchParams.get("job") || "";
-    const job = jobs.get(jobId) ?? jobFromDisk(jobId);
-    if (!job) {
+    const job = jobs.get(jobId);
+    const state = job ?? jobFromDisk(jobId);
+    if (!state) {
       sendJson(res, 404, { error: "not_found", detail: "Auftrag unbekannt." });
       return true;
     }
-    sendJson(res, 200, { ok: true, status: job.status, images: job.images, ...(job.error ? { error: job.error } : {}) });
+    if (job) {
+      job.askedAt = Date.now();
+      job.seen = job.status !== "running";
+    }
+    sendJson(res, 200, {
+      ok: true,
+      status: state.status,
+      images: state.images,
+      ...(state.error ? { error: state.error } : {}),
+      ...(job?.status === "running" && canAnnounce(job) ? { notify: true } : {}),
+    });
+    return true;
+  }
+
+  if (!isSameOriginRequest(req)) {
+    sendJson(res, 403, { error: "forbidden_origin", detail: "Cross-Origin-Anfrage abgelehnt." });
+    return true;
+  }
+
+  if (method === "DELETE") {
+    const job = jobs.get(parsedUrl.searchParams.get("job") || "");
+    if (job) job.notice = undefined;
+    sendJson(res, 200, { ok: true });
     return true;
   }
 
   if (method === "POST") {
-    if (!isSameOriginRequest(req)) {
-      sendJson(res, 403, { error: "forbidden_origin", detail: "Cross-Origin-Anfrage abgelehnt." });
-      return true;
-    }
     let body: Record<string, unknown> = {};
     try {
       const chunks: Buffer[] = [];
@@ -266,7 +340,13 @@ export async function handlePocketImageGenRoute(
       sendJson(res, 429, { error: "busy", detail: "Es läuft schon eine Bild-Erzeugung. Bitte kurz warten." });
       return true;
     }
-    const job = startImageJob(kind, String(body.style || ""), String(body.subject || ""), Number(body.count) || 3, wantedId);
+    const owner = String(body.owner ?? "");
+    const job = startImageJob(kind, String(body.style || ""), String(body.subject || ""), Number(body.count) || 3, {
+      id: wantedId,
+      notice: isImageOwner(owner)
+        ? { owner, name: String(body.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60) }
+        : undefined,
+    });
     if (!job) {
       sendJson(res, 400, { error: "bad_style" });
       return true;

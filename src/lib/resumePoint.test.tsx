@@ -1,7 +1,9 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { clearResumedImage, isResumedImage, type ResumePoint, takeResumePoint, useResumePoint, watchResumePoint } from "./resumePoint";
+import {
+  isWantedImage, type ResumePoint, setWantedImage, takeResumePoint, usePictureWindow, useResumePoint, watchResumePoint,
+} from "./resumePoint";
 
 const Busy = ({ at }: { at: ResumePoint | null }) => {
   useResumePoint(at);
@@ -23,7 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   stop();
   cleanup();
-  clearResumedImage();
+  setWantedImage(null);
   vi.restoreAllMocks();
   vi.useRealTimers();
   localStorage.clear();
@@ -33,10 +35,10 @@ it("goes on where something was being made when the phone was locked, exactly on
   render(<><Busy at={{ bot: "nova", session: "s7" }} /><Busy at={{ image: "avatar:nova" }} /></>);
   await turn("hidden");
   expect(takeResumePoint()).toEqual({ bot: "nova", session: "s7", room: undefined, image: "avatar:nova" });
-  expect(isResumedImage("avatar:nova")).toBe(true);
-  expect(isResumedImage("avatar:mika")).toBe(false);
-  clearResumedImage();
-  expect(isResumedImage("avatar:nova")).toBe(false);
+  expect(isWantedImage("avatar:nova")).toBe(true);
+  expect(isWantedImage("avatar:mika")).toBe(false);
+  setWantedImage(null);
+  expect(isWantedImage("avatar:nova")).toBe(false);
   expect(takeResumePoint()).toBeNull();
 });
 
@@ -93,4 +95,22 @@ it("starts as usual hours later and with unreadable data", async () => {
   expect(takeResumePoint()).toBeNull();
   for (const key of Object.keys(saved)) localStorage.setItem(key, "{kaputt");
   expect(takeResumePoint()).toBeNull();
+});
+
+it("opens a picture window by itself, whether its view is on screen already or comes later", async () => {
+  const Place = ({ owner }: { owner: string }) => {
+    const [open, setOpen] = usePictureWindow(owner);
+    return <button onClick={() => setOpen(false)}>{`${owner} ${open ? "offen" : "zu"}`}</button>;
+  };
+  const shown = () => [...document.querySelectorAll("button")].map((b) => b.textContent);
+  const { rerender } = render(<Place owner="group:r1" />);
+  await act(async () => setWantedImage("group:r2"));
+  expect(shown()).toEqual(["group:r1 zu"]);
+  rerender(<><Place owner="group:r1" /><Place owner="group:r2" /></>);
+  expect(shown()).toEqual(["group:r1 zu", "group:r2 offen"]);
+  // Taken: closing it does not bring it back.
+  expect(isWantedImage("group:r2")).toBe(false);
+  await act(async () => document.querySelectorAll("button")[1].click());
+  await act(async () => setWantedImage("group:r1"));
+  expect(shown()).toEqual(["group:r1 offen", "group:r2 zu"]);
 });

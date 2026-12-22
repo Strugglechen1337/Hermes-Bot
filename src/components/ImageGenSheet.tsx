@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { type ImageKind, stylesFor } from "../../shared/imageStyles";
-import { generatedImageUrl, imageProgress, imageSlot, startImageJob } from "../lib/imageGen";
-import { followImageJob, type ImageJob, loadImageJob, newImageJob, saveImageJob } from "../lib/imageJobs";
-import { clearResumedImage, useResumePoint } from "../lib/resumePoint";
+import { generatedImageUrl, imageProgress, imageSlot, muteImageJob, startImageJob } from "../lib/imageGen";
+import { followImageJob, IMAGE_JOB_REPLACED, type ImageJob, loadImageJob, newImageJob, saveImageJob } from "../lib/imageJobs";
+import { clearImageNotifications, isPushActiveHere } from "../lib/pushClient";
+import { setWantedImage, useResumePoint } from "../lib/resumePoint";
 import { Sheet } from "./Sheet";
 
 const VARIANTS = 3;
@@ -75,7 +76,9 @@ interface ImageGenSheetProps {
   open: boolean;
   /** Whose picture it is: "avatar:<bot>", "group:<room>" or "background". Its last pictures are remembered under this. */
   owner: string;
-  /** Private bot: what was typed is not stored, and the window never opens again by itself. */
+  /** What the notification calls it: "Bilder für <ownerName>". */
+  ownerName: string;
+  /** Private bot: what was typed is not stored, the window never opens by itself, and no notification is sent. */
   discreet?: boolean;
   kind: ImageKind;
   title: string;
@@ -90,6 +93,7 @@ interface ImageGenSheetProps {
 export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
   open,
   owner,
+  ownerName,
   discreet = false,
   kind,
   title,
@@ -106,6 +110,8 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
   const [since, setSince] = useState(0);
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
+  /** Assumed until the server has answered. */
+  const [notify, setNotify] = useState(true);
   const [images, setImages] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,6 +123,7 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
     setImages(job?.images ?? []);
     setBusy(Boolean(job && !job.images));
     setOffline(false);
+    setNotify(true);
     setError(null);
   };
 
@@ -126,11 +133,20 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
       setRun(null);
       return;
     }
-    clearResumedImage();
-    const last = loadImageJob(owner);
-    show(last, false);
-    setSubject(last?.subject ?? defaultSubject);
-    if (last) setStyle(last.style);
+    setWantedImage(null);
+    const load = () => {
+      const last = loadImageJob(owner);
+      show(last, false);
+      setSubject(last?.subject ?? defaultSubject);
+      if (styles.some((s) => s.id === last?.style)) setStyle(last!.style);
+    };
+    load();
+    // A tapped notification can bring other pictures here while the window is open.
+    const onReplaced = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === owner) load();
+    };
+    window.addEventListener(IMAGE_JOB_REPLACED, onReplaced);
+    return () => window.removeEventListener(IMAGE_JOB_REPLACED, onReplaced);
     // defaultSubject only fills the field on opening
   }, [open, owner]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -143,6 +159,8 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
         setImages(news.images);
         setBusy(news.running);
         setOffline(Boolean(news.offline));
+        if (news.running && !news.offline) setNotify(Boolean(news.notify));
+        if (!news.running) void clearImageNotifications(owner);
         setError(news.error ?? null);
         if (news.over) {
           remember(null);
@@ -150,7 +168,18 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
         } else if (!news.running && !news.error) remember({ ...job, images: news.images });
       },
       isNew
-        ? (signal) => startImageJob({ id: job.id, kind, style: job.style, subject: job.subject, count: VARIANTS }, signal)
+        ? (signal) =>
+            startImageJob(
+              {
+                id: job.id,
+                kind,
+                style: job.style,
+                subject: job.subject ?? "",
+                count: VARIANTS,
+                ...(discreet ? {} : { owner, name: ownerName }),
+              },
+              signal
+            )
         : undefined
     );
   }, [open, run]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -174,6 +203,7 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
         styleLabel: styles.find((x) => x.id === style)?.label || style,
         subject: subject.trim(),
       });
+      if (busy && run) void muteImageJob(run.job.id);
       remember(null);
       onClose();
     } catch (err) {
@@ -268,7 +298,9 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
         <p className="settings-hint imggen-hint">
           {images.length > 0
             ? "Tippe auf ein Bild, um es zu übernehmen."
-            : "Jedes Bild erscheint, sobald es fertig ist. Du kannst das Fenster solange schließen oder das Handy sperren."}
+            : notify && !discreet && isPushActiveHere()
+              ? "Du kannst das Fenster schließen oder das Handy sperren. Sobald alle Bilder fertig sind, bekommst du eine Mitteilung."
+              : "Jedes Bild erscheint, sobald es fertig ist. Du kannst das Fenster solange schließen oder das Handy sperren."}
         </p>
       )}
     </Sheet>

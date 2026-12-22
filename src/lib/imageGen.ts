@@ -3,9 +3,21 @@ import type { ImageKind } from "../../shared/imageStyles";
 /** The server got the request and said no; any other failure only means that it has to be sent again. */
 export class ImageJobRefused extends Error {}
 
-/** Asks for pictures. The caller chooses the id, so repeating the request never starts a second job. */
+export interface ImageOrder {
+  /** Chosen by the app, so repeating the request never starts a second job. */
+  id: string;
+  kind: ImageKind;
+  style: string;
+  subject: string;
+  count: number;
+  /** With these two a notification follows when nobody is looking: whose pictures, and what it is called there. */
+  owner?: string;
+  name?: string;
+}
+
+/** Asks for pictures. */
 export async function startImageJob(
-  order: { id: string; kind: ImageKind; style: string; subject: string; count: number },
+  order: ImageOrder,
   signal?: AbortSignal
 ): Promise<void> {
   const res = await fetch("/api/pocket/imagegen", {
@@ -41,6 +53,7 @@ export interface ImageJobState {
   /** Grows while the job is running. */
   images: string[];
   error?: string;
+  notify?: boolean;
 }
 
 /** null: the server does not know this job (any more). */
@@ -49,6 +62,11 @@ export async function fetchImageJob(jobId: string, signal?: AbortSignal): Promis
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("Der Auftrag lässt sich gerade nicht abfragen.");
   return (await res.json()) as ImageJobState;
+}
+
+/** A picture was taken while others were still being made: no notification about the rest. */
+export async function muteImageJob(jobId: string): Promise<void> {
+  await fetch(`/api/pocket/imagegen?job=${encodeURIComponent(jobId)}`, { method: "DELETE", credentials: "same-origin" }).catch(() => undefined);
 }
 
 export function generatedImageUrl(name: string): string {

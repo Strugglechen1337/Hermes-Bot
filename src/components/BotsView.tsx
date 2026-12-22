@@ -35,7 +35,7 @@ import {
 import { getBotVisual } from "../lib/botTheme";
 import { prefetchBotChat } from "../lib/chatPrefetch";
 import { loadAllBotDrafts } from "../lib/draftStore";
-import { isResumedImage } from "../lib/resumePoint";
+import { isWantedImage, useWantedImage } from "../lib/resumePoint";
 import {
   formatBadgeCount,
   type BotUnreadInfo,
@@ -569,12 +569,17 @@ export const BotsView: React.FC<BotsViewProps> = ({
     void loadPersonality(profile.name);
   }
 
-  // After a restart: back to the picture window that was open when the phone was locked.
+  // After a restart or when the notification about finished pictures was tapped: to the picture window of that bot.
+  const wantedImage = useWantedImage();
   useEffect(() => {
     if (manageProfile || layoutMode === "chat-only") return;
-    const bot = profiles.find((p) => isResumedImage(`avatar:${p.name}`));
-    if (bot && !privateSet.has(bot.name)) openManageSheet(bot);
-  }, [profiles]); // eslint-disable-line react-hooks/exhaustive-deps
+    const bot = profiles.find((p) => wantedImage === `avatar:${p.name}`);
+    if (!bot || privateSet.has(bot.name)) return;
+    // Where the settings of this bot are already open beside the list, they have shown the window by then.
+    queueMicrotask(() => {
+      if (isWantedImage(`avatar:${bot.name}`)) openManageSheet(bot);
+    });
+  }, [profiles, wantedImage, manageProfile]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleCreatePickImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

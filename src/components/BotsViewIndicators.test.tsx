@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HermesProfile } from "../../shared/types";
-import { clearResumedImage, takeResumePoint } from "../lib/resumePoint";
+import { setWantedImage, takeResumePoint, usePictureWindow } from "../lib/resumePoint";
 import { BotsView } from "./BotsView";
 
 /** Lets lookups that settle right after a synchronous render (link previews, push status) land inside act(). */
@@ -61,7 +61,42 @@ describe("BotsView unread indicators and Chief showcase", () => {
     restart(["mika"]);
     await settle();
     expect(screen.queryByText("Profilbild erzeugen")).toBeNull();
-    clearResumedImage();
+    act(() => setWantedImage(null));
+  });
+
+  it("opens a bot's picture window when its notification is tapped, once and without losing open settings", async () => {
+    const view = (
+      <BotsView
+        profiles={[makeProfile("nova", "Nova"), makeProfile("mika", "Mika")]} avatars={{}} layoutMode="list-only"
+        loading={false} error={null} wsState="connected" selectedBotName={null}
+        onSelectBot={() => undefined} onRefreshProfiles={() => undefined} onAvatarChange={() => undefined}
+      />
+    );
+    const tapped = async (owner: string) => {
+      await act(async () => setWantedImage(owner));
+      await settle();
+    };
+    const subject = (bot: string) => screen.queryByLabelText(`Wie soll ${bot} aussehen? (optional)`);
+    const { unmount } = render(view);
+    await settle();
+    await tapped("avatar:nova");
+    expect(subject("Nova")).toBeTruthy();
+    // Nova's settings are open, perhaps with something typed: Mika's turn comes when they are closed.
+    await tapped("avatar:mika");
+    expect(subject("Mika")).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(subject("Nova")).toBeNull());
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(subject("Mika")).toBeTruthy());
+    unmount();
+
+    // On a wide screen the settings can already be open beside the list; then these show the window and no second ones open.
+    const Settings = () => <p>{usePictureWindow("avatar:mika")[0] ? "Fenster offen" : "Fenster zu"}</p>;
+    render(<>{view}<Settings /></>);
+    await settle();
+    await tapped("avatar:mika");
+    expect(screen.getByText("Fenster offen")).toBeTruthy();
+    expect(document.querySelector(".sheet-backdrop")).toBeNull();
   });
 
   it("renders Chief and pinned bots in the top showcase with star & unread badges, and unread badges on list items", async () => {

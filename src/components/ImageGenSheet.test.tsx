@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { imageProgress } from "../lib/imageGen";
+import { adoptImageJob } from "../lib/imageJobs";
 import { ImageGenSheet } from "./ImageGenSheet";
 
 /** The server as the app sees it: it goes on painting, whatever happens to the phone. */
@@ -9,8 +10,12 @@ const server = {
   status: "running" as "running" | "done" | "error",
   ready: [] as number[],
   refuse: null as string | null,
-  posts: [] as { id: string; style: string; subject: string }[],
+  posts: [] as { id: string; style: string; subject: string; owner?: string; name?: string }[],
   asked: 0,
+  /** A notification will follow when nobody is looking. */
+  notify: false,
+  /** The jobs about which no notification is wanted any more. */
+  muted: [] as (string | null)[],
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -31,12 +36,12 @@ const pictures = () => [...document.querySelectorAll(".imggen-tile")].map((el) =
 const percent = () => Number(screen.getByRole("progressbar").getAttribute("aria-valuenow"));
 const start = () => fireEvent.click(screen.getByRole("button", { name: "Bilder erzeugen" }));
 const sheet = (props: Partial<React.ComponentProps<typeof ImageGenSheet>> = {}) => (
-  <ImageGenSheet open owner="avatar:nova" kind="avatar" title="Profilbild erzeugen" onPick={vi.fn()} onClose={vi.fn()} {...props} />
+  <ImageGenSheet open owner="avatar:nova" ownerName="Nova" kind="avatar" title="Profilbild erzeugen" onPick={vi.fn()} onClose={vi.fn()} {...props} />
 );
 
 beforeEach(() => {
   vi.useFakeTimers();
-  Object.assign(server, { online: true, status: "running", ready: [], refuse: null, posts: [], asked: 0 });
+  Object.assign(server, { online: true, status: "running", ready: [], refuse: null, posts: [], asked: 0, notify: false, muted: [] });
   visibility = "visible";
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -44,10 +49,11 @@ beforeEach(() => {
     if (!server.online) throw new TypeError("Load failed");
     if (init?.method === "POST") return server.refuse ? json({ detail: server.refuse }, 429) : json({ ok: true });
     const job = new URL(String(input), "http://x").searchParams.get("job");
+    if (init?.method === "DELETE") return server.muted.push(job), json({ ok: true });
     if (!job) return new Response("bild");
     server.asked += 1;
     if (!server.posts.some((p) => p.id === job)) return json({ error: "not_found" }, 404);
-    return json({ ok: true, status: server.status, images: server.ready.map((i) => `${job}-${i}`) });
+    return json({ ok: true, status: server.status, images: server.ready.map((i) => `${job}-${i}`), notify: server.notify });
   }));
 });
 afterEach(() => {
@@ -95,11 +101,20 @@ describe("ImageGenSheet", () => {
     await pass(50);
     expect(onPick).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+    // The choice is made: no notification when the others are done.
+    expect(server.muted).toEqual([server.posts[0].id]);
     rerender(sheet({ open: false }));
-    rerender(sheet());
+    rerender(sheet({ onPick }));
     await pass(50);
     expect(pictures()).toEqual([]);
-    expect(screen.getByRole("button", { name: "Bilder erzeugen" })).toBeTruthy();
+
+    start();
+    server.status = "done";
+    await pass(50);
+    fireEvent.click(screen.getByRole("button", { name: "Dieses Bild übernehmen" }));
+    await pass(50);
+    expect(onPick).toHaveBeenCalledTimes(2);
+    expect(server.muted).toHaveLength(1);
   });
 
   it("can be closed while the pictures are being made and goes on when it is opened again", async () => {
@@ -126,9 +141,10 @@ describe("ImageGenSheet", () => {
     await pass(6000);
     const before = percent();
     await lock();
-    const asked = server.asked;
+    // Not even once more: the server would take that for someone looking at the pictures.
+    const requests = vi.mocked(fetch).mock.calls.length;
     await pass(30_000);
-    expect(server.asked).toBe(asked);
+    expect(vi.mocked(fetch).mock.calls.length).toBe(requests);
     // Unlocked, but the connection is not back yet.
     await unlock();
     await pass(100);
@@ -219,11 +235,68 @@ describe("ImageGenSheet", () => {
     start();
     await pass(50);
     expect(server.posts[0].subject).toBe("geheimer Wunsch");
+    // Without these two no notification can be sent.
+    expect(server.posts[0]).not.toHaveProperty("owner");
+    expect(server.posts[0]).not.toHaveProperty("name");
     expect(JSON.stringify({ ...localStorage })).not.toContain("geheimer Wunsch");
     first.unmount();
     render(sheet({ discreet: true }));
     await pass(50);
     expect(screen.getByRole("progressbar")).toBeTruthy();
+  });
+
+  it("promises a notification only when one will come, and takes it away once the pictures are on screen", async () => {
+    const promise = () => screen.queryByText(/bekommst du eine Mitteilung/) !== null;
+    render(sheet());
+    server.notify = true;
+    start();
+    await pass(50);
+    expect(server.posts[0]).toMatchObject({ owner: "avatar:nova", name: "Nova" });
+    // This device does not show any.
+    expect(promise()).toBe(false);
+    cleanup();
+
+    const shown = ["avatar:nova", "avatar:mika"].map((owner) => ({ tag: `hermes-images-${owner}`, close: vi.fn() }));
+    const getNotifications = async ({ tag }: { tag: string }) => shown.filter((n) => n.tag === tag);
+    vi.stubGlobal("PushManager", {});
+    vi.stubGlobal("Notification", { permission: "granted" });
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { serviceWorker: { getRegistration: async () => ({ getNotifications }) } }));
+    render(sheet());
+    expect(promise()).toBe(true);
+    await pass(3000);
+    expect(promise()).toBe(true);
+    // Switched off on the server meanwhile.
+    server.notify = false;
+    await pass(3000);
+    expect(promise()).toBe(false);
+    expect(shown[0].close).not.toHaveBeenCalled();
+    server.ready = [0, 1, 2];
+    server.status = "done";
+    await pass(3000);
+    expect(shown[0].close).toHaveBeenCalled();
+    expect(shown[1].close).not.toHaveBeenCalled();
+  });
+
+  it("shows the pictures of a tapped notification, also when another device asked for them", async () => {
+    render(sheet({ defaultSubject: "Nova" }));
+    start();
+    await pass(50);
+    const other = "f".repeat(16);
+    server.posts.push({ id: other, style: "fantasy", subject: "" });
+    server.ready = [0, 2];
+    server.status = "done";
+    act(() => adoptImageJob("avatar:mika", "e".repeat(16), "anime"));
+    act(() => adoptImageJob("avatar:nova", other, "fantasy"));
+    await pass(50);
+    const sources = [...document.querySelectorAll(".imggen-tile img")].map((el) => el.getAttribute("src"));
+    expect(sources).toEqual([0, 2].map((i) => expect.stringContaining(`${other}-${i}`)));
+    expect(screen.getByRole("button", { name: "Fantasy" }).className).toContain("primary");
+    expect(screen.getByRole("textbox")).toHaveValue("Nova");
+    // The same notification again changes nothing.
+    const requests = vi.mocked(fetch).mock.calls.length;
+    act(() => adoptImageJob("avatar:nova", other, "fantasy"));
+    await pass(5000);
+    expect(vi.mocked(fetch).mock.calls.length).toBe(requests);
   });
 
   it("loads a picture again when its download was cut off", async () => {

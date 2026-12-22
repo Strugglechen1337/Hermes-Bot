@@ -90,8 +90,9 @@ import {
 import { fetchBotAvatar, loadCachedAvatars, saveCachedAvatars } from "./lib/avatarStore";
 import { clearChatCache } from "./lib/chatCache";
 import { clearAllDrafts } from "./lib/draftStore";
-import { clearImageJobs } from "./lib/imageJobs";
-import { clearResumedImage, takeResumePoint } from "./lib/resumePoint";
+import { type AppLink, readAppLink } from "./lib/appLink";
+import { adoptImageJob, clearImageJobs } from "./lib/imageJobs";
+import { setWantedImage, takeResumePoint } from "./lib/resumePoint";
 import { getBotVisual } from "./lib/botTheme";
 import { toTimestampMs } from "./lib/format";
 import {
@@ -746,7 +747,7 @@ export const App: React.FC = () => {
       const clean = botName.trim();
       if (!clean) return;
       clearPrefetchedChats();
-      clearResumedImage();
+      setWantedImage(null);
       closeAllOverlays();
       setTab("bots");
       setSelectedBotName(clean);
@@ -764,11 +765,36 @@ export const App: React.FC = () => {
     const openRoomFromPush = (roomId: string) => {
       const clean = roomId.trim();
       if (!clean) return;
-      clearResumedImage();
+      setWantedImage(null);
       closeAllOverlays();
       setTab("groups");
       setSelectedRoomId(clean);
       markGroupRead(clean);
+    };
+
+    const openLink = (link: AppLink) => {
+      if (link.to === "bot") return openBotFromPush(link.bot, link.session);
+      if (link.to === "room") return openRoomFromPush(link.room);
+      if (link.to === "page") {
+        closeAllOverlays();
+        setPushTargetSession(null);
+        setSelectedBotName(null);
+        setSelectedRoomId(null);
+        setTab(link.page);
+        if (link.page === "feed") {
+          setFeedHome((n) => n + 1);
+          setFeedUnreadCount(0);
+        }
+        return;
+      }
+      if (link.job) adoptImageJob(link.owner, link.job, link.style);
+      if (link.owner.startsWith("group:")) openRoomFromPush(link.owner.slice("group:".length));
+      else {
+        closeAllOverlays();
+        if (link.owner === "background") setShowBgGen(true);
+        else setTab("bots");
+      }
+      setWantedImage(link.owner);
     };
 
     const consumePendingPushNav = async () => {
@@ -782,10 +808,14 @@ export const App: React.FC = () => {
           bot?: string;
           session?: string;
           room?: string;
+          link?: string;
           ts?: number;
         } | null;
         if (payload && typeof payload.ts === "number" && Date.now() - payload.ts < 60_000) {
-          if (payload.room) {
+          const link = payload.link ? readAppLink(payload.link) : null;
+          if (link) {
+            openLink(link);
+          } else if (payload.room) {
             openRoomFromPush(payload.room);
           } else if (payload.bot) {
             openBotFromPush(payload.bot, payload.session);
@@ -796,21 +826,12 @@ export const App: React.FC = () => {
       }
     };
 
-    const params = new URLSearchParams(window.location.search);
-    const botParam = params.get("bot")?.trim();
-    const sessionParam = params.get("session")?.trim();
-    const roomParam = params.get("room")?.trim();
-    if (roomParam) {
-      openRoomFromPush(roomParam);
+    const startLink = readAppLink(window.location.href);
+    if (startLink) {
+      openLink(startLink);
       void clearPendingPushNav();
-      window.history.replaceState({}, "", window.location.pathname);
-    } else if (botParam) {
-      openBotFromPush(botParam, sessionParam);
-      void clearPendingPushNav();
-      const promptParam = params.get("prompt");
-      if (promptParam && promptParam.trim()) {
-        setDraftPrefill({ botName: botParam, text: promptParam.trim(), id: Date.now() });
-      }
+      const prompt = new URLSearchParams(window.location.search).get("prompt")?.trim();
+      if (prompt && startLink.to === "bot") setDraftPrefill({ botName: startLink.bot, text: prompt, id: Date.now() });
       window.history.replaceState({}, "", window.location.pathname);
     } else {
       // Thrown out of memory while something was still being made: go on there. A tapped notification comes first.
@@ -843,10 +864,15 @@ export const App: React.FC = () => {
         bot?: string;
         session?: string;
         room?: string;
+        link?: string;
         body?: string;
         title?: string;
       } | null;
-      if (data?.type === "hp:open-room" && data.room) {
+      if (data?.type === "hp:open-link" && data.link) {
+        const link = readAppLink(data.link);
+        if (link) openLink(link);
+        void clearPendingPushNav();
+      } else if (data?.type === "hp:open-room" && data.room) {
         openRoomFromPush(data.room);
         void clearPendingPushNav();
       } else if (data?.type === "hp:open-bot" && data.bot) {

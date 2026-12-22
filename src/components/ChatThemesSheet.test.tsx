@@ -11,12 +11,12 @@ vi.mock("./ImageGenSheet", () => ({
     <button onClick={() => void onPick(new Blob(["x"]), { style: "anime", styleLabel: "Anime", subject: "Regen" })}>Bild nehmen</button>
   ),
 }));
-import { clearResumedImage, takeResumePoint } from "../lib/resumePoint";
+import { setWantedImage, takeResumePoint } from "../lib/resumePoint";
 import { ChatThemesSheet } from "./ChatThemesSheet";
 
 afterEach(() => {
   cleanup();
-  clearResumedImage();
+  setWantedImage(null);
   localStorage.clear();
   vi.clearAllMocks();
 });
