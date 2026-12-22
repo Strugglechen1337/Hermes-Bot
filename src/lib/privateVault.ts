@@ -67,20 +67,30 @@ export function hasVaultPin(): boolean {
   return Boolean(getStoredVaultPinHash());
 }
 
-export function clearVaultPin(): void {
-  try {
-    localStorage.removeItem(PIN_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
+async function savePinHash(vaultPinHash: string | null): Promise<boolean> {
   if (typeof fetch === "function") {
-    void fetch("/api/pocket/preferences", {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ vaultPinHash: null }),
-    }).catch(() => null);
+    try {
+      const res = await fetch("/api/pocket/preferences", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vaultPinHash }),
+      });
+      if (!res.ok) return false;
+    } catch {
+      return false;
+    }
   }
+  hydrateVaultPinHash(vaultPinHash);
+  return true;
+}
+
+/**
+ * The PIN belongs to all devices, and the server copy wins at the next start. So it only changes here once the
+ * server has it: false means nothing changed.
+ */
+export function clearVaultPin(): Promise<boolean> {
+  return savePinHash(null);
 }
 
 export async function hashVaultPin(pin: string): Promise<string> {
@@ -102,24 +112,7 @@ export async function hashVaultPin(pin: string): Promise<string> {
 }
 
 export async function setVaultPin(pin: string): Promise<boolean> {
-  const hashed = await hashVaultPin(pin);
-  try {
-    localStorage.setItem(PIN_STORAGE_KEY, hashed);
-  } catch {
-    // ignore
-  }
-  if (typeof fetch !== "function") return true;
-  try {
-    const res = await fetch("/api/pocket/preferences", {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ vaultPinHash: hashed }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  return savePinHash(await hashVaultPin(pin));
 }
 
 export async function verifyVaultPin(pin: string): Promise<boolean> {

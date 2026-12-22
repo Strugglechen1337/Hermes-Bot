@@ -1,7 +1,7 @@
 # Handoff: Bugfix-Runde ab v4.60.1 (Ziel: v4.61.0)
 
-Status: **Runde 1 live mit v4.60.2** (begonnen von Antigravity, geprüft und fertiggestellt von Claude) (alle Befunde aus dem 4-Bereiche-Audit vom 22.12.2026).  
-Basis-Commit: `3f08ebb` (`v4.60.1` — Push-Fix ist bereits live ausgerollt).  
+Status: **Runde 1 live mit v4.60.2, Runde 2 mit v4.60.3** (begonnen von Antigravity, geprüft und fertiggestellt von Claude) (alle Befunde aus dem 4-Bereiche-Audit vom 22.12.2026).
+Basis-Commit: `3f08ebb` (`v4.60.1` — Push-Fix ist bereits live ausgerollt).
 Ziel: **Keine neuen Features**, nur echte, bestätigte Fehler beheben, mit gezielten Tests absichern, verifizieren (`typecheck`, `test`, `build`), pushen und live ausrollen.
 
 > Hinweis für öffentliches Repo: Keine echten Namen, Benutzernamen, Home-Pfade, IPs, E-Mail-Adressen, Tokens oder private Inhalte in Code, Tests oder Doku schreiben.
@@ -40,7 +40,7 @@ Ziel: **Keine neuen Features**, nur echte, bestätigte Fehler beheben, mit gezie
 
 ## Runde 2 — Privater Tresor & Isolation (Frontend + Server)
 
-- [ ] `src/App.tsx`:
+- [x] `src/App.tsx`:
   - `openBotFromPush` / URL-Deep-Link (`?bot=...`) / `BookmarksSheet` `onOpenBot`: private Bots bei `hasVaultPin() && !vaultUnlocked` blockieren bzw. `PrivateVaultSheet` öffnen.
   - `bootstrap()`: `fetchServerUiPreferences()` abwarten (oder `prefsLoaded`-Flag für `PrivateVaultSheet`), und wenn `srvPrefs.vaultPinHash` gesetzt wird, `setVaultUnlocked(false)` + offenen privaten Chat schließen.
   - `handleLogout()` & WS-`"unauthorized"`: `setVaultUnlocked(false)`, `closeAllOverlays()`, `shortcutConfig`/`approvals`/`approvalHistory`/`draftPrefill`/`pushTargetSession`/`feedUnreadCount` & Poll-Refs zurücksetzen.
@@ -48,19 +48,19 @@ Ziel: **Keine neuen Features**, nur echte, bestätigte Fehler beheben, mit gezie
   - `publicProfiles` statt `profiles` in Account-Settings (Freigabe-Regeln-Dropdown, Smarte Modell-Zuweisung, „Neuer Chat für alle Bots“).
   - `currentApproval` außerhalb des Heute-Tabs gegen `publicProfiles` und `!hiddenProfiles.includes(a.bot)` filtern.
   - `handleToggleBotPrivate`: fehlendes `profiles.configure` / getrennten WS sichtbar behandeln und Geschwister-Keys in `ui_meta["hermes-pocket"]` erhalten.
-- [ ] `src/components/BotsView.tsx`:
+- [x] `src/components/BotsView.tsx`:
   - `lastCreateTriggerRef = useRef(0)` + `createPrivateMode` sauber zurücksetzen (von jedem Tab / mobilem Chat aus).
   - `handleCreateBot` mit `createAsPrivate`: Fehler nicht verschlucken, `localPrivateProfiles` aktualisieren.
   - Chat-View `ModelPickerSheet`: `publicProfiles` statt `profiles` und `allProfiles={publicProfiles}` übergeben.
-- [ ] `src/lib/privateVault.ts` & `src/components/PrivateVaultSheet.tsx`:
+- [x] `src/lib/privateVault.ts` & `src/components/PrivateVaultSheet.tsx`:
   - `clearVaultPin()` liefert `Promise<boolean>` und UI meldet Sync-Fehler ehrlich.
   - `prefsLoaded`-Schutz gegen vorschnelles Entsperren ohne PIN auf neuen Geräten.
-- [ ] `server/feed.ts`: `GET /api/pocket/feed` filtert `!it.bot || !isBotPrivateOnServer(it.bot)`.
-- [ ] `server/loginWatcher.ts`: `getPushBlockReason(spec.bot || "")` vor `push(...)` prüfen.
-- [ ] `server/botStyle.ts`: `setStyleForAll` überspringt private Bots.
-- [ ] `server/browserDesktop.ts`: `resolveBrowserDesktop` prüft `entry?.owner` auch für nicht-private Bots; `GET ?bots=...` schließt private Bots explizit aus.
-- [ ] `server/approvals.ts`: `POST /api/pocket/approvals` weist private Bots mit `403 private_bot_blocked` ab.
-- [ ] `server/proxy.ts`: `out.private !== true` statt `out.private === undefined` in `readPocketProfileMeta` und `diskMeta.private === true` in `enrichProfilesPayloadWithPocketMeta` Vorrang geben.
+- [x] `server/feed.ts`: `GET /api/pocket/feed` filtert `!it.bot || !isBotPrivateOnServer(it.bot)`.
+- [x] `server/loginWatcher.ts`: `getPushBlockReason(spec.bot || "")` vor `push(...)` prüfen.
+- [x] `server/botStyle.ts`: `setStyleForAll` überspringt private Bots.
+- [x] `server/browserDesktop.ts`: `resolveBrowserDesktop` prüft `entry?.owner` auch für nicht-private Bots; `GET ?bots=...` schließt private Bots explizit aus.
+- [x] `server/approvals.ts`: `POST /api/pocket/approvals` weist private Bots mit `403 private_bot_blocked` ab.
+- [x] `server/proxy.ts`: `out.private !== true` statt `out.private === undefined` in `readPocketProfileMeta` und `diskMeta.private === true` in `enrichProfilesPayloadWithPocketMeta` Vorrang geben.
 
 ---
 

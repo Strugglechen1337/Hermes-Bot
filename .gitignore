@@ -10,3 +10,4 @@ coverage/
 *.db
 exports/
 .data/
+*.tsbuildinfo

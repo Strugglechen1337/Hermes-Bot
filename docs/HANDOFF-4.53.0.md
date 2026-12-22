@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.60.3 (Claude, 22.12.2026)
+
+Bugfix-Runde 2 (privater Bereich). Eine zentrale Sperre in src/App.tsx (lockedBotName) gilt für jeden Weg in einen privaten Chat: Link, Push, Lesezeichen, Suche, Aufgabe. Solange die Servereinstellungen fehlen (prefsReady), bleibt der Bereich zu; bei einem Fehler wird alle 5 Sekunden neu geladen. PIN setzen oder entfernen gilt erst, wenn der Server es gespeichert hat. Bei updatedAt > 0 gewinnt immer der Server, auch bei Gelöschtem. „Sichtbar“ braucht eine Live-Verbindung, weil sonst die Markierung in profile.yaml stehen bliebe. Bewusste Abweichung: Freigaben ausgeblendeter (nicht privater) Bots werden außerhalb von Heute weiter angezeigt, sonst bliebe der Bot unbemerkt stehen. Mit erfundenen Beispieldaten im Browser geprüft: Direktlink fragt nach der PIN, Entsperren öffnet den Chat, Schließen ohne PIN zeigt nur die Liste, „Neuer privater Bot“ öffnet auch von einem anderen Tab. Ortsangaben und ein Name in Beispielen wurden neutralisiert. Offen: Runde 3.
+
 ## Nachtrag v4.60.2 (Claude, 22.12.2026)
 
 Bugfix-Runde 1 aus docs/HANDOFF-4.60.2-bugfixes.md: Chat, Anhänge, Reconnect und Server-Stabilität. Von Antigravity begonnen, danach geprüft und korrigiert. Im übernommenen Stand geändert: Beim Aufwachen wird eine laufende Antwort behalten, aber nie doppelt gezeigt (keepStreamingAnswer); nach einem Reconnect bleiben nur Abfragen stehen, die über die aktuelle Verbindung noch beantwortet werden können (liveRequestIdsRef); wird ein Bot privat, meldet das Board die betroffenen Aufgaben-IDs, und alle anderen lokalen Änderungen bleiben erhalten; alte Pins werden auf den neuen Schlüssel umgestellt. Fester Serverpfad und Ortsangaben sind aus dem Feed-Auftrag entfernt (sie stehen aber noch in der Git-Historie). Offen: Runde 2 und 3 derselben Datei.

@@ -102,6 +102,7 @@ import {
   fetchCurrentUser,
   fetchProfiles,
   fetchServerUiPreferences,
+  type ServerUiPreferences,
   fetchChatTail,
   looksLikeGroupRoomMessages,
   fetchSessions,
@@ -117,6 +118,7 @@ import {
   type AppUpdateStatus,
 } from "./lib/hermesApi";
 import { hermesWs, type WsConnectionState } from "./lib/hermesWs";
+import { getPocketUiMeta } from "./lib/botPinStore";
 import { startFreshSessionsForAll } from "./lib/freshSessions";
 import { fetchSelfCheck, type SelfCheckItem } from "./lib/hermesApi";
 import { SettingsSection } from "./components/SettingsSection";
@@ -228,7 +230,7 @@ export const App: React.FC = () => {
 
   const [tab, setTab] = useState<TabKey>(()=>readPref("landing")==="bots"?"bots":"today");
   const [feedUnreadCount, setFeedUnreadCount] = useState(0);
-  const [selectedBotName, setSelectedBotName] = useState<string | null>(null);
+  const [requestedBotName, setSelectedBotName] = useState<string | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [createBotTrigger, setCreateBotTrigger] = useState(0);
   const [createPrivateMode, setCreatePrivateMode] = useState(false);
@@ -240,7 +242,29 @@ export const App: React.FC = () => {
   const [showVaultSheet, setShowVaultSheet] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
 
+  /** Server preferences (with the vault PIN) have arrived. Until then nobody knows whether a PIN is set. */
+  const [prefsReady, setPrefsReady] = useState(false);
+
   const [profiles, setProfiles] = useState<HermesProfile[]>([]);
+  const privateProfiles = useMemo(
+    () => profiles.filter((p) => isProfilePrivate(p, localPrivateProfiles)),
+    [profiles, localPrivateProfiles]
+  );
+  const publicProfiles = useMemo(
+    () => profiles.filter((p) => !isProfilePrivate(p, localPrivateProfiles)),
+    [profiles, localPrivateProfiles]
+  );
+  const privateProfileNames = useMemo(
+    () => privateProfiles.map((p) => p.name),
+    [privateProfiles]
+  );
+  // One gate for every way into a private chat (link, push, bookmark, search, task): without the PIN the bot
+  // counts as not opened, and the vault asks for it.
+  const lockedBotName =
+    requestedBotName && !vaultUnlocked && privateProfileNames.includes(requestedBotName) && (!prefsReady || hasVaultPin())
+      ? requestedBotName
+      : null;
+  const selectedBotName = lockedBotName ? null : requestedBotName;
   const [avatars, setAvatars] = useState<Record<string, string>>(() => loadCachedAvatars());
   const [hiddenProfiles, setHiddenProfiles] = useState<string[]>(() => {
     try {
@@ -429,6 +453,20 @@ export const App: React.FC = () => {
     setShowAiProviders(false);
     setShowVaultSheet(false);
   }, []);
+
+  // A locked private bot was asked for: open the vault. Closing it without the PIN drops the request.
+  useEffect(() => {
+    if (lockedBotName && hasVaultPin()) setShowVaultSheet(true);
+  }, [lockedBotName, prefsReady]);
+  const vaultWasOpenRef = useRef(false);
+  useEffect(() => {
+    const closed = vaultWasOpenRef.current && !showVaultSheet;
+    vaultWasOpenRef.current = showVaultSheet;
+    if (!closed || !lockedBotName) return;
+    setSelectedBotName(null);
+    setPushTargetSession(null);
+    setDraftPrefill(null);
+  }, [lockedBotName, showVaultSheet]);
 
   // Desktop keyboard shortcuts: Ctrl/Cmd+K opens the command palette; Esc closes open overlays/menus
   useEffect(() => {
@@ -878,13 +916,13 @@ export const App: React.FC = () => {
   }, []);
 
   const smartOptimizationDiff = useMemo(
-    () => buildSmartOptimizationDiff(profiles, cachedModelProviders, smartModelStrategy),
-    [profiles, cachedModelProviders, smartModelStrategy]
+    () => buildSmartOptimizationDiff(publicProfiles, cachedModelProviders, smartModelStrategy),
+    [publicProfiles, cachedModelProviders, smartModelStrategy]
   );
 
   const modelUpgrades = useMemo(
-    () => detectBotModelUpgrades(profiles, cachedModelProviders, smartModelStrategy),
-    [profiles, cachedModelProviders, smartModelStrategy]
+    () => detectBotModelUpgrades(publicProfiles, cachedModelProviders, smartModelStrategy),
+    [publicProfiles, cachedModelProviders, smartModelStrategy]
   );
 
   useEffect(() => {
@@ -894,13 +932,13 @@ export const App: React.FC = () => {
       .then((opts) => {
         const provs = opts.providers || [];
         setCachedModelProviders(provs);
-        const upgrades = detectBotModelUpgrades(profiles, provs, smartModelStrategy);
+        const upgrades = detectBotModelUpgrades(publicProfiles, provs, smartModelStrategy);
         if (autoUpgradeModels && upgrades.length > 0) {
           void applyDetectedModelUpgrades(upgrades);
         }
       })
       .catch(() => undefined);
-  }, [applyDetectedModelUpgrades, autoUpgradeModels, booting, profiles, smartModelStrategy]);
+  }, [applyDetectedModelUpgrades, autoUpgradeModels, booting, profiles, publicProfiles, smartModelStrategy]);
 
   const handleToggleGlobalPush = useCallback(async (nextEnabled: boolean) => {
     setPushPreferences((prev) => ({ ...prev, globalEnabled: nextEnabled }));
@@ -1028,6 +1066,11 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const consumeCreateTrigger = useCallback(() => {
+    setCreateBotTrigger(0);
+    setCreatePrivateMode(false);
+  }, []);
+
   const handleSelectBot = useCallback(
     (name: string | null) => {
       setCreateBotTrigger(0);
@@ -1092,7 +1135,9 @@ export const App: React.FC = () => {
     };
   }, [loadApprovals, user]);
 
-  const openApprovals = pendingApprovals(approvals);
+  // Private bots never show up outside their vault, and before the bot list is there nobody knows which they are.
+  const openApprovals =
+    profiles.length > 0 ? pendingApprovals(approvals).filter((a) => !privateProfileNames.includes(a.bot)) : [];
   const [reviewId,setReviewId] = useState("");
   const currentApproval = openApprovals.find(a=>a.id===reviewId) ?? (tab==="today" ? null : openApprovals[0] ?? null);
 
@@ -1156,14 +1201,6 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const privateProfiles = useMemo(
-    () => profiles.filter((p) => isProfilePrivate(p, localPrivateProfiles)),
-    [profiles, localPrivateProfiles]
-  );
-  const publicProfiles = useMemo(
-    () => profiles.filter((p) => !isProfilePrivate(p, localPrivateProfiles)),
-    [profiles, localPrivateProfiles]
-  );
   const visibleProfiles = useMemo(
     () => publicProfiles.filter(p => !hiddenProfiles.includes(p.name)),
     [publicProfiles, hiddenProfiles],
@@ -1174,11 +1211,6 @@ export const App: React.FC = () => {
   useEffect(() => {
     for (const profile of privateProfiles) saveBotDraft(profile.name, "");
   }, [privateProfiles]);
-
-  const privateProfileNames = useMemo(
-    () => privateProfiles.map((p) => p.name),
-    [privateProfiles]
-  );
 
   const markAllBotsRead = useCallback(() => {
     const unreadNames = Object.keys(unreadByBotRef.current);
@@ -1213,20 +1245,24 @@ export const App: React.FC = () => {
   const handleToggleBotPrivate = useCallback(
     async (profile: HermesProfile, makePrivate: boolean) => {
       if (profile.is_default || profile.name === "default") return;
-      // 1. Real Hermes isolation: disable/enable bot_mode_protocol in profile config.yaml
-      await updateProfilePrivacy(profile.name, makePrivate);
-      // 2. Persist private marker in Hermes profile.yaml so it syncs across devices
-      if (wsState === "connected") {
-        await hermesWs
-          .call("profiles.configure", {
-            name: profile.name,
-            ui_meta: {
-              "hermes-pocket": makePrivate ? { private: true } : null,
-            },
-          })
-          .catch(() => null);
+      const saveMarker = () =>
+        hermesWs.call("profiles.configure", {
+          name: profile.name,
+          // chief/pinned live in the same block and must survive
+          ui_meta: { "hermes-pocket": { ...getPocketUiMeta(profile), private: makePrivate } },
+        });
+      if (!makePrivate) {
+        // The marker on the server wins, so making a bot visible only works when it can be changed there.
+        if (wsState !== "connected") {
+          throw new Error("Keine Live-Verbindung. Bitte gleich noch einmal versuchen.");
+        }
+        await saveMarker();
       }
-      // 3. Mirror locally for instant UI update
+      // Real Hermes isolation: disable/enable bot_mode_protocol in profile config.yaml
+      await updateProfilePrivacy(profile.name, makePrivate);
+      // The marker in profile.yaml is only the second lock here: config.yaml already isolates the bot.
+      if (makePrivate && wsState === "connected") await saveMarker().catch(() => null);
+      // Mirror locally for instant UI update
       setLocalPrivateProfiles((prev) => {
         const next = makePrivate
           ? Array.from(new Set([...prev, profile.name]))
@@ -1257,6 +1293,67 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const prefsRunRef = useRef(0);
+  const loadServerPrefs = useCallback(async () => {
+    const run = ++prefsRunRef.current;
+    let srvPrefs: ServerUiPreferences | null = null;
+    while (!srvPrefs) {
+      srvPrefs = await fetchServerUiPreferences().catch(() => null);
+      if (prefsRunRef.current !== run) return;
+      if (!srvPrefs) {
+        await new Promise((resolve) => window.setTimeout(resolve, 5_000));
+        if (prefsRunRef.current !== run) return;
+      }
+    }
+    setHidePushPreview(srvPrefs.hidePushPreview === true);
+    if (srvPrefs.updatedAt > 0) {
+      // The server copy is shared by all devices and wins, also when something was removed there.
+      setApprovalRules(srvPrefs.approvalRules);
+      saveApprovalRules(srvPrefs.approvalRules);
+      setHiddenProfiles(srvPrefs.hiddenProfiles);
+      try {
+        localStorage.setItem("hermes-pocket.hiddenProfiles", JSON.stringify(srvPrefs.hiddenProfiles));
+      } catch {
+        // ignore
+      }
+      const pinIsNew = Boolean(srvPrefs.vaultPinHash) && srvPrefs.vaultPinHash !== getStoredVaultPinHash();
+      hydrateVaultPinHash(srvPrefs.vaultPinHash);
+      if (pinIsNew) setVaultUnlocked(false);
+    } else {
+      // Nothing was ever saved on the server: hand over what this device knows, once.
+      const patch: Parameters<typeof updateServerUiPreferences>[0] = {};
+      const localRules = loadApprovalRules();
+      if (localRules.length > 0) patch.approvalRules = localRules;
+      try {
+        const parsed: unknown = JSON.parse(localStorage.getItem("hermes-pocket.hiddenProfiles") || "[]");
+        if (Array.isArray(parsed) && parsed.length > 0) patch.hiddenProfiles = parsed as string[];
+      } catch {
+        // ignore
+      }
+      const localHash = getStoredVaultPinHash();
+      if (localHash) patch.vaultPinHash = localHash;
+      if (Object.keys(patch).length > 0) void updateServerUiPreferences(patch).catch(() => null);
+    }
+    setPrefsReady(true);
+  }, []);
+
+  /** Signed out (by the user or because the login ran out): nothing personal stays open for the next login. */
+  const lockSession = useCallback(() => {
+    prefsRunRef.current++;
+    setPrefsReady(false);
+    setVaultUnlocked(false);
+    closeAllOverlays();
+    setShortcutConfig(null);
+    setApprovals([]);
+    setApprovalHistory([]);
+    setDraftPrefill(null);
+    setPushTargetSession(null);
+    setFeedUnreadCount(0);
+    sessionListCacheRef.current.clear();
+    checkedStateRef.current.clear();
+    pollRoundRef.current = 0;
+  }, [closeAllOverlays]);
+
   const bootstrap = useCallback(async () => {
     setBooting(true);
     setStatusError(null);
@@ -1275,52 +1372,7 @@ export const App: React.FC = () => {
         void fetchAutoHandoverStatus()
           .then(setAutoHandoverStatus)
           .catch(() => undefined);
-        void fetchServerUiPreferences()
-          .then((srvPrefs) => {
-            // Approval rules: the server copy is shared by all devices; upload local ones once.
-            if (srvPrefs.approvalRules.length > 0) {
-              setApprovalRules(srvPrefs.approvalRules);
-              saveApprovalRules(srvPrefs.approvalRules);
-            } else {
-              const localRules = loadApprovalRules();
-              if (localRules.length > 0) void updateServerUiPreferences({ approvalRules: localRules }).catch(() => null);
-            }
-            setHidePushPreview(srvPrefs.hidePushPreview === true);
-            if (srvPrefs.updatedAt > 0) {
-              setHiddenProfiles(srvPrefs.hiddenProfiles);
-              try {
-                localStorage.setItem(
-                  "hermes-pocket.hiddenProfiles",
-                  JSON.stringify(srvPrefs.hiddenProfiles)
-                );
-              } catch {
-                // ignore
-              }
-            } else {
-              // First-time migration: push any existing local hidden profiles to server
-              let localHidden: string[] = [];
-              try {
-                const raw = localStorage.getItem("hermes-pocket.hiddenProfiles");
-                const parsed = raw ? JSON.parse(raw) : [];
-                if (Array.isArray(parsed)) localHidden = parsed;
-              } catch {
-                // ignore
-              }
-              if (localHidden.length > 0) {
-                void updateServerUiPreferences({ hiddenProfiles: localHidden }).catch(() => null);
-              }
-            }
-
-            if (srvPrefs.vaultPinHash) {
-              hydrateVaultPinHash(srvPrefs.vaultPinHash);
-            } else {
-              const localHash = getStoredVaultPinHash();
-              if (localHash) {
-                void updateServerUiPreferences({ vaultPinHash: localHash }).catch(() => null);
-              }
-            }
-          })
-          .catch(() => null);
+        void loadServerPrefs();
       } else {
         hermesWs.disconnect();
       }
@@ -1335,7 +1387,7 @@ export const App: React.FC = () => {
     } finally {
       setBooting(false);
     }
-  }, [loadProfiles]);
+  }, [loadProfiles, loadServerPrefs]);
 
   useEffect(() => {
     void bootstrap();
@@ -1346,9 +1398,10 @@ export const App: React.FC = () => {
       setWsState(next);
       if (next === "unauthorized") {
         setUser(null);
+        lockSession();
       }
     });
-  }, []);
+  }, [lockSession]);
 
   // Poll Hermes sessions for all profiles to detect proactive/background bot replies
   const pollBotSessions = useCallback(
@@ -1754,8 +1807,8 @@ export const App: React.FC = () => {
       await logout();
     } finally {
       setLoggingOut(false);
-      setShowAccountSheet(false);
       setUser(null);
+      lockSession();
       setProfiles([]);
       setAvatars({});
       saveCachedAvatars({});
@@ -1861,7 +1914,10 @@ export const App: React.FC = () => {
             className="icon-btn primary glass-circle-btn"
             aria-label="Neuen Bot erstellen"
             title="Neuen Bot erstellen"
-            onClick={() => setCreateBotTrigger((n) => n + 1)}
+            onClick={() => {
+              setCreatePrivateMode(false);
+              setCreateBotTrigger((n) => n + 1);
+            }}
           >
             <Plus size={18} />
           </button>
@@ -2090,6 +2146,7 @@ export const App: React.FC = () => {
                 layoutMode="list-only"
                 openCreateTrigger={createBotTrigger}
                 createAsPrivate={createPrivateMode}
+                onConsumeCreateTrigger={consumeCreateTrigger}
                 onSelectBot={handleSelectBot}
                 onOpenBotSession={(target) => {
                   handleSelectBot(target.botName);
@@ -2173,6 +2230,7 @@ export const App: React.FC = () => {
                 onForwardToBot={handleForwardToBot}
                 openCreateTrigger={createBotTrigger}
                 createAsPrivate={createPrivateMode}
+                onConsumeCreateTrigger={consumeCreateTrigger}
                 onSelectBot={handleSelectBot}
                 onOpenBotSession={(target) => {
                   handleSelectBot(target.botName);
@@ -2250,6 +2308,7 @@ export const App: React.FC = () => {
                   onForwardToBot={handleForwardToBot}
                   openCreateTrigger={createBotTrigger}
                   createAsPrivate={createPrivateMode}
+                  onConsumeCreateTrigger={consumeCreateTrigger}
                   onSelectBot={handleSelectBot}
                   onOpenBotSession={(target) => {
                     handleSelectBot(target.botName);
@@ -2520,11 +2579,10 @@ export const App: React.FC = () => {
             className="btn sm primary"
             disabled={freshBusy || wsState !== "connected"}
             onClick={() => {
-              if (!window.confirm(`Für alle ${profiles.length} Bots einen neuen Chat starten?`)) return;
+              if (!window.confirm(`Für alle ${publicProfiles.length} Bots einen neuen Chat starten?`)) return;
               setFreshBusy(true);
               setFreshFeedback(null);
-              const privateList = loadLocalPrivateProfiles();
-              void startFreshSessionsForAll(profiles, (p) => isProfilePrivate(p, privateList))
+              void startFreshSessionsForAll(publicProfiles, () => false)
                 .then((r) => {
                   const parts = [`${r.started.length} Bots haben einen neuen Chat.`];
                   if (r.skippedBusy.length) parts.push(`Übersprungen (arbeiten gerade): ${r.skippedBusy.join(", ")}.`);
@@ -2729,7 +2787,7 @@ export const App: React.FC = () => {
           </button>
           <div style={{ marginTop: 12, fontWeight: 700, fontSize: "0.82rem" }}>Eigene Regeln</div>
           <p className="settings-hint">Enthält eine Anfrage den Text, wird sie immer erlaubt oder immer nachgefragt. „Fragen“ gewinnt immer.</p>
-          {approvalRules.map((r) => (
+          {approvalRules.filter((r) => !r.profile || !privateProfileNames.includes(r.profile)).map((r) => (
             <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, fontSize: "0.8rem" }}>
               <span className={`pill ${r.action === "allow" ? "ok" : ""}`}>{r.action === "allow" ? "Erlauben" : "Fragen"}</span>
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -2761,7 +2819,7 @@ export const App: React.FC = () => {
               style={{ flex: "1 1 110px", minWidth: 0, fontSize: 16 }}
             >
               <option value="">Alle Bots</option>
-              {profiles.map((p) => (
+              {publicProfiles.map((p) => (
                 <option key={p.name} value={p.name}>
                   {p.name}
                 </option>
@@ -2802,7 +2860,7 @@ export const App: React.FC = () => {
               <div style={{ fontWeight: 700, fontSize: "0.82rem", marginBottom: 6 }}>
                 Letzte Freigaben
               </div>
-              {approvalHistory.map((item) => (
+              {approvalHistory.filter((item) => !privateProfileNames.includes(item.bot)).map((item) => (
                 <div
                   key={item.id}
                   style={{
@@ -3157,12 +3215,17 @@ export const App: React.FC = () => {
         <Suspense fallback={null}>
           <PrivateVaultSheet
             open={showVaultSheet}
+            ready={prefsReady || hasVaultPin()}
             unlocked={vaultUnlocked}
             privateProfiles={privateProfiles}
             regularProfiles={publicProfiles.filter((p) => !p.is_default && p.name !== "default")}
             avatars={avatars}
             unreadByBot={unreadByBot}
-            onUnlocked={() => setVaultUnlocked(true)}
+            onUnlocked={() => {
+              setVaultUnlocked(true);
+              // asked for by a link, a push or a bookmark: continue straight to that chat
+              if (lockedBotName) setShowVaultSheet(false);
+            }}
             onLock={() => {
               setVaultUnlocked(false);
               clearPrefetchedChats();

@@ -15,7 +15,7 @@ import {
   setStyleForAll,
 } from "./botStyle.js";
 
-const SOUL = "# Mia\n\nMarcels Einkaufs-Assistentin.\n\n## Aufgaben\n- Preise vergleichen\n";
+const SOUL = "# Mia\n\nAlex' Einkaufs-Assistentin.\n\n## Aufgaben\n- Preise vergleichen\n";
 
 describe("style block", () => {
   it("renders only what was chosen and always the complement sentence", () => {

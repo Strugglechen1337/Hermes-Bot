@@ -23,7 +23,6 @@ import {
   createProfile,
   fetchProfileFallback,
   updateProfileFallback,
-  updateProfilePrivacy,
 } from "../lib/hermesApi";
 import { hermesWs, type WsConnectionState } from "../lib/hermesWs";
 import { RECOMMENDED_ANTHROPIC_FALLBACK } from "../lib/usageLimits";
@@ -33,7 +32,6 @@ import { Sheet } from "./Sheet";
 interface BotImportSheetProps {
   open: boolean;
   wsState: WsConnectionState;
-  asPrivate?: boolean;
   onClose: () => void;
   onImported: (profileName: string, avatarDataUrl: string | null) => Promise<void> | void;
 }
@@ -41,7 +39,6 @@ interface BotImportSheetProps {
 export const BotImportSheet: React.FC<BotImportSheetProps> = ({
   open,
   wsState,
-  asPrivate = false,
   onClose,
   onImported,
 }) => {
@@ -136,16 +133,12 @@ export const BotImportSheet: React.FC<BotImportSheetProps> = ({
       // Register clean short call name (e.g. "Clara") in Hermes Bot Mode metadata so
       // other bots recognize mentions without @ or suffix (e.g. "Frag Clara ...").
       const shortCallName = deriveShortBotCallName(effectiveName || finalName);
-      if (asPrivate) {
-        await updateProfilePrivacy(finalName, true).catch(() => null);
-      }
       if (wsState === "connected") {
         await hermesWs
           .call("profiles.configure", {
             name: finalName,
             ui_meta: {
               ...(shortCallName ? { "hermes-bots": { title: shortCallName } } : {}),
-              ...(asPrivate ? { "hermes-pocket": { private: true } } : {}),
             },
           })
           .catch(() => null);

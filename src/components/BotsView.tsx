@@ -58,7 +58,6 @@ import {
   updateProfileDescription,
   updateProfileFallback,
   updateProfileModel,
-  updateProfilePrivacy,
   updateProfileSoul,
   type PocketPageSummary,
   type SavedBookmark,
@@ -122,6 +121,8 @@ interface BotsViewProps {
   pushTargetSession?: { botName: string; sessionId: string | null; title?: string | null; nonce: number } | null;
   openCreateTrigger?: number;
   createAsPrivate?: boolean;
+  /** The create sheet has opened: the trigger is used up. */
+  onConsumeCreateTrigger?: () => void;
   onSelectBot: (name: string | null) => void;
   onOpenBotSession?: (target: { botName: string; sessionId: string; title?: string | null }) => void;
   onConsumePushTargetSession?: () => void;
@@ -186,6 +187,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
   pushTargetSession = null,
   openCreateTrigger = 0,
   createAsPrivate = false,
+  onConsumeCreateTrigger,
   onSelectBot,
   onOpenBotSession,
   onConsumePushTargetSession,
@@ -239,7 +241,13 @@ export const BotsView: React.FC<BotsViewProps> = ({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const createFileInputRef = useRef<HTMLInputElement | null>(null);
-  const lastCreateTriggerRef = useRef<number>(openCreateTrigger);
+  // Starts at 0, so a trigger set on another tab still opens the sheet once this view is mounted.
+  const lastCreateTriggerRef = useRef<number>(0);
+  const [createPrivate, setCreatePrivate] = useState(false);
+  const openCreateSheet = () => {
+    setCreatePrivate(false);
+    setShowCreateSheet(true);
+  };
 
   // Model Picker Sheet (for BotManageSheet)
   const [modelPickerProfile, setModelPickerProfile] = useState<HermesProfile | null>(null);
@@ -284,11 +292,13 @@ export const BotsView: React.FC<BotsViewProps> = ({
       setCreateDesc("");
       setCreateSoul("");
       setCreateAvatarPreview(null);
+      setCreatePrivate(createAsPrivate);
       setShowCreateSheet(true);
+      onConsumeCreateTrigger?.();
     } else if (openCreateTrigger < lastCreateTriggerRef.current) {
       lastCreateTriggerRef.current = openCreateTrigger;
     }
-  }, [openCreateTrigger]);
+  }, [createAsPrivate, onConsumeCreateTrigger, openCreateTrigger]);
 
   const selectedProfile = useMemo(
     () => profiles.find((p) => p.name === selectedBotName) || null,
@@ -587,6 +597,19 @@ export const BotsView: React.FC<BotsViewProps> = ({
     }
   }
 
+  /** A bot meant to be private must not silently stay visible. */
+  async function makeNewBotPrivate(name: string) {
+    try {
+      if (!onToggleBotPrivate) throw new Error("unavailable");
+      await onToggleBotPrivate({ name } as HermesProfile, true);
+    } catch {
+      await onRefreshProfiles();
+      throw new Error(
+        `„${name}“ wurde angelegt, ist aber noch sichtbar. Bitte im privaten Bereich über „Privat machen“ verschieben.`
+      );
+    }
+  }
+
   async function handleCreateBot(e: React.FormEvent) {
     e.preventDefault();
     const slug = slugifyProfileName(createName);
@@ -628,20 +651,18 @@ export const BotsView: React.FC<BotsViewProps> = ({
       await updateProfileFallback(finalName, targetFallbacks).catch(() => null);
 
       const shortCallName = deriveShortBotCallName(createName || finalName);
-      if (createAsPrivate) {
-        await updateProfilePrivacy(finalName, true).catch(() => null);
-      }
       if (wsState === "connected") {
         await hermesWs
           .call("profiles.configure", {
             name: finalName,
             ui_meta: {
               ...(shortCallName ? { "hermes-bots": { title: shortCallName } } : {}),
-              ...(createAsPrivate ? { "hermes-pocket": { private: true } } : {}),
             },
           })
           .catch(() => null);
       }
+
+      if (createPrivate) await makeNewBotPrivate(finalName);
 
       if (createAvatarPreview && wsState === "connected") {
         await saveBotAvatar(finalName, createAvatarPreview).catch(() => null);
@@ -954,7 +975,9 @@ export const BotsView: React.FC<BotsViewProps> = ({
               open
               profileName={modelPickerProfile.name}
               botLabel={getBotVisual(modelPickerProfile).label}
-              allProfileNames={profiles.map((p) => p.name)}
+              profileDescription={modelPickerProfile.description || undefined}
+              allProfileNames={publicProfiles.map((p) => p.name)}
+              allProfiles={publicProfiles}
               currentProvider={modelPickerProfile.provider}
               currentModel={modelPickerProfile.model}
               onSwitched={() => void onRefreshProfiles()}
@@ -1013,7 +1036,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
       )}
       <GettingStartedCard
         profiles={profiles}
-        onCreateBot={() => setShowCreateSheet(true)}
+        onCreateBot={openCreateSheet}
         onOpenAiProviders={() => window.dispatchEvent(new Event("hp:open-ai"))}
         onOpenAccount={() => window.dispatchEvent(new Event("hp:open-account"))}
       />
@@ -1079,7 +1102,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
           <button
             type="button"
             className="btn primary sm"
-            onClick={() => setShowCreateSheet(true)}
+            onClick={openCreateSheet}
           >
             <Plus size={15} /> Neuer Bot
           </button>
@@ -1479,7 +1502,7 @@ export const BotsView: React.FC<BotsViewProps> = ({
       >
         <div className="sheet-header">
           <h2 className="sheet-title">
-            {createAsPrivate ? "Privaten Bot hinzufügen" : "Bot hinzufügen"}
+            {createPrivate ? "Privaten Bot hinzufügen" : "Bot hinzufügen"}
           </h2>
           <button
             type="button"
@@ -1592,9 +1615,9 @@ export const BotsView: React.FC<BotsViewProps> = ({
           <BotImportSheet
             open={showImportSheet}
             wsState={wsState}
-            asPrivate={createAsPrivate}
             onClose={() => setShowImportSheet(false)}
             onImported={async (name, avatarData) => {
+              if (createPrivate) await makeNewBotPrivate(name);
               if (avatarData) onAvatarChange(name, avatarData);
               await onRefreshProfiles();
               onSelectBot(name);

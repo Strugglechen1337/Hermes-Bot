@@ -22,6 +22,8 @@ import { Sheet } from "./Sheet";
 
 interface PrivateVaultSheetProps {
   open: boolean;
+  /** Known whether a PIN is set. Until then the vault stays closed. */
+  ready?: boolean;
   unlocked: boolean;
   privateProfiles: HermesProfile[];
   regularProfiles: HermesProfile[];
@@ -37,6 +39,7 @@ interface PrivateVaultSheetProps {
 
 export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
   open,
+  ready = true,
   unlocked,
   privateProfiles,
   regularProfiles,
@@ -64,8 +67,8 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
   unlockedRef.current = unlocked;
 
   useEffect(() => {
-    const justOpened = open && !wasOpenRef.current;
-    wasOpenRef.current = open;
+    const justOpened = open && ready && !wasOpenRef.current;
+    wasOpenRef.current = open && ready;
     if (!justOpened) return;
 
     const hasPin = hasVaultPin();
@@ -78,7 +81,12 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
     if (!hasPin && !unlockedRef.current) {
       onUnlockedRef.current();
     }
-  }, [open]);
+  }, [open, ready]);
+
+  // Locked again while open (app in the background, PIN set on another device): ask for the current PIN.
+  useEffect(() => {
+    if (!unlocked) setPinConfigured(hasVaultPin());
+  }, [unlocked, ready]);
 
   async function handleUnlockSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -105,20 +113,34 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
     setError(null);
     setPinNotice(null);
     try {
-      const synced = await setVaultPin(cleaned);
+      if (!(await setVaultPin(cleaned))) {
+        setError("PIN nicht gespeichert: Der Server war nicht erreichbar. Bitte noch einmal versuchen.");
+        return;
+      }
       setPinConfigured(true);
       setNewPin("");
       setShowPinSetup(false);
-      setPinNotice(
-        synced
-          ? "PIN-Sperre gespeichert."
-          : "PIN lokal gespeichert (Server-Sync aktuell nicht erreichbar)."
-      );
+      setPinNotice("PIN-Sperre gespeichert.");
     } catch {
       setError("PIN konnte nicht gespeichert werden.");
     } finally {
       setSavingPin(false);
     }
+  }
+
+  async function handleRemovePin() {
+    if (savingPin) return;
+    setSavingPin(true);
+    setError(null);
+    setPinNotice(null);
+    const removed = await clearVaultPin();
+    setSavingPin(false);
+    if (!removed) {
+      setError("PIN nicht entfernt: Der Server war nicht erreichbar. Bitte noch einmal versuchen.");
+      return;
+    }
+    setPinConfigured(false);
+    setPinNotice("PIN-Sperre entfernt.");
   }
 
   async function handleMove(profile: HermesProfile, makePrivate: boolean) {
@@ -176,7 +198,9 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
         </div>
       )}
 
-      {needsPinUnlock ? (
+      {!ready ? (
+        <p role="status" style={{ color: "var(--text-secondary)" }}>Privater Bereich wird geladen…</p>
+      ) : needsPinUnlock ? (
         <form onSubmit={(e) => void handleUnlockSubmit(e)}>
           <div className="card" style={{ marginBottom: 14, textAlign: "center" }}>
             <Lock size={28} style={{ color: "var(--status-ok)", marginBottom: 8 }} />
@@ -399,11 +423,8 @@ export const PrivateVaultSheet: React.FC<PrivateVaultSheetProps> = ({
                   <button
                     type="button"
                     className="btn sm danger"
-                    onClick={() => {
-                      clearVaultPin();
-                      setPinConfigured(false);
-                      setPinNotice("PIN-Sperre entfernt.");
-                    }}
+                    disabled={savingPin}
+                    onClick={() => void handleRemovePin()}
                   >
                     PIN entfernen
                   </button>

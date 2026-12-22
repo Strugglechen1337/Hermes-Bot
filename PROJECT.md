@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.60.2**
+Current Status: **v4.60.3**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.60.3** bug-fix round 2 (private vault): links, pushes, bookmarks and searches to a private bot ask for the PIN first, also on a new device before the settings have loaded; signing out locks the vault; a PIN or approval rule removed on one device stays removed; private bots no longer appear in approvals, model assignment or the new-chat-for-all action; creating a private bot works from every tab and never silently leaves it visible.
 
 - **v4.60.2** bug-fix round 1 (chat, reconnect, server stability): open 2FA/approval requests survive a reconnect and are replayed once, a refresh no longer drops or doubles a streaming answer, picture previews survive a failed send, pins can be found again (old pins are migrated), reactions keep their saved id, a second chat rotation on one day no longer fails on the unique title, upload errors cannot crash the server, liked feed cards are never pruned, the model optimiser leaves non-OpenAI bots alone, and the task board keeps local changes when a bot becomes private.
 
