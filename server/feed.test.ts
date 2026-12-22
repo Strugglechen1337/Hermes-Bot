@@ -1,8 +1,12 @@
 import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { loadFeedStore, publishFeedItem, saveFeedStore } from "./feed.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyFeedVerdict, capPreferences, handlePocketFeedRoute, isUnwantedTitle, loadFeedStore, publishFeedItem, saveFeedStore } from "./feed.js";
+
+vi.mock("./push.js", async (original) => ({ ...(await original<object>()), verifyHermesSession: async () => true }));
 
 describe("feed store", () => {
   const dirs: string[] = [];
@@ -22,11 +26,11 @@ describe("feed store", () => {
       {
         bot: "nova-chief",
         category: "weekend",
-        title: "Verkaufsoffener Sonntag in Lage",
+        title: "Verkaufsoffener Sonntag in Musterstadt",
         body: "Am Sonntag von 13 bis 18 Uhr mit Kunsthandwerkermarkt.",
         imageUrl: "javascript:alert(1)",
-        sourceUrl: "https://example.org/lage",
-        highlight: { badge: "SO · 20. DEZ", title: "13–18 Uhr", subtitle: "Innenstadt Lage", tone: "accent" },
+        sourceUrl: "https://example.org/markt",
+        highlight: { badge: "SO · 20. DEZ", title: "13–18 Uhr", subtitle: "Innenstadt", tone: "accent" },
         actionLabel: "Termin eintragen",
         actionPrompt: "Trag bitte den verkaufsoffenen Sonntag ein.",
       },
@@ -36,7 +40,7 @@ describe("feed store", () => {
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     expect(first.item.imageUrl).toBeUndefined();
-    expect(first.item.sourceUrl).toBe("https://example.org/lage");
+    expect(first.item.sourceUrl).toBe("https://example.org/markt");
     expect(first.item.highlight?.badge).toBe("SO · 20. DEZ");
 
     // Duplicate title within 24h returns existing item
@@ -44,7 +48,7 @@ describe("feed store", () => {
       {
         bot: "lea-news",
         category: "weekend",
-        title: "Verkaufsoffener Sonntag in Lage!",
+        title: "Verkaufsoffener Sonntag in Musterstadt!",
         body: "Duplikat",
       },
       dir,
@@ -128,5 +132,100 @@ describe("feed store", () => {
     const saved = loadFeedStore(dir).items;
     expect(saved).toHaveLength(60);
     expect(saved.filter((it) => it.liked)).toHaveLength(5);
+  });
+
+  it("turns a swipe into a clear state and lets every swipe be undone", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-"));
+    dirs.push(dir);
+    const made = publishFeedItem({ category: "idea", title: "Kürbissuppe kochen", body: "Rezept" }, dir);
+    if (!made.ok) throw new Error(made.error);
+    const id = made.item.id;
+    const store = loadFeedStore(dir);
+    store.preferences = ["Garten im Winter"];
+
+    applyFeedVerdict(store, id, "less");
+    expect(store.items[0]).toMatchObject({ dismissed: true, liked: false, kept: false });
+    expect(store.preferences).toEqual(["Weniger: Kürbissuppe kochen", "Garten im Winter"]);
+
+    applyFeedVerdict(store, id, "none");
+    expect(store.items[0]).toMatchObject({ dismissed: false, liked: false, kept: false });
+    expect(store.preferences).toEqual(["Garten im Winter"]);
+
+    applyFeedVerdict(store, id, "keep");
+    expect(store.items[0]).toMatchObject({ kept: true, dismissed: false });
+    applyFeedVerdict(store, id, "like");
+    expect(store.items[0]).toMatchObject({ liked: true, kept: false });
+    // Tidying up a favourite is no opinion about its topic.
+    applyFeedVerdict(store, id, "remove");
+    expect(store.items[0]).toMatchObject({ liked: false, dismissed: true });
+    expect(store.preferences).toEqual(["Garten im Winter"]);
+    expect(applyFeedVerdict(store, "gibt-es-nicht", "like")).toBeNull();
+
+    // A parcel notice that is done must not teach the bots to keep quiet about parcels.
+    store.items[0].category = "alert";
+    applyFeedVerdict(store, id, "less");
+    expect(store.items[0].dismissed).toBe(true);
+    expect(store.preferences).toEqual(["Garten im Winter"]);
+  });
+
+  it("does not take a topic back in that was swiped away, but always lets appointments and warnings through", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-"));
+    dirs.push(dir);
+    saveFeedStore({ items: [], preferences: ["Weniger: Kürbissuppe kochen am Sonntag"], lastVisitedAt: 0 }, dir);
+    expect(publishFeedItem({ category: "idea", title: "Heute Kürbissuppe selbst kochen", body: "x" }, dir)).toEqual({ ok: false, error: "unwanted_topic" });
+    expect(publishFeedItem({ category: "calendar", title: "Kürbissuppe kochen", body: "x" }, dir).ok).toBe(true);
+    expect(publishFeedItem({ category: "idea", title: "Apfelkuchen backen", body: "x" }, dir).ok).toBe(true);
+    // One shared word, or only the same weekday, is not the same topic.
+    expect(isUnwantedTitle("Ausflug am Samstag", ["Weniger: Flohmarkt am Samstag"])).toBe(false);
+    expect(isUnwantedTitle("Kürbis aushöhlen", ["Weniger: Kürbis pflanzen"])).toBe(false);
+    expect(isUnwantedTitle("Lokale Konzerte", ["Weniger: Lokal", "Lokale Konzerte"])).toBe(false);
+  });
+
+  it("never lets unwanted topics push out wishes", () => {
+    const less = Array.from({ length: 30 }, (_, n) => `Weniger: Thema ${n}`);
+    const capped = capPreferences([...less, "Garten", "Konzerte"]);
+    expect(capped).toHaveLength(22);
+    expect(capped.slice(-2)).toEqual(["Garten", "Konzerte"]);
+    expect(capped[0]).toBe("Weniger: Thema 0");
+  });
+
+  it("saves a swipe over the API and answers a bot that offers a rejected topic again", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-"));
+    dirs.push(dir);
+    vi.stubEnv("PUSH_DATA_DIR", dir);
+    const server = http.createServer((req, res) => {
+      void handlePocketFeedRoute(req, res, {} as never, new URL(req.url || "/", "http://127.0.0.1"));
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const call = async (method: string, body?: object, extra: Record<string, string> = {}) => {
+      const res = await fetch(`${base}/api/pocket/feed`, {
+        method,
+        headers: { "Content-Type": "application/json", Origin: base, ...extra },
+        body: body && JSON.stringify(body),
+      });
+      return { status: res.status, data: (await res.json()) as { items?: unknown[]; preferences?: string[] } };
+    };
+    try {
+      const made = publishFeedItem({ category: "idea", title: "Kürbissuppe kochen", body: "Rezept" });
+      if (!made.ok) throw new Error(made.error);
+      const id = made.item.id;
+      expect((await call("PATCH", { id, verdict: "quatsch" })).status).toBe(400);
+      expect((await call("PATCH", { id: "fehlt", verdict: "like" })).status).toBe(404);
+      const less = await call("PATCH", { id, verdict: "less" });
+      expect(less.data.preferences).toEqual(["Weniger: Kürbissuppe kochen"]);
+      expect((await call("GET")).data.items).toEqual([]);
+
+      const again = await call(
+        "POST",
+        { category: "idea", title: "Kürbissuppe selbst kochen", body: "x" },
+        { "X-Pocket-Push-Token": fs.readFileSync(path.join(dir, "bot-push-token"), "utf8").trim() }
+      );
+      expect(again).toMatchObject({ status: 200, data: { ok: true, skipped: true } });
+      expect((await call("GET")).data.items).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+      await new Promise((done) => server.close(done));
+    }
   });
 });

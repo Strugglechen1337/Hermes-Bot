@@ -1505,6 +1505,7 @@ export interface FeedItemDto {
   sourceUrl?: string;
   liked?: boolean;
   dismissed?: boolean;
+  kept?: boolean;
   createdAt: number;
 }
 
@@ -1540,17 +1541,15 @@ export async function triggerFeedRefresh(): Promise<{ ok: boolean; refreshing: b
   });
 }
 
-export async function toggleFeedLike(id: string, liked: boolean): Promise<void> {
-  await requestJson<{ ok: boolean }>("/api/pocket/feed", {
-    method: "PATCH",
-    body: JSON.stringify({ id, liked }),
-  });
-}
+/** like = favourite, less = never again, keep = leave it in, none = undecided again, remove = away without a conclusion. */
+export type FeedVerdictDto = "like" | "less" | "keep" | "none" | "remove";
 
-export async function dismissFeedItem(id: string): Promise<void> {
-  await requestJson<{ ok: boolean }>(`/api/pocket/feed?id=${encodeURIComponent(id)}`, {
-    method: "DELETE",
+export async function sendFeedVerdict(id: string, verdict: FeedVerdictDto): Promise<string[]> {
+  const data = await requestJson<{ preferences?: string[] }>("/api/pocket/feed", {
+    method: "PATCH",
+    body: JSON.stringify({ id, verdict }),
   });
+  return Array.isArray(data.preferences) ? data.preferences : [];
 }
 
 export async function markFeedSeen(): Promise<void> {

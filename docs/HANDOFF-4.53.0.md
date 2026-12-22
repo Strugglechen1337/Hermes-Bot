@@ -1,5 +1,15 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.65.0 (Claude, 22.12.2026)
+
+Der Feed ist jetzt ein Kartenstapel zum Wischen, wie bei Tinder: rechts = finde ich gut (Favorit), links = nicht mehr, Mitte = drin lassen. Am PC per Klick auf die drei Knöpfe oder durch Ziehen mit der Maus.
+
+- **Ein Aufruf je Urteil:** PATCH `{id, verdict}` (like, less, keep, none, remove) setzt den ganzen Zustand der Karte. „Rückgängig“ ist derselbe Aufruf mit dem alten Zustand. Die alten Felder liked/dismissed und DELETE bleiben für noch offene ältere App-Stände.
+- **Lernen:** „Nicht mehr“ speichert `Weniger: <Kartentitel>` in den Wünschen, die die Feed-Routine schon liest. Fast gleiche Titel nimmt der Server nicht mehr an und antwortet dem Bot mit `skipped`. Favoriten stehen im Auftrag von „Neu füllen“ als gutes Beispiel.
+- **Ausnahme:** Termine, Mails und Hinweise werden links nur als erledigt abgelegt und kommen immer durch.
+- **Bewusst so:** Neue Karten tauschen die vordere Karte nicht aus. Schlägt das Speichern fehl, kommt die Karte zurück. Wünsche und abgelehnte Themen haben getrennte Obergrenzen von je 20.
+- **Geprüft:** Tests für Oberfläche und Schnittstelle, dazu Browser mit Beispieldaten bei 320, 375 und 1280 px. Nicht geprüft: echtes Handy, echter Füll-Lauf mit abgelehnten Themen.
+
 ## Nachtrag v4.64.0 (Claude, 22.12.2026)
 
 „Gemerkt“ ist auf Wunsch des Nutzers entfernt: `BookmarksSheet`, `server/bookmarks.ts` samt Route `/api/pocket/bookmarks`, „Merken“ im Nachrichten-Menü, Lesezeichen-Treffer in der Suche und der Eintrag in der Heute-Suche. Vorher auf dem Server geprüft: Es gab keine gespeicherten Einträge, also auch kein Datenverlust. Ersatz ist „Anpinnen“ im Chat. Die Zentrale ist jetzt eine kurze Liste aus `UiRow` (Briefings, Aufgaben, Pakete, Ordner, Connectoren) statt eines Kachelrasters.

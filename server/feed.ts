@@ -45,6 +45,8 @@ export interface FeedItem {
   sourceUrl?: string;
   liked?: boolean;
   dismissed?: boolean;
+  /** Swiped past with "Drin lassen": stays readable until it expires, says nothing about taste. */
+  kept?: boolean;
   createdAt: number;
 }
 
@@ -67,6 +69,65 @@ const SAFE_BOT_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const MAX_FEED_ITEMS = 60;
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_PREFERENCES = 20;
+const LESS_RE = /^weniger:\s*/i;
+/**
+ * Appointments, mail and warnings are news, not taste: swiping one away only means "done",
+ * and new ones always get through. Missing one would hurt more than seeing it.
+ */
+const ALWAYS_WANTED = new Set<FeedCategory>(["alert", "calendar", "mail"]);
+
+/** Wishes and unwanted topics are capped separately, so many swipes to the left never push out a wish. */
+export function capPreferences(preferences: string[]): string[] {
+  let wishes = 0;
+  let unwanted = 0;
+  return preferences.filter((p) => (LESS_RE.test(p) ? ++unwanted : ++wishes) <= MAX_PREFERENCES);
+}
+
+export type FeedVerdict = "like" | "less" | "keep" | "none" | "remove";
+const VERDICTS = new Set<FeedVerdict>(["like", "less", "keep", "none", "remove"]);
+
+function lessPreference(title: string): string {
+  return `Weniger: ${title.replace(/\s+/g, " ").trim()}`.slice(0, 140);
+}
+
+/**
+ * Every verdict sets the card's whole state, so the same call also undoes an earlier one.
+ * like = favourite, less = away and avoid the topic, keep = leave it in, none = undecided again,
+ * remove = away without any conclusion.
+ */
+export function applyFeedVerdict(store: FeedStoreFile, id: string, verdict: FeedVerdict): FeedItem | null {
+  const item = store.items.find((it) => it.id === id);
+  if (!item) return null;
+  item.liked = verdict === "like";
+  item.kept = verdict === "keep";
+  item.dismissed = verdict === "less" || verdict === "remove";
+  const less = lessPreference(item.title);
+  const others = store.preferences.filter((p) => p !== less);
+  store.preferences = capPreferences(verdict === "less" && !ALWAYS_WANTED.has(item.category) ? [less, ...others] : others);
+  return item;
+}
+
+/** Words that say when or how new something is, not what it is about. */
+const FILLER_WORDS = new Set(
+  "montag dienstag mittwoch donnerstag freitag samstag sonntag wochenende heute morgen abend woche neue neuer neues neuen diese dieser dieses nicht".split(" ")
+);
+const topicWords = (title: string) =>
+  new Set(normalizeTitleKey(title).split(" ").filter((w) => w.length > 3 && !FILLER_WORDS.has(w)));
+
+/** True when the title is nearly the same as a topic that was swiped away for good. */
+export function isUnwantedTitle(title: string, preferences: string[]): boolean {
+  const key = normalizeTitleKey(title);
+  const words = topicWords(title);
+  return preferences.some((p) => {
+    if (!LESS_RE.test(p)) return false;
+    const topic = p.replace(LESS_RE, "");
+    if (normalizeTitleKey(topic) === key) return true;
+    const other = topicWords(topic);
+    const shared = [...other].filter((w) => words.has(w)).length;
+    return shared >= 2 && shared / Math.min(words.size, other.size) >= 0.75;
+  });
+}
 
 let feedRefreshRunning = false;
 let feedRefreshStartedAt = 0;
@@ -99,17 +160,21 @@ function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
   const novaDir = path.join(hermesHome, "profiles", "nova-chief");
   const hasNova = fs.existsSync(novaDir);
   const store = loadFeedStore(dataDir);
-  const morePrefs = store.preferences.filter((p) => !/^weniger:/i.test(p.trim()));
+  const morePrefs = store.preferences.filter((p) => !LESS_RE.test(p));
   const lessPrefs = store.preferences
-    .filter((p) => /^weniger:/i.test(p.trim()))
-    .map((p) => p.replace(/^weniger:\s*/i, "").trim())
+    .filter((p) => LESS_RE.test(p))
+    .map((p) => p.replace(LESS_RE, "").trim())
     .filter(Boolean);
+  const likedTitles = store.items.filter((it) => it.liked).slice(0, 8).map((it) => `„${it.title}“`);
   const wishNote =
     (morePrefs.length > 0
       ? ` Berücksichtige besonders diese Nutzer-Wünsche: ${morePrefs.join(", ")}.`
       : "") +
+    (likedTitles.length > 0
+      ? ` Das kam gut an, gern mehr in dieser Art, aber nicht dasselbe noch einmal: ${likedTitles.join(", ")}.`
+      : "") +
     (lessPrefs.length > 0
-      ? ` Vermeide nach Möglichkeit Karten zu diesen abgewählten Themen/Kategorien: ${lessPrefs.join(", ")}.`
+      ? ` Diese Themen will der Nutzer nicht mehr sehen, auch nicht unter anderem Titel: ${lessPrefs.join(", ")}.`
       : "");
   const feedJsonPath = feedFilePath(dataDir);
   const publishFeedBin = path.resolve(process.cwd(), "bin", "publish-feed");
@@ -196,7 +261,7 @@ export function loadFeedStore(dataDir = getPushDataDir()): FeedStoreFile {
     const raw = JSON.parse(fs.readFileSync(feedFilePath(dataDir), "utf8")) as Partial<FeedStoreFile>;
     const items = Array.isArray(raw.items) ? raw.items : [];
     const preferences = Array.isArray(raw.preferences)
-      ? raw.preferences.filter((p): p is string => typeof p === "string" && p.trim().length > 0).slice(0, 20)
+      ? capPreferences(raw.preferences.filter((p): p is string => typeof p === "string" && p.trim().length > 0))
       : [];
     const lastVisitedAt = typeof raw.lastVisitedAt === "number" ? raw.lastVisitedAt : 0;
     return { items, preferences, lastVisitedAt };
@@ -220,7 +285,7 @@ export function saveFeedStore(store: FeedStoreFile, dataDir = getPushDataDir()):
     JSON.stringify(
       {
         items: pruned,
-        preferences: store.preferences.slice(0, 20),
+        preferences: capPreferences(store.preferences),
         lastVisitedAt: store.lastVisitedAt || 0,
       },
       null,
@@ -277,6 +342,9 @@ export function publishFeedItem(
   });
   if (existing) {
     return { ok: true, item: existing, deduplicated: true };
+  }
+  if (!ALWAYS_WANTED.has(category) && isUnwantedTitle(title, store.preferences)) {
+    return { ok: false, error: "unwanted_topic" };
   }
 
   const item: FeedItem = {
@@ -379,6 +447,11 @@ export async function handlePocketFeedRoute(
     try {
       const body = await readJsonBody(req);
       const result = publishFeedItem(body);
+      if (!result.ok && result.error === "unwanted_topic") {
+        // Not an error for the bot: it reads the answer and picks another topic.
+        sendJson(res, 200, { ok: true, skipped: true, reason: "Dieses Thema möchte der Nutzer nicht mehr sehen. Bitte ein anderes wählen." });
+        return true;
+      }
       if (!result.ok) {
         sendJson(res, 400, { error: result.error });
         return true;
@@ -447,7 +520,7 @@ export async function handlePocketFeedRoute(
       if (typeof body.addPreference === "string" && body.addPreference.trim()) {
         const pref = body.addPreference.replace(/\s+/g, " ").trim().slice(0, 140);
         if (!store.preferences.includes(pref)) {
-          store.preferences = [pref, ...store.preferences].slice(0, 20);
+          store.preferences = capPreferences([pref, ...store.preferences]);
         }
         saveFeedStore(store);
         sendJson(res, 200, { ok: true, preferences: store.preferences });
@@ -460,6 +533,22 @@ export async function handlePocketFeedRoute(
         return true;
       }
       const id = typeof body.id === "string" ? body.id.trim() : "";
+      if (typeof body.verdict === "string") {
+        const verdict = body.verdict as FeedVerdict;
+        if (!VERDICTS.has(verdict)) {
+          sendJson(res, 400, { error: "bad_verdict" });
+          return true;
+        }
+        const judged = applyFeedVerdict(store, id, verdict);
+        if (!judged) {
+          sendJson(res, 404, { error: "not_found" });
+          return true;
+        }
+        saveFeedStore(store);
+        sendJson(res, 200, { ok: true, item: judged, preferences: store.preferences });
+        return true;
+      }
+      // Older app versions that are still open send single flags.
       const item = store.items.find((it) => it.id === id);
       if (!item) {
         sendJson(res, 404, { error: "not_found" });
