@@ -10,7 +10,6 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
-  Bookmark,
   CalendarClock,
   Check,
   ChevronRight,
@@ -138,7 +137,6 @@ import {
   normalizeMessages,
   prepareChatImageDataUrl,
   renameSession,
-  saveBookmark,
   toggleSessionReaction,
   transcribeAudioBlob,
   updateProfileModel,
@@ -610,7 +608,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, []);
   const [sessionReactions, setSessionReactions] = useState<Record<string, string[]>>({});
   const [speakingMsgKey, setSpeakingMsgKey] = useState<string | null>(null);
-  const [bookmarkedNotice, setBookmarkedNotice] = useState(false);
 
   useEffect(() => {
     const unsub = subscribeTtsState(setSpeakingMsgKey);
@@ -4272,14 +4269,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             </button>
           </div>
         )}
-        {bookmarkedNotice && (
-          <div className="new-msg-scroll-wrap">
-            <div className="new-msg-scroll-pill">
-              <Bookmark size={14} />
-              <span>Nachricht gemerkt</span>
-            </div>
-          </div>
-        )}
         {hasNewBelow && (
           <div className="new-msg-scroll-wrap">
             <button
@@ -4746,31 +4735,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                         onClick: () => {
                           toggleSpeakText(contextMsg.msgKey, contextMsg.text, { bot: profile.name });
                           setContextMsg(null);
-                        },
-                      },
-                    ]
-                  : []),
-                ...(!isPrivateBot
-                  ? [
-                      {
-                        key: "bookmark",
-                        icon: <Bookmark size={18} />,
-                        label: "Merken",
-                        onClick: () => {
-                          const txt = contextMsg.text;
-                          const auth = contextMsg.author;
-                          setContextMsg(null);
-                          void saveBookmark({
-                            bot: profile.name,
-                            author: auth,
-                            text: txt,
-                            sessionId: activeSessionRef.current || undefined,
-                          })
-                            .then(() => {
-                              setBookmarkedNotice(true);
-                              window.setTimeout(() => setBookmarkedNotice(false), 2000);
-                            })
-                            .catch(() => {});
                         },
                       },
                     ]

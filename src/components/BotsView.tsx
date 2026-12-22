@@ -1,7 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  Bookmark,
   Camera,
   CheckCheck,
   Download,
@@ -47,7 +46,6 @@ import {
 import {
   createProfile,
   deleteProfile,
-  fetchBookmarks,
   fetchModelOptions,
   fetchPocketPages,
   fetchProfileFallback,
@@ -60,7 +58,6 @@ import {
   updateProfileModel,
   updateProfileSoul,
   type PocketPageSummary,
-  type SavedBookmark,
   type SharedSearchHitDto,
 } from "../lib/hermesApi";
 import { recommendGptModelForBot } from "../lib/smartModelRouting";
@@ -208,7 +205,6 @@ export const BotsView: React.FC<BotsViewProps> = ({
   const [quickBot, setQuickBot] = useState("");
   const swipe = useRef<{x:number; y:number} | null>(null);
   const [searchHits, setSearchHits] = useState<HermesSessionSearchHit[]>([]);
-  const [bookmarkHits, setBookmarkHits] = useState<SavedBookmark[]>([]);
   const [pageHits, setPageHits] = useState<PocketPageSummary[]>([]);
   const [fileHits, setFileHits] = useState<SharedSearchHitDto[]>([]);
   const [activeSearchPage, setActiveSearchPage] = useState<PocketPageSummary | null>(null);
@@ -479,13 +475,12 @@ export const BotsView: React.FC<BotsViewProps> = ({
     });
   }, [publicProfiles, query, showcaseNameSet]);
 
-  // Debounced full-text search across all non-private bot conversations, bookmarks, briefings, and shared files
+  // Debounced full-text search across all non-private bot conversations, briefings, and shared files
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed.toLowerCase() === "/privat" && onOpenPrivateVault) {
       setQuery("");
       setSearchHits([]);
-      setBookmarkHits([]);
       setPageHits([]);
       setFileHits([]);
       onOpenPrivateVault();
@@ -493,7 +488,6 @@ export const BotsView: React.FC<BotsViewProps> = ({
     }
     if (trimmed.length < 2 || publicProfiles.length === 0) {
       setSearchHits((prev) => (prev.length === 0 ? prev : []));
-      setBookmarkHits((prev) => (prev.length === 0 ? prev : []));
       setPageHits((prev) => (prev.length === 0 ? prev : []));
       setFileHits((prev) => (prev.length === 0 ? prev : []));
       setSearchingMessages(false);
@@ -505,9 +499,8 @@ export const BotsView: React.FC<BotsViewProps> = ({
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const [perBot, allBookmarks, allPages, sharedMatches] = await Promise.all([
+          const [perBot, allPages, sharedMatches] = await Promise.all([
             Promise.all(publicProfiles.map((p) => searchSessions(trimmed, p.name, 5).catch(() => []))),
-            fetchBookmarks().catch(() => [] as SavedBookmark[]),
             fetchPocketPages().catch(() => [] as PocketPageSummary[]),
             searchSharedFiles(trimmed).catch(() => [] as SharedSearchHitDto[]),
           ]);
@@ -522,15 +515,6 @@ export const BotsView: React.FC<BotsViewProps> = ({
               return tb - ta;
             })
             .slice(0, 20);
-          const matchedBookmarks = allBookmarks
-            .filter(
-              (b) =>
-                visible.has(b.bot) &&
-                (b.text.toLowerCase().includes(qLower) ||
-                  b.author.toLowerCase().includes(qLower) ||
-                  b.bot.toLowerCase().includes(qLower))
-            )
-            .slice(0, 8);
           const matchedPages = allPages
             .filter(
               (p) =>
@@ -541,7 +525,6 @@ export const BotsView: React.FC<BotsViewProps> = ({
             )
             .slice(0, 8);
           setSearchHits(merged);
-          setBookmarkHits(matchedBookmarks);
           setPageHits(matchedPages);
           setFileHits(sharedMatches.slice(0, 8));
         } finally {
@@ -1370,39 +1353,6 @@ export const BotsView: React.FC<BotsViewProps> = ({
                 );
               })}
             </div>
-          )}
-
-          {bookmarkHits.length > 0 && (
-            <>
-              <div className="section-header" style={{ marginTop: 14 }}>
-                <span className="section-title">Lesezeichen ({bookmarkHits.length})</span>
-              </div>
-              <div className="card-stack">
-                {bookmarkHits.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    className="search-hit-card"
-                    onClick={() => {
-                      if (b.sessionId && onOpenBotSession) {
-                        onOpenBotSession({ botName: b.bot, sessionId: b.sessionId });
-                      } else {
-                        onSelectBot(b.bot);
-                      }
-                    }}
-                  >
-                    <Bookmark size={16} style={{ color: "var(--accent)", flexShrink: 0, marginTop: 2 }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="bot-card-row">
-                        <span style={{ fontWeight: 700, fontSize: "0.88rem" }}>{b.author}</span>
-                        <span className="bot-list-time">{formatRelativeTime(b.createdAt)}</span>
-                      </div>
-                      <div className="search-hit-snippet">{b.text.slice(0, 140)}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </>
           )}
 
           {pageHits.length > 0 && (

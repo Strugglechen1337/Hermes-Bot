@@ -3,7 +3,6 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import {
   Bell,
   BellOff,
-  Bookmark,
   CalendarClock,
   Check,
   ChevronLeft,
@@ -56,9 +55,6 @@ const CredentialVaultSheet = lazy(() =>
 );
 const GroupsView = lazy(() =>
   import("./components/GroupsView").then((m) => ({ default: m.GroupsView }))
-);
-const BookmarksSheet = lazy(() =>
-  import("./components/BookmarksSheet").then((m) => ({ default: m.BookmarksSheet }))
 );
 const ChatThemesSheet = lazy(() =>
   import("./components/ChatThemesSheet").then((m) => ({ default: m.ChatThemesSheet }))
@@ -258,7 +254,7 @@ export const App: React.FC = () => {
     () => privateProfiles.map((p) => p.name),
     [privateProfiles]
   );
-  // One gate for every way into a private chat (link, push, bookmark, search, task): without the PIN the bot
+  // One gate for every way into a private chat (link, push, search, task): without the PIN the bot
   // counts as not opened, and the vault asks for it.
   const lockedBotName =
     requestedBotName && !vaultUnlocked && privateProfileNames.includes(requestedBotName) && (!prefsReady || hasVaultPin())
@@ -282,7 +278,6 @@ export const App: React.FC = () => {
   const [showHubMenu, setShowHubMenu] = useState(false);
   const [showCredentialVault, setShowCredentialVault] = useState(false);
   const [showPagesArchive, setShowPagesArchive] = useState(false);
-  const [showBookmarks, setShowBookmarks] = useState(false);
   const [showSharedFiles, setShowSharedFiles] = useState(false);
   const [searchTransfer, setSearchTransfer] = useState("");
   const [showTasks, setShowTasks] = useState(false);
@@ -444,7 +439,6 @@ export const App: React.FC = () => {
     setShowHubMenu(false);
     setShowCredentialVault(false);
     setShowPagesArchive(false);
-    setShowBookmarks(false);
     setShowSharedFiles(false);
     setShowTasks(false);
     setShowPackages(false);
@@ -486,7 +480,6 @@ export const App: React.FC = () => {
           showAccountSheet ||
           showCredentialVault ||
           showPagesArchive ||
-          showBookmarks ||
           showSharedFiles ||
           showTasks ||
           showPackages ||
@@ -507,7 +500,6 @@ export const App: React.FC = () => {
     showAccountSheet,
     showAiProviders,
     showBgGen,
-    showBookmarks,
     showCredentialVault,
     showHubMenu,
     showPackages,
@@ -2277,7 +2269,7 @@ export const App: React.FC = () => {
                     Aufgaben:()=>setShowTasks(true),
                     Briefings:()=>setShowPagesArchive(true), Verbrauch:()=>setShowUsage(true),
                     Einstellungen:()=>setShowAccountSheet(true), Pakete:()=>setShowPackages(true),
-                    Lesezeichen:()=>setShowBookmarks(true), Dateien:()=>setShowSharedFiles(true),
+                    Dateien:()=>setShowSharedFiles(true),
                     Connectoren:()=>setTab("connectors"), Gruppen:()=>setTab("groups"),
                     Routinen:()=>setTab("routines"), Feed:()=>setTab("feed"), Bots:()=>{setTab("bots");handleSelectBot(null);},
                     "KI-Anbieter":()=>setShowAiProviders(true), Tresor:()=>setShowCredentialVault(true),
@@ -2393,82 +2385,55 @@ export const App: React.FC = () => {
                 <X size={18} />
               </button>
             </div>
-            <div className="hub-grid">
-              <button
-                type="button"
-                className="hub-tile tone-indigo"
+            <UiGroup>
+              <UiRow
+                icon={<FileText size={19} />}
+                label="Briefings"
+                value="Zeitung & Seiten"
                 onClick={() => {
                   setShowHubMenu(false);
                   setShowPagesArchive(true);
                 }}
-              >
-                <span className="hub-tile-icon"><FileText size={20} /></span>
-                <span className="hub-tile-label">Briefings</span>
-                <span className="hub-tile-sub">Zeitung & Seiten</span>
-              </button>
-              <button
-                type="button"
-                className="hub-tile tone-amber"
-                onClick={() => {
-                  setShowHubMenu(false);
-                  setShowPackages(true);
-                }}
-              >
-                <span className="hub-tile-icon"><Package size={20} /></span>
-                <span className="hub-tile-label">Pakete</span>
-                <span className="hub-tile-sub">Sendungen</span>
-              </button>
-              <button
-                type="button"
-                className="hub-tile tone-emerald"
+              />
+              <UiRow
+                icon={<ListChecks size={19} />}
+                label="Aufgaben"
+                value="Listen & To-dos"
                 onClick={() => {
                   setShowHubMenu(false);
                   setShowTasks(true);
                 }}
-              >
-                <span className="hub-tile-icon"><ListChecks size={20} /></span>
-                <span className="hub-tile-label">Aufgaben</span>
-                <span className="hub-tile-sub">Listen & To-dos</span>
-              </button>
-              <button
-                type="button"
-                className="hub-tile tone-rose"
+              />
+              <UiRow
+                icon={<Package size={19} />}
+                label="Pakete"
+                value="Sendungen"
                 onClick={() => {
                   setShowHubMenu(false);
-                  setShowBookmarks(true);
+                  setShowPackages(true);
                 }}
-              >
-                <span className="hub-tile-icon"><Bookmark size={20} /></span>
-                <span className="hub-tile-label">Gemerkt</span>
-                <span className="hub-tile-sub">Gespeichertes</span>
-              </button>
-              <button
-                type="button"
-                className="hub-tile tone-sky"
+              />
+              <UiRow
+                icon={<FolderOpen size={19} />}
+                label="Ordner"
+                value="Geteilte Dateien"
                 onClick={() => {
                   setShowHubMenu(false);
                   setShowSharedFiles(true);
                 }}
-              >
-                <span className="hub-tile-icon"><FolderOpen size={20} /></span>
-                <span className="hub-tile-label">Ordner</span>
-                <span className="hub-tile-sub">Geteilte Dateien</span>
-              </button>
-              <button
-                type="button"
-                className="hub-tile tone-violet"
+              />
+              <UiRow
+                icon={<Plug size={19} />}
+                label="Connectoren"
+                value="Dienste & APIs"
                 onClick={() => {
                   setShowHubMenu(false);
                   setSelectedBotName(null);
                   setSelectedRoomId(null);
                   setTab("connectors");
                 }}
-              >
-                <span className="hub-tile-icon"><Plug size={20} /></span>
-                <span className="hub-tile-label">Connectoren</span>
-                <span className="hub-tile-sub">Dienste & APIs</span>
-              </button>
-            </div>
+              />
+            </UiGroup>
           </div>
         </div>
       )}
@@ -3214,7 +3179,7 @@ export const App: React.FC = () => {
             unreadByBot={unreadByBot}
             onUnlocked={() => {
               setVaultUnlocked(true);
-              // asked for by a link, a push or a bookmark: continue straight to that chat
+              // asked for by a link or a push: continue straight to that chat
               if (lockedBotName) setShowVaultSheet(false);
             }}
             onLock={() => {
@@ -3302,20 +3267,6 @@ export const App: React.FC = () => {
           <SharedFilesSheet open={showSharedFiles} onClose={() => setShowSharedFiles(false)} />
         </Suspense>
       )}
-      {showBookmarks && (
-        <Suspense fallback={null}>
-          <BookmarksSheet
-            open={showBookmarks}
-            onClose={() => setShowBookmarks(false)}
-            onOpenBot={(botName) => {
-              setTab("bots");
-              setSelectedBotName(botName);
-              markBotRead(botName);
-            }}
-          />
-        </Suspense>
-      )}
-
       {showAiProviders && (
         <Suspense fallback={null}>
           <AiProvidersSheet

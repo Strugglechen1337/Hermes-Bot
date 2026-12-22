@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.63.0**
+Current Status: **v4.64.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.64.0** Removed the message bookmarks (`BookmarksSheet`, `server/bookmarks.ts`, `/api/pocket/bookmarks`, "Merken" in the message menu, bookmark hits in search): never used, and pinning a message covers the need. The hub is now a short `UiRow` list (briefings, tasks, packages, shared folder, connectors) instead of a tile grid.
 
 - **v4.63.0** Calmer interface without losing a function. Account sheet: nine unfolding sections plus the background row became six in the groups General, Bots, Access and App (View incl. chat background; Sounds & notifications; Models & memory incl. automatic assignment; Approvals; Renew chats = nightly handover + new chat for all bots; System & health). `TodayOptions` was split into `ViewOptions` and `ModelOptions`. Feed: one category row, wishes/refill/reload behind one button. Routines: list first, model badge only when it differs from the bot's own model, recommendations as one line below. Direct chat: `ChatLiveStatusBar` is the only activity indicator (replaces the label above the bubble and the live strip), takes the place of the model/quick-action row while streaming at the same height, and shows its stop button only while a message is being typed.
 
@@ -93,17 +95,16 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
   - Entry & shell: `src/App.tsx` (responsive 2-column split-screen for `>= 740px` & foldable / iPhone Duo `@media (horizontal-viewport-segments: 2)`).
   - Core views:
     - `src/components/BotsView.tsx` — Chief/Pinned showcase, bot list with unread badges, drafts (`Entwurf:`), pull-to-refresh, global message search.
-    - `src/components/DirectChatView.tsx` — 1:1 bot chat, streaming with live German activity hints (`sucht im Web…`, `erstellt Bild…`, etc.), mid-stream follow-up sending, local Whisper voice input, German TTS Read-Aloud (`src/lib/tts.ts`), bidirectional emoji reactions (`👍 ❤️ 😂 🔥 ✅` + bot `[REACT: ...]` directives), message bookmarks, per-bot quick prompts, in-chat search, long-press message menu (Reply/Copy/Read-Aloud/Bookmark/Share/Forward), inline media (`MEDIA:/...`), Markdown pipe tables/headings/ordered lists/favicon link chips, interactive checklists (`[CHECKLIST: ...]`), package tracking cards (`[PACKAGE_CARD: ...]`), deal carousels (`[DEAL_CARD: ...]`), and sandboxed briefings (`[POCKET_PAGE: ...]`). Internal `tool`-call pills, empty reasoning-only bubbles, bot-to-bot DM chatter, and Hermes gateway noise (`[ASYNC DELEGATION ...]`, `[INTERNAL NOTIFICATION ...]`, `[Cronjob ... output]`) are filtered out.
+    - `src/components/DirectChatView.tsx` — 1:1 bot chat, streaming with live German activity hints (`sucht im Web…`, `erstellt Bild…`, etc.), mid-stream follow-up sending, local Whisper voice input, German TTS Read-Aloud (`src/lib/tts.ts`), bidirectional emoji reactions (`👍 ❤️ 😂 🔥 ✅` + bot `[REACT: ...]` directives), per-bot quick prompts, in-chat search, long-press message menu (Reply/Copy/Read-Aloud/Share/Forward), inline media (`MEDIA:/...`), Markdown pipe tables/headings/ordered lists/favicon link chips, interactive checklists (`[CHECKLIST: ...]`), package tracking cards (`[PACKAGE_CARD: ...]`), deal carousels (`[DEAL_CARD: ...]`), and sandboxed briefings (`[POCKET_PAGE: ...]`). Internal `tool`-call pills, empty reasoning-only bubbles, bot-to-bot DM chatter, and Hermes gateway noise (`[ASYNC DELEGATION ...]`, `[INTERNAL NOTIFICATION ...]`, `[Cronjob ... output]`) are filtered out.
     - `src/components/GroupsView.tsx` — Multi-bot group rooms with Reply/Copy/Share, local Whisper voice input, edge swipe-back, briefings, and package cards.
     - `src/components/RoutinesView.tsx` & `src/components/BotRoutinesSheet.tsx` — Global and per-bot Hermes cron routines with toggle switches and explicit safety guardrails (paused routines remain paused unless explicitly confirmed).
     - `src/components/ModelPickerSheet.tsx` & `src/lib/smartModelRouting.ts` — Live model picker, automatic Anthropic fallback, and smart GPT model routing by bot profile (excluding unentitled `gpt-5.4-mini`/`nano` on `openai-codex` OAuth; routing verified Codex tiers `sol`/`terra`/`luna`).
     - `src/components/ConnectorsView.tsx` — Hosted OAuth connectors (Gmail, Google Calendar, GitHub, etc.), 1-step Gmail/Outlook App-Password IMAP/SMTP setup (`EMAIL_ADDRESS`, `EMAIL_PASSWORD`, `EMAIL_IMAP_HOST`, `EMAIL_SMTP_HOST`), MCP servers with OAuth polling, and direct Home Assistant (`HASS_URL` / `HASS_TOKEN`) setup.
     - `src/components/AiProvidersSheet.tsx` — Write-only API key setup for 9+ top AI providers (OpenAI, Anthropic, Google Gemini, xAI Grok, OpenRouter, DeepSeek, Mistral, Groq, Ollama).
-    - `src/components/BookmarksSheet.tsx`, `src/components/BotMediaGallerySheet.tsx` & `src/components/PagesArchiveSheet.tsx` — Cross-device message bookmarks, per-bot media gallery, & Briefings archive.
+    - `src/components/BotMediaGallerySheet.tsx` & `src/components/PagesArchiveSheet.tsx` — Per-bot media gallery, & Briefings archive.
 - **Backend (BFF Proxy):** Node.js 20+ TypeScript HTTP/WS proxy (`server/`), bound strictly to `127.0.0.1:9135` behind Tailscale Serve (`:8444`, tailnet-only HTTPS).
   - `server/proxy.ts` & `server/security.ts` — Allowlisted HTTP/WS proxy to Hermes Agent (`127.0.0.1:9130`, 65s timeout for messaging/MCP reloads), Same-Origin enforcement, profile `ui_meta` disk hydration (`chief`, `pinned`, `private`).
   - `server/push.ts` & `server/pushWatcher.ts` — Web Push (VAPID), master & per-bot switches, hard server-side block for private bots, foreground presence heartbeat (`/api/pocket/push/presence`), and a read-only SQLite watcher across all Hermes profiles AND hosted group rooms (`hosted_room_events`) for reliable iOS background pushes with deep-linking.
-  - `server/bookmarks.ts` — Persisted cross-device message bookmarks (`/api/pocket/bookmarks`, private bots excluded).
   - `server/reactions.ts` — Persisted per-session message reactions (`/api/pocket/reactions/:sessionId`).
   - `server/pages.ts` — Sandboxed HTML briefings (`/api/pocket/pages/*`, CSP sandbox without `allow-same-origin`).
   - `server/media.ts` — Authenticated `MEDIA:/...` file streaming & gallery listing with strict path/extension allowlists.

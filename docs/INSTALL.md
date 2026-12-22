@@ -108,7 +108,7 @@ VPN (WireGuard, Tailscale, your router's VPN). The proxy must pass `Host`, `X-Fo
 
 ## Restore app data
 
-The app writes a daily backup of its own data (push registrations, preferences, bookmarks, saved pages) and the shared folder to
+The app writes a daily backup of its own data (push registrations, preferences, saved pages) and the shared folder to
 `~/hermes-pocket-data-backups` (newest 7, private). To restore, stop the app, then:
 
 ```bash

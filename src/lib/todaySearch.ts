@@ -5,7 +5,6 @@ const ACTION_WORDS: Record<string, string> = {
   Verbrauch: "kosten tokens limit",
   Einstellungen: "konto profil backup sicherung benachrichtigungen push töne update version siri kurzbefehle abmelden",
   Pakete: "sendungen lieferung tracking",
-  Lesezeichen: "gemerkt merken",
   Dateien: "ordner geteilt uploads",
   Connectoren: "verbindungen mcp plugins",
   Gruppen: "gruppenchat",

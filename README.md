@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.63.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.64.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,10 +22,11 @@
   </p>
 </div>
 
-## What's new in 4.62.0 & 4.63.0
+## What's new in 4.62.0 – 4.64.0
 
 - **Chats run like a messenger (`4.62.0`):** Your message appears at once and stays in place, several quick messages keep their order, messages written offline are sent once the connection is back, a lost confirmation no longer leads to a double send, and an answer continues without gaps after a dropped connection. Typing stays fluid in long chats. The same goes for groups.
 - **Calmer interface (`4.63.0`):** Account settings are down from ten entries to six unfolding rows in clear groups. The Feed starts with one row of categories, with wishes and refilling behind one button. Routines show the list first. In a chat, one line of constant height says what the bot is doing, and there is one stop button.
+- **Bookmarks removed (`4.64.0`):** Pin a message in its chat instead. The hub is now a short list: briefings, tasks, packages, shared folder and connectors.
 
 ## What's new in 4.61.0
 
@@ -97,7 +98,7 @@
 
 ## Search and appearance in 4.47.0
 
-- **Today → Search everywhere** searches bots, chats, tasks, routines, briefings, bookmarks and shared files from two characters. Task and routine results open filtered views.
+- **Today → Search everywhere** searches bots, chats, tasks, routines, briefings and shared files from two characters. Task and routine results open filtered views.
 - **Daily report** puts failures first. Other reports and completed tasks are collapsed by default.
 - **Bots** shows pending approvals. Swipe left on a list entry to pin or hide it. Hiding requires confirmation. Restore hidden bots in account settings.
 - **Account → Start page & appearance** offers three chat text sizes, four accent colors and optional previews for long replies. Choices are saved on this device.
@@ -170,7 +171,7 @@ The outbox keeps queued texts until acknowledgment and retries transient failure
 
 ### 💬 Mobile Messenger &amp; Multi-Bot UX
 - **Chief Bot &amp; Pinned Showcase:** Pin your primary coordinator bot (★ Chief badge) and favorite bots at the top, synced across devices.
-- **Adaptive Split-Screen &amp; iPhone Comfort:** Edge swipe-back gesture, pull-to-refresh, per-bot draft auto-save, global &amp; in-chat search with jump-to-match, message quote-reply, emoji reactions, bookmarks, configurable 1-tap quick prompts, and 2-column split-screen for wide/foldable displays.
+- **Adaptive Split-Screen &amp; iPhone Comfort:** Edge swipe-back gesture, pull-to-refresh, per-bot draft auto-save, global &amp; in-chat search with jump-to-match, message quote-reply, emoji reactions, pinned messages, configurable 1-tap quick prompts, and 2-column split-screen for wide/foldable displays.
 - **Live Activity Rings:** Breathing avatar rings show at a glance what a bot is doing — **orange** for you, **green** for another bot, **violet** for a scheduled routine — plus a live status strip showing the current step.
 - **Multi-Bot Groups &amp; Teamwork:** Hosted group chat rooms, bot-to-bot hand-off cards, a **shared workspace folder** for you and all bots, interactive **checklists** (`[CHECKLIST: ...]`), swipeable **shopping/search result cards**, and a live **package tracker** (`Pakete`).
 - **Inline Media, Videos &amp; Pinch-Zoom PDFs:** Bot-generated images (`MEDIA:/...`), videos, audio, and files render directly inside chat bubbles — with 1-tap Copy, native iOS Share / Save to Photos, a per-bot **Media Gallery**, and a sharp pinch-to-zoom PDF viewer.

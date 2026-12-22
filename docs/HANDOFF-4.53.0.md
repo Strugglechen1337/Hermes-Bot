@@ -1,5 +1,13 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.64.0 (Claude, 22.12.2026)
+
+„Gemerkt“ ist auf Wunsch des Nutzers entfernt: `BookmarksSheet`, `server/bookmarks.ts` samt Route `/api/pocket/bookmarks`, „Merken“ im Nachrichten-Menü, Lesezeichen-Treffer in der Suche und der Eintrag in der Heute-Suche. Vorher auf dem Server geprüft: Es gab keine gespeicherten Einträge, also auch kein Datenverlust. Ersatz ist „Anpinnen“ im Chat. Die Zentrale ist jetzt eine kurze Liste aus `UiRow` (Briefings, Aufgaben, Pakete, Ordner, Connectoren) statt eines Kachelrasters.
+
+Entschieden: Bildgenerator und abhakbare Listen bleiben, weil sie keinen festen Platz belegen. Der offene Punkt aus v4.63.0 ist damit erledigt.
+
+Geprüft mit Beispieldaten bei 375 px: alle fünf Einträge der Zentrale öffnen das richtige Ziel, Nachrichten-Menü ohne „Merken“, Anpinnen funktioniert.
+
 ## Nachtrag v4.63.0 (Claude, 22.12.2026)
 
 Oberfläche entschlackt, ohne dass eine Funktion wegfällt. Konto-Blatt: aus neun aufklappbaren Abschnitten plus Hintergrund-Zeile wurden sechs in den Gruppen Allgemein, Bots, Zugänge, App. `TodayOptions` ist aufgeteilt in `ViewOptions` (Ansicht inkl. Chat-Hintergrund) und `ModelOptions` (Modelle & Gedächtnis inkl. automatischer Zuweisung). „Chats erneuern“ vereint Auto-Übergabe und „Neuer Chat für alle Bots“, „Töne & Mitteilungen“ die beiden alten Abschnitte. Feed: eine Zeile Kategorien, Wünsche/Neu füllen/Neu laden hinter dem Regler-Knopf. Routinen: Liste zuerst, Modell-Marke nur bei Abweichung vom Bot-Modell, Empfehlungen als eine Zeile darunter; der Pausen-Hinweis steht jetzt im Blatt „Neue Routine“. Direktchat: `ChatLiveStatusBar` ist die einzige Aktivitätsanzeige und ersetzt beim Antworten die Zeile mit Modell und Schnell-Aktionen (gleiche Höhe, nichts springt); ihr Stopp-Knopf erscheint nur, wenn schon Text im Feld steht. Ohne Schnell-Aktionen liegt „Schnell-Aktion anlegen“ im Plus-Menü.

@@ -13,7 +13,7 @@ const execFileAsync = promisify(execFile);
 
 /**
  * Daily backup of what only lives in this app: the shared folder (without its trash) and the app data
- * (push registrations, preferences, bookmarks, reactions, saved pages). One .tgz per day, mode 0600 in a
+ * (push registrations, preferences, reactions, saved pages). One .tgz per day, mode 0600 in a
  * private folder, the newest 7 are kept. The Hermes chats themselves belong to Hermes and are not part of it.
  * Restore: `tar xzf <archive> -C <folder>` (see docs/INSTALL.md).
  */

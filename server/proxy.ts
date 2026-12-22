@@ -6,7 +6,6 @@ import type { ServerConfig } from "./config.js";
 import { appendAutonomousGuidance } from "../shared/botAutonomy.js";
 import { handlePocketBrowserDesktopRoute, handlePocketBrowserTextRoute } from "./browserDesktop.js";
 import { handlePocketChecklistsRoute } from "./checklists.js";
-import { handlePocketBookmarksRoute } from "./bookmarks.js";
 import { handlePocketFilesRoute } from "./sharedFiles.js";
 import { handlePocketGroupAvatarsRoute } from "./groupAvatars.js";
 import { handlePocketImageGenRoute } from "./imageGen.js";
@@ -971,10 +970,6 @@ export async function handleHermesHttpProxy(
 
   if (pathname === "/api/pocket/group-avatars") {
     return handlePocketGroupAvatarsRoute(req, res, config, parsedUrl);
-  }
-
-  if (pathname === "/api/pocket/bookmarks" || pathname.startsWith("/api/pocket/bookmarks/")) {
-    return handlePocketBookmarksRoute(req, res, config, pathname);
   }
 
   const method = (req.method || "GET").toUpperCase();

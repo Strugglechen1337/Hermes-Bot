@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.63.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.64.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,10 +22,11 @@
   </p>
 </div>
 
-## Neu in 4.62.0 & 4.63.0
+## Neu in 4.62.0 – 4.64.0
 
 - **Chats laufen wie ein Messenger (`4.62.0`):** Deine Nachricht erscheint sofort und bleibt an ihrem Platz, mehrere schnelle Nachrichten behalten ihre Reihenfolge, offline Geschriebenes geht raus, sobald die Verbindung zurück ist, eine verlorene Bestätigung führt nicht mehr zu doppeltem Senden, und eine Antwort läuft nach einem Verbindungsabbruch ohne Lücke weiter. Tippen bleibt auch in langen Chats flüssig. Das gilt auch für Gruppen.
 - **Ruhigere Oberfläche (`4.63.0`):** Statt zehn gibt es in den Konto-Einstellungen noch sechs aufklappbare Zeilen in klaren Gruppen. Der Feed beginnt mit einer Zeile Kategorien; Wünsche und „Neu füllen“ liegen hinter einem Knopf. Routinen zeigen zuerst die Liste. Im Chat sagt eine einzige, immer gleich hohe Zeile, was der Bot gerade tut, und es gibt nur noch einen Stopp-Knopf.
+- **„Gemerkt“ entfernt (`4.64.0`):** Wichtige Nachrichten pinnst du stattdessen im Chat an. Die Zentrale ist jetzt eine kurze Liste: Briefings, Aufgaben, Pakete, Ordner und Connectoren.
 
 ## Neu in 4.61.0
 
@@ -97,7 +98,7 @@
 
 ## Suche und Ansicht in 4.47.0
 
-- **Heute → Überall suchen** öffnet ab zwei Zeichen die Suche in Bots, Chats, Aufgaben, Routinen, Briefings, Lesezeichen und gemeinsamen Dateien. Treffer für Aufgaben und Routinen öffnen die gefilterte Ansicht.
+- **Heute → Überall suchen** öffnet ab zwei Zeichen die Suche in Bots, Chats, Aufgaben, Routinen, Briefings und gemeinsamen Dateien. Treffer für Aufgaben und Routinen öffnen die gefilterte Ansicht.
 - **Tagesbericht** zeigt Fehler sofort. Andere Meldungen und erledigte Aufgaben lassen sich aufklappen.
 - **Bots** zeigt offene Freigaben an. Auf einem Listeneintrag nach links wischen, um ihn anzuheften oder nach Bestätigung auszublenden. Zum Wiederherstellen im Konto die ausgeblendeten Bots einblenden.
 - **Konto → Startseite & Ansicht** bietet drei Schriftgrößen für Chatnachrichten, vier Akzentfarben und eine optionale Vorschau für lange Bot-Antworten. Die Auswahl gilt auf diesem Gerät.
@@ -170,7 +171,7 @@ Die Warteschlange behält Texte bis zur Bestätigung und wiederholt vorübergehe
 
 ### 💬 Mobiler Messenger &amp; Multi-Bot-Komfort
 - **Chef-Bot &amp; angepinnte Bots:** Markiere deinen Haupt-Koordinator (★ Chef-Badge) und Lieblings-Bots ganz oben – automatisch über alle Geräte synchronisiert.
-- **Split-Screen &amp; iPhone-Komfort:** Wischen vom linken Rand zum Zurückgehen, Pull-to-Refresh, automatische Entwürfe pro Bot, globale &amp; In-Chat-Suche, Antworten/Zitieren, Emoji-Reaktionen, Lesezeichen, 1-Tipp-Schnellaktionen und adaptiver 2-Spalten-Split-Screen für breite/faltbare Displays.
+- **Split-Screen &amp; iPhone-Komfort:** Wischen vom linken Rand zum Zurückgehen, Pull-to-Refresh, automatische Entwürfe pro Bot, globale &amp; In-Chat-Suche, Antworten/Zitieren, Emoji-Reaktionen, angepinnte Nachrichten, 1-Tipp-Schnellaktionen und adaptiver 2-Spalten-Split-Screen für breite/faltbare Displays.
 - **Live-Status auf einen Blick:** Atmende Avatar-Ringe zeigen sofort, was ein Bot gerade tut – **orange** für dich, **grün** für einen anderen Bot, **violett** für eine Routine – inklusive Live-Leiste mit aktuellem Arbeitsschritt.
 - **Gruppen-Chats &amp; Teamwork:** Multi-Bot-Gruppenräume, Übergabe-Karten zwischen Bots, ein **gemeinsamer Ordner** für dich und alle Bots, abhakbare **Checklisten** (`[CHECKLIST: ...]`), wischbare **Such- &amp; Angebotskarten** und eine **Paket-Übersicht** (`Pakete`).
 - **Inline-Medien, Videos &amp; Pinch-Zoom-PDFs:** Von Bots erzeugte Bilder (`MEDIA:/...`), Videos, Audio und Dateien laufen direkt im Chat – mit 1-Tipp-Kopieren, nativem iOS-Teilen, eigener **Medien-Galerie pro Bot** und scharfem Pinch-to-Zoom-PDF-Viewer.

@@ -4907,29 +4907,6 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   line-height: 1.4;
 }
 
-.search-field {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  min-height: 40px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-}
-
-.search-field input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 1rem;
-  outline: none;
-}
-
 .spinner {
   width: 22px;
   height: 22px;
@@ -6256,7 +6233,7 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   }
 }
 
-/* 2x3 Frosted Glass Hub Overlay */
+/* Hub: a short list of everything that has no tab of its own */
 .hub-backdrop {
   position: fixed;
   inset: 0;
@@ -6299,64 +6276,8 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   letter-spacing: -0.02em;
 }
 
-.hub-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.hub-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 14px;
-  border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(255, 255, 255, 0.045);
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
-}
-
-.hub-tile:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.16);
-}
-
-.hub-tile:active {
-  transform: scale(0.96);
-}
-
-.hub-tile-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 4px;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.hub-tile.tone-indigo .hub-tile-icon { color: #a5b4fc; background: rgba(99, 102, 241, 0.18); }
-.hub-tile.tone-amber .hub-tile-icon { color: #fcd34d; background: rgba(245, 158, 11, 0.18); }
-.hub-tile.tone-emerald .hub-tile-icon { color: #6ee7b7; background: rgba(16, 185, 129, 0.18); }
-.hub-tile.tone-rose .hub-tile-icon { color: #fda4af; background: rgba(244, 63, 94, 0.18); }
-.hub-tile.tone-sky .hub-tile-icon { color: #7dd3fc; background: rgba(14, 165, 233, 0.18); }
-.hub-tile.tone-violet .hub-tile-icon { color: #c4b5fd; background: rgba(139, 92, 246, 0.18); }
-
-.hub-tile-label {
-  font-size: 0.92rem;
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-.hub-tile-sub {
-  font-size: 0.74rem;
-  color: var(--text-muted);
-}
+.hub-panel .ui-group { border: 0; background: rgba(255, 255, 255, 0.045); }
+.hub-panel .ui-row-icon { color: var(--accent); }
 
 /* v4.53.0: hand-off card with status per target */
 .handoff-card { padding: 8px 12px; }
