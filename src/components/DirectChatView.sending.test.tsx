@@ -168,6 +168,27 @@ describe("sending like a messenger", () => {
     expect(screen.queryByText(/Verlauf lässt sich gerade nicht laden/)).toBeNull();
   }, 12_000);
 
+  it("fetches a chat that failed to load even while the bot is still writing", async () => {
+    let broken = true;
+    const working = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) =>
+      broken && String(input).includes("/messages") ? new Response("{}", { status: 500 }) : working(input)
+    ));
+    ws.answers.set("session.resume", () => ({
+      session_id: "s1", running: true, execution_generation: 4, inflight: { assistant: "Schon geschrieben", streaming: true },
+    }));
+    render(view("connected"));
+    await until(() => expect(screen.getByText(/Verlauf lässt sich gerade nicht laden/)).toBeInTheDocument());
+    expect(bubbles()).toEqual(["Schon geschrieben"]);
+    act(() => ws.emit("message.delta", { text: " und weiter" }));
+    broken = false;
+    act(() => void window.dispatchEvent(new Event("hp:chat-sync"))); // what the regular check does every few seconds
+    await waitFor(() => expect(bubbles()).toEqual(["Alt", "Schon geschrieben und weiter"]), { timeout: 1500 });
+    expect(screen.queryByText(/Verlauf lässt sich gerade nicht laden/)).toBeNull();
+    act(() => ws.emit("message.complete", { text: "Schon geschrieben und weiter bis zum Ende" }));
+    await until(() => expect(bubbles()).toEqual(["Alt", "Schon geschrieben und weiter bis zum Ende"]));
+  });
+
   it("waits before it tries again when Hermes refuses to open the chat", async () => {
     ws.answers.set("session.resume", () => { throw new Error("runtime_retired"); });
     render(view("connected"));

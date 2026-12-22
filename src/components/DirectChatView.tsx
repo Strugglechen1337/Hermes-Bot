@@ -1306,7 +1306,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       }
       const sid = activeSessionRef.current;
       if (!sid) return;
-      if (isStreamingRef.current && !forceEvenIfStreaming) return;
+      if (isStreamingRef.current && !forceEvenIfStreaming && !historyFailedRef.current) return;
       // Do not bump syncGenRef yet for `onlyIfChanged` polls: an unchanged stamp must not
       // abort an in-flight forced refresh.
       const capturedGen = onlyIfChanged ? syncGenRef.current : ++syncGenRef.current;
@@ -1694,12 +1694,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               : await fetchSessionMessages(resolvedSid, profile.name).catch(() => null);
           if (historyLoadSeqRef.current !== seq) return;
           if (!loaded) {
-            // Only the stored messages are missing. The chat counts as open, or it would start loading again at once.
+            // Only the stored messages are missing. The chat still counts as open, or it would start loading again
+            // at once; it shows what the bot is writing, and the regular sync fetches the rest.
             historyFailedRef.current = true;
             lastChatStampRef.current = null;
-            applySnapshotState(snapshot, resolvedSid);
             setChatError("Der Verlauf lässt sich gerade nicht laden. Die App versucht es von selbst weiter.");
-            return;
           }
           const inflight = snapshot?.inflight?.assistant;
           const live = inflight ? { text: inflight, done: false } : await fetchLiveAnswer(snapshot ?? {}, resolvedSid);
@@ -1710,12 +1709,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           flushDeltasRef.current();
           applyLoadedHistory((prev) => {
             const own = ownRows(prev);
-            const stored = sameAsShown ? keepOlderMessages(prev, loaded) : loaded;
             const withLive = running && live?.text ? restoreLiveAnswer(own, live.text) : own;
+            if (!loaded) return withLive;
+            const stored = sameAsShown ? keepOlderMessages(prev, loaded) : loaded;
             return mergeLiveTail(withLive, stored, { sessionId: resolvedSid, streaming: running, sending: sendingRef.current });
           }, sameAsShown);
           onRegisterSession?.(profile.name, resolvedSid);
-          onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
+          if (loaded) onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
           applySnapshotState({ ...snapshot, running, inflight: null }, resolvedSid);
           void refreshAccountUsage(resolvedSid);
         } else {

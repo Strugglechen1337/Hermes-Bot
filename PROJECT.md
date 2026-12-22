@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.65.2**
+Current Status: **v4.65.3**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.65.3** Follow-up to 4.65.2: a chat whose stored messages fail to load while the bot is writing now shows the text written so far, and the regular sync keeps fetching the history during the answer instead of waiting for its end.
 
 - **v4.65.2** Feed: back arrow (and another tap on the Feed tab, `homeSignal`) leads from favourites or a category to all cards. Fixes from a review of 4.61.0–4.65.0: a chat whose stored messages cannot be loaded no longer reloads in a loop (it counts as attached, the regular sync fetches them; a refused attach waits 5 s), replayed answer pieces get unique keys (`freshKey` in `liveTurn.ts`), favourites no longer take room from new feed cards, feed verdicts are saved per card with keepalive and a 15 s limit and survive leaving the feed, a failed feed load is shown as such, the card no longer sticks to the mouse, group messages on their way have no delete button, and the routine filter stays visible while active.
 

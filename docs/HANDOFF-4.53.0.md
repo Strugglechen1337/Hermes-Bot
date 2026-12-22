@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.65.3 (Claude, 22.12.2026)
+
+**Nachbesserung zu 4.65.2 (Chat):** Lädt der gespeicherte Verlauf nicht, während der Bot gerade schreibt, zeigt der Chat jetzt trotzdem den bisher geschriebenen Text. Der normale Abgleich holt den Verlauf auch während der Antwort nach (`historyFailedRef` in `syncLatestMessages`); vorher pausierte er nach den ersten Sekunden bis zum Ende der Antwort. Ein Test deckt beides ab.
+
 ## Nachtrag v4.65.2 (Claude, 22.12.2026)
 
 **Zurück im Feed:** Aus Favoriten, „Drin gelassen“ oder einer Kategorie führt ein Pfeil oben links zurück zu allen Karten, ebenso ein weiterer Tipp auf den Feed-Reiter (`homeSignal` von `App.tsx` an `FeedView`).
