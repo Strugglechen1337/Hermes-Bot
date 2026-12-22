@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.66.1**
+Current Status: **v4.67.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.67.0** Folded iPhone Duo in portrait (`side-rail`): the main navigation stands vertically in the free part of the right strip, below the clock (from 168 px), instead of floating at the bottom; `.main-scroll` gets the room at the bottom. CSS only, other screens unchanged. The chat has no navigation bar and still leaves the strip empty.
 
 - **v4.66.1** Sheets on a folded iPhone Duo (466×678 pt, 84 pt reserved at the right only): `lib/sideRail.ts` sets the class `side-rail` when just one side is reserved; in portrait the sheets then use the full width, grabber and title are sticky and end below the clock, and only a sheet that reaches up to the clock (`beside-clock`, measured in `Sheet.tsx`) keeps its title clear of it. Other phones and landscape are unchanged.
 

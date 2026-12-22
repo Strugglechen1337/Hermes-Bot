@@ -1,5 +1,13 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.67.0 (Claude, 22.12.2026)
+
+**Leiste unter der Uhr (zugeklapptes iPhone Duo, Hochformat):** Heute, Bots, Feed, Gruppen und Routinen stehen bei `side-rail` senkrecht im rechten Streifen, ab 168 px von oben (`RAIL_CLOCK_BOTTOM_PX` plus etwas Abstand), statt unten zu schweben. Die Seiten bekommen dafür den Platz unten. Nur CSS am Ende von `app.css`; andere Bildschirme sind unverändert.
+
+**Noch nicht umgestellt:** Der Chat zeigt keine Leiste und lässt den Streifen rechts weiter frei.
+
+**Geprüft:** alle fünf Hauptseiten mit nachgebildeten Maßen (466 × 678 und 466 × 540), Leiste bei Tastatur ausgeblendet, Gegenprobe 375 × 812. **Nicht geprüft:** echtes Gerät.
+
 ## Nachtrag v4.66.1 (Claude, 22.12.2026)
 
 **Fenster auf dem zugeklappten iPhone Duo:** Das Gerät meldet rechts 84 pt über die ganze Höhe als belegt (466 × 678 pt), tatsächlich sitzen dort nur Kamera, Uhr und Akku bis etwa 156 pt von oben. `src/lib/sideRail.ts` setzt die Klasse `side-rail`, wenn nur eine Seite reserviert ist (im Querformat normaler iPhones sind es beide). Im Hochformat nutzen Fenster dann die volle Breite; Griff und Titelzeile bleiben beim Scrollen stehen und enden unterhalb der Uhr, damit nichts darunter durchläuft. Nur wenn ein Fenster bis zur Uhr reicht (`beside-clock`, gemessen in `Sheet.tsx`), hält die Titelzeile Abstand. Andere Handys und Querformat sind unverändert.

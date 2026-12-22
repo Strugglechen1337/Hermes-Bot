@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.66.1-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.67.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,7 @@
   </p>
 </div>
 
-## Neu in 4.62.0 – 4.66.1
+## Neu in 4.62.0 – 4.67.0
 
 - **Chats laufen wie ein Messenger (`4.62.0`):** Deine Nachricht erscheint sofort und bleibt an ihrem Platz, mehrere schnelle Nachrichten behalten ihre Reihenfolge, offline Geschriebenes geht raus, sobald die Verbindung zurück ist, eine verlorene Bestätigung führt nicht mehr zu doppeltem Senden, und eine Antwort läuft nach einem Verbindungsabbruch ohne Lücke weiter. Tippen bleibt auch in langen Chats flüssig. Das gilt auch für Gruppen.
 - **Ruhigere Oberfläche (`4.63.0`):** Statt zehn gibt es in den Konto-Einstellungen noch sechs aufklappbare Zeilen in klaren Gruppen. Der Feed beginnt mit einer Zeile Kategorien; Wünsche und „Neu füllen“ liegen hinter einem Knopf. Routinen zeigen zuerst die Liste. Im Chat sagt eine einzige, immer gleich hohe Zeile, was der Bot gerade tut, und es gibt nur noch einen Stopp-Knopf.
@@ -32,6 +32,7 @@
 - **Zurück aus den Favoriten und neun Fehler behoben (`4.65.2`, `4.65.3`):** Ein Pfeil oben links oder ein weiterer Tipp auf „Feed“ führt zurück zu allen Karten. Gewischtes bleibt gespeichert, auch wenn du sofort weitergehst oder eine Anfrage hängt, der Feed sagt, wenn er nicht geladen werden konnte, und nach einem Verbindungsabbruch erscheinen keine Antwortteile mehr doppelt.
 - **Bildern beim Entstehen zusehen (`4.66.0`):** Während die KI Profilbilder oder Hintergründe erzeugt, füllt sich ein Balken, und in den leeren Feldern wabert Licht. Jedes Bild erscheint, sobald es fertig ist, und lässt sich sofort übernehmen.
 - **Volle Breite auf dem zugeklappten iPhone Duo (`4.66.1`):** Fenster lassen rechts keinen leeren Streifen mehr frei; nur die Titelzeile neben der Uhr hält Abstand und bleibt beim Scrollen stehen.
+- **Leiste unter der Uhr auf dem zugeklappten iPhone Duo (`4.67.0`):** Heute, Bots, Feed, Gruppen und Routinen stehen senkrecht im Streifen rechts; unten ist mehr Platz für den Inhalt.
 
 ## Neu in 4.61.0
 
