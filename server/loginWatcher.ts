@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { WebSocket } from "ws";
-import { dispatchPushNotification, getPushDataDir } from "./push.js";
+import { dispatchPushNotification, getPushBlockReason, getPushDataDir } from "./push.js";
 
 /**
  * Login watcher: checks every few hours whether a shop login in a bot's persistent browser is
@@ -161,9 +161,11 @@ export async function runLoginWatchOnce(
         result.state === "missing"
           ? `${spec.label}: Die Anmeldung ist weg. Bitte im Browser neu anmelden, bevor eingekauft wird.`
           : `${spec.label}: Die Anmeldung läuft in ${result.days ?? 0} Tag(en) ab. Melde dich bei Gelegenheit neu an.`;
-      await push({ title: "Anmeldung prüfen", body, bot: spec.bot, tag: `login-${spec.label}` }).catch(
-        () => undefined
-      );
+      if (!getPushBlockReason(spec.bot || "")) {
+        await push({ title: "Anmeldung prüfen", body, bot: spec.bot, tag: `login-${spec.label}` }).catch(
+          () => undefined
+        );
+      }
       state[key] = { state: result.state, notifiedAt: now() };
     } else if (result.state === "ok") {
       state[key] = { state: "ok", notifiedAt: prev?.notifiedAt ?? 0 };

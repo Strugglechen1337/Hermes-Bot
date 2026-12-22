@@ -554,6 +554,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [sending, setSending] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const createdBlobUrlsRef = useRef<Set<string>>(new Set());
+  const inFlightAttachmentsRef = useRef<typeof attachments>([]);
 
   useEffect(() => {
     saveGroupDraft(room.room_id, input);
@@ -656,7 +657,11 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   }, [stopDictation]);
 
   useEffect(() => {
-    pruneUnusedBlobUrls(createdBlobUrlsRef.current, attachments, []);
+    const keepAttachments =
+      inFlightAttachmentsRef.current.length > 0
+        ? [...attachments, ...inFlightAttachmentsRef.current]
+        : attachments;
+    pruneUnusedBlobUrls(createdBlobUrlsRef.current, keepAttachments, []);
   }, [attachments]);
 
   function handleAddFiles(fileList: FileList | File[] | null) {
@@ -891,7 +896,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
 
   const syncRoom = useCallback(
     async (incremental = false) => {
-      if (wsState !== "connected") return;
+      if (hermesWs.getState() !== "connected") return;
       if (incremental && syncInFlightRef.current) return;
       syncInFlightRef.current = true;
       const targetRoomId = room.room_id;
@@ -1058,6 +1063,9 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     const pendingFiles = attachments;
     if ((!rawText && pendingFiles.length === 0) || wsState !== "connected") return;
     const previousReply = replyTo;
+    if (pendingFiles.length > 0) {
+      inFlightAttachmentsRef.current = pendingFiles;
+    }
     setSending(true);
     setError(null);
     setInput("");
@@ -1067,7 +1075,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     if (textareaRef.current) {
       textareaRef.current.value = "";
     }
-    window.setTimeout(() => {
+    const clearGuardTimer = window.setTimeout(() => {
       setInput((cur) => (cur.trim() === rawText ? "" : cur));
     }, 90);
     try {
@@ -1095,12 +1103,15 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           thread_id: room.room_id,
         },
       });
+      inFlightAttachmentsRef.current = [];
       await syncRoom(true);
     } catch (err) {
+      window.clearTimeout(clearGuardTimer);
       setUploadingAttachments(false);
       const unconfirmed = err instanceof UnconfirmedSubmission;
       setInput(rawText);
       if (pendingFiles.length > 0) setAttachments(pendingFiles);
+      inFlightAttachmentsRef.current = [];
       if (previousReply) setReplyTo(previousReply);
       setError(
         unconfirmed
@@ -1109,7 +1120,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
             ? err.message
             : "Gruppennachricht fehlgeschlagen."
       );
-      if (unconfirmed && wsState === "connected") {
+      if (unconfirmed && hermesWs.getState() === "connected") {
         void syncRoom(true);
       }
     } finally {

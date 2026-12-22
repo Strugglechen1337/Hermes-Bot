@@ -370,7 +370,7 @@ export function buildSmartOptimizationDiff(
 ): BotModelUpgrade[] {
   const diffs: BotModelUpgrade[] = [];
   for (const prof of profiles) {
-    if (prof.provider && !isOpenAiFamilyBot(prof)) continue;
+    if ((prof.provider || prof.model) && !isOpenAiFamilyBot(prof)) continue;
     const rec = recommendGptModelForBot(prof, providers, strategy);
     if (!rec) continue;
     const current = (prof.model || "").trim();

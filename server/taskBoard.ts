@@ -41,8 +41,9 @@ export function boardTransaction(
     return { status: 409, body: current };
   const preserved = existing.filter(hidden);
   const reserved = new Set(preserved.map((t) => t.id));
-  if (update.items.some((t) => hidden(t) || reserved.has(t.id)))
-    return { status: 403, body: { error: "private_profile" } };
+  const blocked = update.items.filter((t) => hidden(t) || reserved.has(t.id));
+  if (blocked.length > 0)
+    return { status: 403, body: { error: "private_profile", ids: blocked.map((t) => t.id) } };
   const next = [...update.items, ...preserved];
   const json = JSON.stringify(next);
   if (next.length > 500 || Buffer.byteLength(json) > maxBytes)

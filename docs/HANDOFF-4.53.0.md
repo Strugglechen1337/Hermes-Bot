@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.60.2 (Claude, 22.12.2026)
+
+Bugfix-Runde 1 aus docs/HANDOFF-4.60.2-bugfixes.md: Chat, Anhänge, Reconnect und Server-Stabilität. Von Antigravity begonnen, danach geprüft und korrigiert. Im übernommenen Stand geändert: Beim Aufwachen wird eine laufende Antwort behalten, aber nie doppelt gezeigt (keepStreamingAnswer); nach einem Reconnect bleiben nur Abfragen stehen, die über die aktuelle Verbindung noch beantwortet werden können (liveRequestIdsRef); wird ein Bot privat, meldet das Board die betroffenen Aufgaben-IDs, und alle anderen lokalen Änderungen bleiben erhalten; alte Pins werden auf den neuen Schlüssel umgestellt. Fester Serverpfad und Ortsangaben sind aus dem Feed-Auftrag entfernt (sie stehen aber noch in der Git-Historie). Offen: Runde 2 und 3 derselben Datei.
+
 ## Nachtrag v4.59.2 (Claude, 22.12.2026)
 
 **Morgenbriefing:** Hermes reicht das Ergebnis einer Routine als eigene Nachricht (`[Cronjob "…" output — …]`) an den Bot weiter. Enthielt sie eine Seite, stand der ganze Rohtext bis zur Antwort des Bots (2 bis 16 Sekunden) im Chat. Jetzt bleibt er verborgen (`src/lib/routineHandover.ts`) und erscheint nur, wenn die Seite sonst verloren ginge, der Bot einen Fehler meldet oder nach 5 Minuten keine Antwort da ist. Halbfertige Karten-Kürzel bleiben beim Mitlesen ebenfalls weg, und die Vorschau in der Botliste überspringt Rohtexte.

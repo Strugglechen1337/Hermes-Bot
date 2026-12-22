@@ -106,3 +106,23 @@ it("keeps typing while a save is in flight", async () => {
   await syncBoard();
   expect(readItems()[0].result).toBe("second");
 });
+it("lets go of tasks of a bot that became private and keeps every other local change", async () => {
+  vi.useFakeTimers();
+  const secret = { ...task, id: "secret", bot: "beta" };
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ account, revision: "v1", items: [task, secret] }))
+    .mockResolvedValueOnce(
+      Response.json({ account, error: "private_profile", ids: ["secret"] }, { status: 403 }),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  configureBoard(user);
+  toggleBoard(["alpha", "beta"]);
+  await syncBoard();
+  writeItems([{ ...task, title: "Changed" }, secret, { ...task, id: "new" }]);
+  await syncBoard();
+  expect(readItems().map((t) => [t.id, t.title])).toEqual([
+    ["one", "Changed"],
+    ["new", "Report"],
+  ]);
+});

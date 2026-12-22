@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.60.1**
+Current Status: **v4.60.2**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.60.2** bug-fix round 1 (chat, reconnect, server stability): open 2FA/approval requests survive a reconnect and are replayed once, a refresh no longer drops or doubles a streaming answer, picture previews survive a failed send, pins can be found again (old pins are migrated), reactions keep their saved id, a second chat rotation on one day no longer fails on the unique title, upload errors cannot crash the server, liked feed cards are never pruned, the model optimiser leaves non-OpenAI bots alone, and the task board keeps local changes when a bot becomes private.
 
 - **v4.60.1** fixes unreliable iOS/Desktop Web Push delivery: `public/sw.js` now always calls `showNotification()` on every `push` event (removing the v4.49.0 `hasVisibleWindow` early-return that violated Apple WebKit's 3-strike `userVisibleOnly` revocation rule and silently dropped pushes when iOS PWAs reported stale `visibilityState === "visible"`), adds a `pushsubscriptionchange` handler, `server/push.ts` dispatches with `urgency: "high"` and 24h `TTL` while only suppressing ordinary pushes on foreground desktop (never Test-Push or approvals) and tightening stale mobile presence TTL to 25 s (with mobile background-notify clearing stale foreground), and `src/lib/pushClient.ts` adds `syncPushSubscription()` on login to refresh `/sw.js` and auto-heal revoked iOS subscriptions unless explicitly disabled on that device.
 

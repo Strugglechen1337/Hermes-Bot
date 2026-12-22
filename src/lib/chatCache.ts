@@ -190,7 +190,9 @@ export function areMessageListsEquivalent(
       Boolean(ma.streaming) !== Boolean(mb.streaming) ||
       (ma.error || "") !== (mb.error || "") ||
       (ma.attachments?.length ?? 0) !== (mb.attachments?.length ?? 0) ||
-      handoffSignature(ma) !== handoffSignature(mb)
+      handoffSignature(ma) !== handoffSignature(mb) ||
+      (typeof mb.id === "number" && ma.id !== mb.id) ||
+      (typeof mb.row_id === "number" && ma.row_id !== mb.row_id)
     ) {
       return false;
     }

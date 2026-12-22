@@ -496,7 +496,7 @@ export function attachHermesWsBridge(
           const outBinary = slim ? false : isBinary;
           if (client && client.readyState === WebSocket.OPEN) {
             client.send(out, { binary: outBinary });
-          } else if (!client && !isServerRequest && bridge.buffered.length < MAX_BUFFERED_FRAMES) {
+          } else if (!client && !isServerRequest && !isInteractiveEvent && bridge.buffered.length < MAX_BUFFERED_FRAMES) {
             // Held while the app is in the background: keep events for the reconnect.
             bridge.buffered.push({ data: typeof out === "string" ? Buffer.from(out, "utf8") : out, isBinary: outBinary });
           }

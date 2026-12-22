@@ -52,13 +52,18 @@ export function resolveBrowserDesktop(
   if (!clean || !SAFE_PROFILE_NAME_RE.test(clean)) return { available: false };
   const hermesHome = opts.hermesHome || process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
   try {
-    const file = path.join(hermesHome, "profiles", clean, "config.yaml");
+    const file =
+      clean === "default"
+        ? path.join(hermesHome, "config.yaml")
+        : path.join(hermesHome, "profiles", clean, "config.yaml");
     if (!fs.existsSync(file)) return { available: false };
     const cdpPort = parseBrowserCdpPort(fs.readFileSync(file, "utf8"));
     if (cdpPort === null) return { available: false };
-    const entry = deskMap()[String(cdpPort)];
-    // A private bot never shows a shared browser, only its very own one.
-    if (opts.isPrivate && entry?.owner !== clean) return { available: false };
+    const entry = Object.hasOwn(deskMap(), String(cdpPort)) ? deskMap()[String(cdpPort)] : undefined;
+    // A private bot never shows a shared browser, and owned browsers are only shown to their owner.
+    if ((opts.isPrivate && entry?.owner !== clean) || (entry?.owner && entry.owner !== clean)) {
+      return { available: false };
+    }
     return entry
       ? { available: true, id: String(cdpPort), path: `/desk/${cdpPort}/`, label: entry.label }
       : { available: false };
@@ -306,7 +311,7 @@ export async function handlePocketBrowserDesktopRoute(
   const botsParam = parsedUrl.searchParams.get("bots");
   if (botsParam !== null) {
     const names = botsParam.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 60);
-    const bots = names.filter((name) => resolveBrowserDesktop(name, { isPrivate: isPrivate(name) }).available);
+    const bots = names.filter((name) => !isPrivate(name) && resolveBrowserDesktop(name, { isPrivate: false }).available);
     sendJson(res, 200, { ok: true, bots });
     return true;
   }

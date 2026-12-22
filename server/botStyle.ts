@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { ServerConfig } from "./config.js";
-import { verifyHermesSession } from "./push.js";
+import { isBotPrivateOnServer, verifyHermesSession } from "./push.js";
 import { isSameOriginRequest } from "./security.js";
 
 /**
@@ -192,6 +192,10 @@ export function setStyleForAll(
   const changed: string[] = [];
   const skipped: string[] = [];
   for (const name of names) {
+    if (name !== "default" && isBotPrivateOnServer(name)) {
+      skipped.push(name);
+      continue;
+    }
     const res = setBotStyle(name, rawStyle, { hermesHome: home });
     if (!res.ok) skipped.push(name);
     else if (res.changed) changed.push(name);
@@ -214,7 +218,10 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
     chunks.push(buf);
   }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+    const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }

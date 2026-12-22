@@ -320,9 +320,14 @@ export async function rotateCanonicalChatTitle(
   const dbPath = dbPathForProfile(hermesHome, profile);
   if (!fs.existsSync(dbPath)) return false;
 
+  const shortSuffix = sqlQuote(` · ${newSessionId.slice(-6)}`);
   const sql =
     "BEGIN IMMEDIATE; " +
-    `UPDATE sessions SET title = ${sqlQuote(safeArchive)} WHERE title = ${sqlQuote(canonicalTitle)} AND id <> ${sqlQuote(newSessionId)} AND EXISTS (SELECT 1 FROM sessions WHERE id = ${sqlQuote(newSessionId)}); ` +
+    `UPDATE sessions SET title = CASE ` +
+    `WHEN NOT EXISTS (SELECT 1 FROM sessions s2 WHERE s2.title = ${sqlQuote(safeArchive)}) THEN ${sqlQuote(safeArchive)} ` +
+    `WHEN NOT EXISTS (SELECT 1 FROM sessions s2 WHERE s2.title = ${sqlQuote(safeArchive)} || ' · ' || substr(sessions.id, -6)) THEN ${sqlQuote(safeArchive)} || ' · ' || substr(sessions.id, -6) ` +
+    `ELSE ${sqlQuote(safeArchive)} || ' · ' || substr(sessions.id, -12) || ${shortSuffix} END ` +
+    `WHERE title = ${sqlQuote(canonicalTitle)} AND id <> ${sqlQuote(newSessionId)} AND EXISTS (SELECT 1 FROM sessions WHERE id = ${sqlQuote(newSessionId)}); ` +
     `UPDATE sessions SET title = ${sqlQuote(canonicalTitle)} WHERE id = ${sqlQuote(newSessionId)}; ` +
     "SELECT changes(); " +
     "COMMIT;";
@@ -389,10 +394,13 @@ export async function handlePocketBotChatRoute(
     const profile = typeof body?.profile === "string" ? body.profile.trim() : "";
     const sessionId = typeof body?.sessionId === "string" ? body.sessionId.trim() : "";
     const title = typeof body?.title === "string" && body.title.trim() ? body.title.trim() : "Bot Chat";
+    const now = new Date();
+    const datePart = now.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+    const timePart = now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     const archiveTitle =
       typeof body?.archiveTitle === "string" && body.archiveTitle.trim()
         ? body.archiveTitle.trim()
-        : `Archiv · ${title} (${new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })})`;
+        : `Archiv · ${title} (${datePart} ${timePart})`;
     const ok = await rotateCanonicalChatTitle(profile, title, sessionId, archiveTitle);
     send(ok ? 200 : 400, ok ? { ok: true, profile, sessionId, title } : { error: "rotate_failed" });
     return true;

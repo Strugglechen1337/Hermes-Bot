@@ -777,17 +777,24 @@ const AudioMediaPlayer: React.FC<{
         ref={audioRef}
         preload="none"
         playsInline
+        onPlay={acquireSession}
         onLoadedMetadata={(e) => {
+          if (!blobUrlRef.current) return;
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setDuration(d);
         }}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          if (blobUrlRef.current) setCurrentTime(e.currentTarget.currentTime);
+        }}
         onEnded={() => {
+          // The silent clip that unlocks iOS audio ends at once: the real file still needs the audio session.
+          if (!blobUrlRef.current) return;
           setPlaying(false);
           setCurrentTime(0);
           releaseSession();
         }}
         onPause={() => {
+          if (!blobUrlRef.current) return;
           setPlaying(false);
           releaseSession();
         }}

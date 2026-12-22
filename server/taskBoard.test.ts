@@ -31,6 +31,9 @@ it("separates users and preserves private tasks across public changes", () => {
       boardTransaction(dir, "one", hide, { ...visible, items: [task] }).status,
     ).toBe(403);
     expect(
+      boardTransaction(dir, "one", hide, { ...visible, items: [task] }).body,
+    ).toEqual({ error: "private_profile", ids: ["a"] });
+    expect(
       boardTransaction(dir, "one", hide, {
         ...visible,
         items: [{ ...task, id: "b", bot: "alpha" }],

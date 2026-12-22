@@ -82,7 +82,7 @@ import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
 import { isContextCompactionMessage, isInternalBotNoiseMessage } from "../lib/unreadStore";
 import { repeatedPackageCards } from "../lib/packageDedupe";
-import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
+import { keepOlderMessages, keepStreamingAnswer, olderThanShown, settleStreamingAnswer } from "../lib/olderMessages";
 import { buildReactionNotice, mapBotReactionsToMessageIndices } from "../lib/reactionNotice";
 import { areMessageListsEquivalent, computeStableMessageKeys, createHistoryWindow, loadCachedChat, saveCachedChat } from "../lib/chatCache";
 import { consumePrefetchedChat } from "../lib/chatPrefetch";
@@ -98,6 +98,7 @@ import {
   matchesChatQuickFilter,
 
   savePinnedMessages,
+  migratePinKeys,
   togglePinnedMessageList,
   type ChatQuickFilter,
   type PinnedChatMessage,
@@ -479,8 +480,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   useEffect(() => {
     if (!draftPrefill || draftPrefill.botName !== profile.name) return;
     boardDraft.current=draftPrefill.taskId ? {text:draftPrefill.text,id:draftPrefill.taskId} : null;
-    setInput(draftPrefill.text);
-    if (draftPrefill.autoSend) pendingAutoSendRef.current = draftPrefill.text;
+    if (draftPrefill.autoSend) {
+      pendingAutoSendRef.current = draftPrefill.text;
+    } else {
+      setInput(draftPrefill.text);
+    }
     onConsumeDraftPrefill?.();
     requestAnimationFrame(() => {
       if (textareaRef.current) {
@@ -511,6 +515,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   // stamp of the history last downloaded by the background sync (see syncLatestMessages)
   const lastChatStampRef = useRef<{ sid: string; stamp: string } | null>(null);
   const attachedOnWsRef = useRef<boolean>(false);
+  /** Open Hermes requests that arrived on the current connection; only these can still be answered. */
+  const liveRequestIdsRef = useRef<Set<string>>(new Set());
   const execGenerationRef = useRef<number>(0);
   const sessionLoadGenRef = useRef<number>(0);
   const loadingChatRef = useRef<boolean>(true);
@@ -542,6 +548,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const sentAt = useRef<{session:string; start:number; id:string} | null>(null);
   const [contextMsg, setContextMsg] = useState<{
     msgKey: string;
+    pinKey: string;
     author: string;
     text: string;
     role: string;
@@ -686,7 +693,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   }, []);
 
   const startLongPress = useCallback(
-    (e: React.TouchEvent, msgKey: string, author: string, text: string, role: string) => {
+    (e: React.TouchEvent, msgKey: string, pinKey: string, author: string, text: string, role: string) => {
       if (e.touches.length !== 1 || !text.trim()) return;
       cancelLongPress();
       const t = e.touches[0];
@@ -699,7 +706,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         } catch {
           // ignore
         }
-        setContextMsg({ msgKey, author, text, role });
+        setContextMsg({ msgKey, pinKey, author, text, role });
       }, 420);
     },
     [cancelLongPress]
@@ -849,6 +856,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     setChatQuickFilter("all");
   }, [profile.name, activeSessionId, isPrivateBot]);
 
+  // Pins set before v4.60.2 were stored under the message id: move them to the key the chat looks them up by.
+  useEffect(() => {
+    const migrated = migratePinKeys(pinnedMessages, messages, stableMessageKeys);
+    if (migrated === pinnedMessages) return;
+    setPinnedMessages(migrated);
+    savePinnedMessages(profile.name, activeSessionRef.current, migrated, isPrivateBot);
+  }, [isPrivateBot, messages, pinnedMessages, profile.name, stableMessageKeys]);
+
   const handleTogglePinMessage = useCallback(
     (msgKey: string, text: string, author: string) => {
       setPinnedMessages((prev) => {
@@ -913,6 +928,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const historyLoadSeqRef = useRef(0);
   const olderServerOffsetRef = useRef<{ sid: string; offset: number }>({ sid: "", offset: 0 });
   const createdBlobUrlsRef = useRef<Set<string>>(new Set());
+  const inFlightAttachmentsRef = useRef<typeof attachments>([]);
   const activeModelOverrideRef = useRef(activeModelOverride);
   activeModelOverrideRef.current = activeModelOverride;
 
@@ -949,7 +965,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   // Free unreferenced camera/photo preview blobs as soon as persisted history replaces the optimistic bubble
   useEffect(() => {
-    pruneUnusedBlobUrls(createdBlobUrlsRef.current, attachments, messages);
+    const keepAttachments =
+      inFlightAttachmentsRef.current.length > 0
+        ? [...attachments, ...inFlightAttachmentsRef.current]
+        : attachments;
+    pruneUnusedBlobUrls(createdBlobUrlsRef.current, keepAttachments, messages);
   }, [attachments, messages]);
 
   const handleToggleVoice = useCallback(async () => {
@@ -1271,7 +1291,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           if (fresh.length === 0) return;
           applyLoadedHistory((prev) => {
             // messages loaded further back ("Ältere laden") are not in the newest page: keep them in front
-            return keepOlderMessages(prev, fresh);
+            const merged = keepOlderMessages(prev, fresh);
+            return isStreamingRef.current ? keepStreamingAnswer(prev, merged) : merged;
           }, true);
           if (forceEvenIfStreaming && isStreamingRef.current) {
             // Re-check live running state after standby so a frozen iOS WebSocket
@@ -1283,9 +1304,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   { session_id: sid, profile: profile.name }
                 )
                 .then((snap) => {
-                  if (activeSessionRef.current === sid) {
-                    setIsStreaming(Boolean(snap?.running || snap?.inflight?.streaming));
-                  }
+                  if (activeSessionRef.current !== sid) return;
+                  const running = Boolean(snap?.running || snap?.inflight?.streaming);
+                  setIsStreaming(running);
+                  // Nothing is being written any more: a kept partial answer must not look unfinished forever.
+                  if (!running) setMessages(settleStreamingAnswer);
                 })
                 .catch(() => {
                   if (activeSessionRef.current === sid) setIsStreaming(false);
@@ -1466,6 +1489,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     };
   }, [profile.name]);
 
+  const isLiveRequest = (id: unknown) => id !== undefined && id !== null && liveRequestIdsRef.current.has(String(id));
+  const keepOnlyLiveRequests = () => {
+    setPendingApproval((cur) => (isLiveRequest(cur?.server_request_id) ? cur : null));
+    setPendingClarify((cur) => (isLiveRequest(cur?.id) ? cur : null));
+    setPendingSecret((cur) => (isLiveRequest(cur?.id) ? cur : null));
+  };
+
   const loadSessionHistory = useCallback(
     async (sessionId: string, titleHint?: string | null) => {
       const seq = ++historyLoadSeqRef.current;
@@ -1478,6 +1508,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         isNearBottomRef.current = true;
         expandScrollRef.current = null;
       }
+      const isSameActiveSession = Boolean(activeSessionRef.current && activeSessionRef.current === sessionId);
       setLoadingChat(true);
       setChatError(null);
       setActiveSessionId(sessionId);
@@ -1486,10 +1517,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       setLiveStatus(null);
       setActiveTool(null);
       setLivePage(null);
-      setPendingApproval(null);
-      setPendingConnection(null);
-      setPendingClarify(null);
-      setPendingSecret(null);
+      if (isSameActiveSession) {
+        // Back from another app (e.g. to read an SMS code): the server has just replayed the open request.
+        keepOnlyLiveRequests();
+      } else {
+        setPendingApproval(null);
+        setPendingConnection(null);
+        setPendingClarify(null);
+        setPendingSecret(null);
+      }
       setUsageLimitError(null);
       attachedOnWsRef.current = false;
 
@@ -1565,8 +1601,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           setIsStreaming(Boolean(snapshot?.running || snapshot?.inflight?.streaming));
           {
             const split = splitSnapshotPrompt(snapshot?.pending_approval || snapshot?.prompts?.[0] || null);
-            setPendingApproval(split.approval);
-            setPendingClarify(isClarifyAlreadyAnswered(resolvedSid, split.clarify) ? null : split.clarify);
+            const clarify = isClarifyAlreadyAnswered(resolvedSid, split.clarify) ? null : split.clarify;
+            setPendingApproval((cur) => split.approval ?? (isLiveRequest(cur?.server_request_id) ? cur : null));
+            setPendingClarify((cur) => clarify ?? (isLiveRequest(cur?.id) ? cur : null));
           }
           setPendingConnection(snapshot?.pending_connection || null);
           const snapUsage = snapshot?.usage || snapshot?.info?.usage;
@@ -1609,12 +1646,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     async (existingSessions?: HermesSessionSummary[], silentReattach = false) => {
       if (!silentReattach) {
         setLoadingChat(true);
+        setPendingApproval(null);
+        setPendingConnection(null);
+        setPendingClarify(null);
+        setPendingSecret(null);
+      } else {
+        keepOnlyLiveRequests();
       }
       setChatError(null);
-      setPendingApproval(null);
-      setPendingConnection(null);
-      setPendingClarify(null);
-      setPendingSecret(null);
       setUsageLimitError(null);
       attachedOnWsRef.current = false;
 
@@ -1679,8 +1718,9 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         setIsStreaming(Boolean(snapshot?.running || snapshot?.inflight?.streaming));
         {
           const split = splitSnapshotPrompt(snapshot?.pending_approval || snapshot?.prompts?.[0] || null);
-          setPendingApproval(split.approval);
-          setPendingClarify(isClarifyAlreadyAnswered(resolvedSid, split.clarify) ? null : split.clarify);
+          const clarify = isClarifyAlreadyAnswered(resolvedSid, split.clarify) ? null : split.clarify;
+          setPendingApproval((cur) => split.approval ?? (isLiveRequest(cur?.server_request_id) ? cur : null));
+          setPendingClarify((cur) => clarify ?? (isLiveRequest(cur?.id) ? cur : null));
         }
         setPendingConnection(snapshot?.pending_connection || null);
         const snapUsage = snapshot?.usage || snapshot?.info?.usage;
@@ -1987,6 +2027,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     if (wsState !== "connected") {
       // Gateway drops WS subscriptions on disconnect/restart — force clean re-attach on reconnect
       attachedOnWsRef.current = false;
+      liveRequestIdsRef.current.clear();
       return;
     }
     if (loadingChat || loadingChatRef.current) return;
@@ -2014,6 +2055,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         if (isClarifyAlreadyAnswered(reqSid || activeSessionRef.current, req)) {
           return;
         }
+        liveRequestIdsRef.current.add(String(req.id));
         setPendingClarify(req);
         notifyIfBackgrounded({
           title: visual.label,
@@ -2033,6 +2075,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           const label = appr.description || appr.command || appr.tool_name || "Aktion";
           appendSystemNotice(`Automatisch freigegeben: ${String(label).slice(0, 90)}`);
         } else {
+          liveRequestIdsRef.current.add(String(req.id));
           setPendingApproval({
             ...appr,
             risk: decision.reason || appr.risk,
@@ -2046,6 +2089,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           scrollToBottomWithSettle();
         }
       } else if (SECRET_REQUEST_METHODS.has(req.method)) {
+        liveRequestIdsRef.current.add(String(req.id));
         setPendingSecret(req);
         notifyIfBackgrounded({
           title: `${visual.label} · Sichere Abfrage`,
@@ -2351,6 +2395,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       } else if (ev.type === "error") {
         setIsStreaming(false);
         setActiveTool(null);
+        if (handoverPendingRef.current) {
+          handoverPendingRef.current = false;
+          setHandoverBusy(false);
+          if (handoverTimerRef.current !== null) {
+            window.clearTimeout(handoverTimerRef.current);
+            handoverTimerRef.current = null;
+          }
+        }
         if (typeof ev.payload.message === "string") {
           setChatError(ev.payload.message);
         }
@@ -2717,7 +2769,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     lastSentVoiceRef.current = isVoiceMessage(rawText);
     lastSubmittedPromptRef.current = rawText;
     if (shouldSpeakReply(getVoiceReplySettings(profile.name), lastSentVoiceRef.current)) primeAudio();
+    let clearGuardTimer: number | null = null;
     if (!isProgrammatic) {
+      if (pendingFiles.length > 0) {
+        inFlightAttachmentsRef.current = pendingFiles;
+      }
       setInput("");
       saveBotDraft(profile.name, "");
       setReplyTo(null);
@@ -2727,7 +2783,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         textareaRef.current.style.height = "auto";
       }
       // Guard against late iOS keyboard dictation commits arriving right after send
-      window.setTimeout(() => {
+      clearGuardTimer = window.setTimeout(() => {
         setInput((cur) => (cur.trim() === rawText ? "" : cur));
         if (textareaRef.current && textareaRef.current.value.trim() === rawText) {
           textareaRef.current.value = "";
@@ -2851,6 +2907,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         },
       ]);
       appendedOptimistic = true;
+      inFlightAttachmentsRef.current = [];
       setDelivery({id: optimisticId, confirmed: false});
       setIsStreaming(true);
       scrollToBottom(true);
@@ -2876,19 +2933,30 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         trackTask(entry.taskId,profile.name,sid,entry.id);
       }
     } catch (err) {
+      if (clearGuardTimer !== null) window.clearTimeout(clearGuardTimer);
       setUploadingAttachments(false);
       setIsStreaming(false);
+      if (handoverPendingRef.current) {
+        handoverPendingRef.current = false;
+        setHandoverBusy(false);
+        if (handoverTimerRef.current !== null) {
+          window.clearTimeout(handoverTimerRef.current);
+          handoverTimerRef.current = null;
+        }
+      }
       if (appendedOptimistic) {
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       }
       const unconfirmed = err instanceof UnconfirmedSubmission;
       if (pendingFiles.length === 0 && text.trim() && (queued || unconfirmed || isTransientNetworkError(err))) {
+        inFlightAttachmentsRef.current = [];
         outbox.put(failedAttempt({...entry, unconfirmed, session: sid ?? entry.session}, isTransientNetworkError(err)));
         setChatError(null);
         return;
       }
       setInput(text);
       if (pendingFiles.length > 0) setAttachments(pendingFiles);
+      inFlightAttachmentsRef.current = [];
       setChatError(unconfirmed ? "Versand nicht bestätigt. Bitte vor erneutem Senden den Verlauf prüfen." : err instanceof Error ? err.message : "Nachricht konnte nicht gesendet werden.");
     }
   }
@@ -3539,7 +3607,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       if (msg.streaming || !msg.content.trim()) return;
                       const clean = cachedStripSecretRequestTag(msg.content) || msg.content;
                       const authorLabel = msg.role === "user" ? "Du" : visual.label;
-                      startLongPress(e, msgKey, authorLabel, clean, msg.role);
+                      startLongPress(e, msgKey, stableMessageKeys[i], authorLabel, clean, msg.role);
                       startBubbleSwipe(e, msgKey, authorLabel, clean);
                     }}
                     onTouchMove={(e) => {
@@ -3560,6 +3628,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       const clean = cachedStripSecretRequestTag(msg.content) || msg.content;
                       setContextMsg({
                         msgKey,
+                        pinKey: stableMessageKeys[i],
                         author: msg.role === "user" ? "Du" : visual.label,
                         text: clean,
                         role: msg.role,
@@ -3737,10 +3806,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                       onReply={(answer) => {
                         const sid = activeSessionRef.current;
                         if (!sid || wsState !== "connected" || isStreaming) return;
+                        const optimisticId = `u-choice-${Date.now()}`;
                         setMessages((prev) => [
                           ...prev,
                           {
-                            id: `u-choice-${Date.now()}`,
+                            id: optimisticId,
                             role: "user",
                             content: answer,
                             timestamp: Date.now(),
@@ -3758,6 +3828,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                           })
                           .catch((err) => {
                             setIsStreaming(false);
+                            setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
                             setChatError(
                               err instanceof Error
                                 ? err.message
@@ -4614,10 +4685,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                 {
                   key: "pin",
                   icon: <Pin size={18} />,
-                  label: pinnedKeySet.has(contextMsg.msgKey) ? "Pin lösen" : "Anpinnen",
-                  active: pinnedKeySet.has(contextMsg.msgKey),
+                  label: pinnedKeySet.has(contextMsg.pinKey) ? "Pin lösen" : "Anpinnen",
+                  active: pinnedKeySet.has(contextMsg.pinKey),
                   onClick: () => {
-                    handleTogglePinMessage(contextMsg.msgKey, contextMsg.text, contextMsg.author);
+                    handleTogglePinMessage(contextMsg.pinKey, contextMsg.text, contextMsg.author);
                     setContextMsg(null);
                   },
                 },

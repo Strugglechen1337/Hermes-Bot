@@ -82,6 +82,6 @@ describe("autoHandover guardrails", () => {
 
   it("builds a dated German archive title for rotated Bot Chats", () => {
     const title = buildArchiveChatTitle(new Date(2026, 11, 7, 4, 10).getTime());
-    expect(title).toBe("Archiv · Bot Chat (07.12.)");
+    expect(title).toBe("Archiv · Bot Chat (07.12. 04:10)");
   });
 });

@@ -168,6 +168,24 @@ export async function syncBoard() {
     });
     if (token !== epoch) return;
     if (!res.ok && res.status !== 409) {
+      if (res.status === 403 && upload) {
+        const refused = (await res.json().catch(() => null)) as { error?: string; ids?: unknown } | null;
+        if (token !== epoch) return;
+        const ids = new Set(Array.isArray(refused?.ids) ? refused.ids : []);
+        if (refused?.error === "private_profile" && ids.size > 0) {
+          // A bot was made private meanwhile: its tasks stay on the server, only this public copy lets go of them.
+          // Everything else keeps its local changes and is uploaded on the next try.
+          const current = readState();
+          store({
+            base: { ...current.base, items: current.base.items.filter((t) => !ids.has(t.id)) },
+            items: current.items.filter((t) => !ids.has(t.id)),
+          });
+          changed();
+          status("Änderungen vorgemerkt");
+          retry = true;
+          return;
+        }
+      }
       status(
         res.status === 401
           ? "Erneut anmelden"

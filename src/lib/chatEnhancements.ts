@@ -93,6 +93,25 @@ export function togglePinnedMessageList(
   return [...current, { ...item, excerpt: cleanExcerpt, pinnedAt: now }].slice(-MAX_PINS_PER_SESSION);
 }
 
+/** Pins stored under a message id (before v4.60.2) get the key the chat looks them up by. Same list when nothing changes. */
+export function migratePinKeys(
+  pins: PinnedChatMessage[],
+  messages: readonly { id?: string | number }[],
+  stableKeys: readonly string[]
+): PinnedChatMessage[] {
+  if (pins.length === 0) return pins;
+  const known = new Set(stableKeys);
+  let changed = false;
+  const next = pins.map((pin) => {
+    if (known.has(pin.msgKey)) return pin;
+    const idx = messages.findIndex((m) => m.id !== undefined && String(m.id) === pin.msgKey);
+    if (idx < 0 || !stableKeys[idx]) return pin;
+    changed = true;
+    return { ...pin, msgKey: stableKeys[idx] };
+  });
+  return changed ? next : pins;
+}
+
 export function loadOfflineQueue(profile: string, isPrivate = false): QueuedOfflineMessage[] {
   if (isPrivate || !profile || typeof localStorage === "undefined") return [];
   try {

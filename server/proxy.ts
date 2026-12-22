@@ -611,7 +611,7 @@ export function readPocketProfileMeta(
   const cached = pocketMetaCache.get(cacheKey);
   if (cached && cached.profMtime === profMtime && cached.cfgMtime === cfgMtime) {
     // Still honor push-store private overrides dynamically without re-reading YAML from disk
-    if (!hermesHomeOverride && cached.meta.private === undefined && isBotPrivateOnServer(clean)) {
+    if (!hermesHomeOverride && cached.meta.private !== true && isBotPrivateOnServer(clean)) {
       return { ...cached.meta, private: true };
     }
     return { ...cached.meta };
@@ -677,7 +677,7 @@ export function readPocketProfileMeta(
       }
     }
 
-    if (out.private === undefined && cfgMtime >= 0) {
+    if (out.private !== true && cfgMtime >= 0) {
       const cfgText = fs.readFileSync(configPath, "utf8");
       if (/^\s*bot_mode_protocol\s*:\s*false\b/m.test(cfgText)) {
         out.private = true;
@@ -690,7 +690,7 @@ export function readPocketProfileMeta(
   if (pocketMetaCache.size > 200) pocketMetaCache.clear();
   pocketMetaCache.set(cacheKey, { profMtime, cfgMtime, meta: { ...out } });
 
-  if (!hermesHomeOverride && out.private === undefined && isBotPrivateOnServer(clean)) {
+  if (!hermesHomeOverride && out.private !== true && isBotPrivateOnServer(clean)) {
     out.private = true;
   }
 
@@ -745,8 +745,8 @@ export function enrichProfilesPayloadWithPocketMeta(
         ...pocketFlags,
         ...existingPocket,
       };
-      // Disk private isolation always wins if Hermes REST omitted it
-      if (diskMeta.private === true && existingPocket.private === undefined) {
+      // Disk private isolation always wins
+      if (diskMeta.private === true) {
         mergedPocket.private = true;
       }
 

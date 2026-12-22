@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Check, Cpu, RefreshCw, Search, ShieldCheck, Sparkles, X } from "lucide-react";
 import type { HermesFallbackProvider, HermesModelOptionProvider, HermesProfile } from "../../shared/types";
 import {
@@ -8,7 +8,6 @@ import {
   updateProfileModel,
 } from "../lib/hermesApi";
 import {
-  buildAutoAssignPlan,
   buildSmartOptimizationDiff,
   loadSmartModelStrategy,
   recommendGptModelForBot,
@@ -69,9 +68,11 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const loadOptions = useCallback(
     async (refresh = false) => {
+      const seq = ++loadSeqRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -82,6 +83,7 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
             ? Promise.resolve([])
             : fetchProfileFallback("default").catch(() => []),
         ]);
+        if (seq !== loadSeqRef.current) return;
         const list = Array.isArray(res?.providers) ? res.providers : [];
         setProviders(list);
         setFallbacks(profFb);
@@ -123,11 +125,14 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
           prev && list.some((p) => p.slug === prev) && !initialProvider ? prev : targetProv
         );
       } catch (err) {
+        if (seq !== loadSeqRef.current) return;
         setError(
           err instanceof Error ? err.message : "Modelle und Anbieter konnten nicht geladen werden."
         );
       } finally {
-        setLoading(false);
+        if (seq === loadSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [currentModel, currentProvider, initialProvider, profileName]
@@ -185,10 +190,11 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
           ? allProfiles
           : allProfileNames.map((n) => ({ name: n, display_name: n, bot_title: "", description: "" }));
       const diff = buildSmartOptimizationDiff(targets, providers, smartStrategy);
-      const plan =
-        diff.length > 0
-          ? diff.map((d) => ({ profileName: d.profileName, recommendation: d.recommendation }))
-          : buildAutoAssignPlan(targets, providers, smartStrategy);
+      if (diff.length === 0) {
+        setSmartNotice("Alle OpenAI-Bots nutzen bereits die empfohlenen Modelle.");
+        return;
+      }
+      const plan = diff.map((d) => ({ profileName: d.profileName, recommendation: d.recommendation }));
       let updated = 0;
       let refreshedCurrent = false;
       for (const item of plan) {
@@ -322,7 +328,7 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
     <Sheet
       open={open}
       onClose={() => {
-        if (!saving) onClose();
+        if (!saving && !autoAssigning && !savingFallback) onClose();
       }}
     >
       <div className="sheet-header">
@@ -407,7 +413,7 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
               <button
                 type="button"
                 className="btn sm"
-                disabled={saving || autoAssigning || loading}
+                disabled={saving || autoAssigning || loading || optimizationDiff.length === 0}
                 onClick={() => void handleAutoAssignAllBots()}
               >
                 {autoAssigning

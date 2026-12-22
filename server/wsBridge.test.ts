@@ -236,4 +236,22 @@ describe("wsBridge hold while a Hermes request is unanswered", () => {
     await waitFor(() => upstreamClosed === 1);
     expect(heldBridgeCount()).toBe(0);
   });
+
+  it("replays a question that arrived while the app was away exactly once", async () => {
+    const first = await connectClient();
+    await waitFor(() => upstreamSockets.length === 1);
+    upstreamSockets[0].send(request);
+    await waitFor(() => first.messages.length === 1);
+    first.ws.close(1000, "client_closed");
+    await waitFor(() => heldBridgeCount() === 1);
+    upstreamSockets[0].send(
+      JSON.stringify({ jsonrpc: "2.0", method: "event", params: { type: "clarify.request", payload: { prompt_id: "c-1" } } })
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    const second = await connectClient();
+    await waitFor(() => second.messages.length >= 2);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(second.messages.filter((m) => m.includes("clarify.request"))).toHaveLength(1);
+    second.ws.close(1000, "client_closed");
+  });
 });

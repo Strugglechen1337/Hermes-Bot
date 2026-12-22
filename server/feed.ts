@@ -8,6 +8,7 @@ import type { ServerConfig } from "./config.js";
 import {
   dispatchPushNotification,
   getPushDataDir,
+  hasActivePushSubscriptions,
   isBotPrivateOnServer,
   isClientCurrentlyForeground,
   verifyHermesSession,
@@ -110,14 +111,16 @@ function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
     (lessPrefs.length > 0
       ? ` Vermeide nach Möglichkeit Karten zu diesen abgewählten Themen/Kategorien: ${lessPrefs.join(", ")}.`
       : "");
+  const feedJsonPath = feedFilePath(dataDir);
+  const publishFeedBin = path.resolve(process.cwd(), "bin", "publish-feed");
   const prompt =
     "Kuratiere sparsam 3 bis 5 wirklich nützliche, abwechslungsreiche Karten für den persönlichen Feed " +
-    "(komplett still im Hintergrund, kein Push). Lies kurz `/home/marcel/hermes-pocket/.data/feed.json` " +
+    `(komplett still im Hintergrund, kein Push). Lies kurz \`${feedJsonPath}\` ` +
     "(Wünsche, Favoriten, bereits vorhandene Karten – KEINE thematischen oder örtlichen Duplikate unter anderem Titel!). " +
     "Veröffentliche NIEMALS triviale 'nichts los'-Meldungen (z. B. dass am Wochenende/Samstag/Sonntag keine Arbeitstermine anstehen). " +
-    "Nutze vorhandene Bot-Stände (Lea-News, Lena-Kalender für echte Termine/Überschneidungen, Mika-Übergaben) sowie aktuelle " +
-    "Wochenend-/Lokal-Tipps rund um Lemgo/OWL und proaktive Vorschläge mit konkretem `--action` & `--prompt`, " +
-    "und veröffentliche jede Karte einzeln mit `/home/marcel/hermes-pocket/bin/publish-feed`." +
+    "Nutze vorhandene Bot-Stände (News, Kalender für echte Termine/Überschneidungen, Übergaben) sowie aktuelle " +
+    "Wochenend-/Lokal-Tipps für die Umgebung und proaktive Vorschläge mit konkretem `--action` & `--prompt`, " +
+    `und veröffentliche jede Karte einzeln mit \`${publishFeedBin}\`.` +
     wishNote +
     " Antworte am Ende nur mit [SILENT].";
 
@@ -147,7 +150,7 @@ function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
         console.warn("[hermes-pocket] silent feed refresh finished with error:", err.message.slice(0, 160));
       } else {
         console.log(`[hermes-pocket] silent feed refresh ok (added=${added})`);
-        if (added > 0 && !isClientCurrentlyForeground()) {
+        if (added > 0 && hasActivePushSubscriptions() && !isClientCurrentlyForeground()) {
           void dispatchPushNotification({
             title: "✨ Feed aktualisiert",
             body: `${added} neue ${added === 1 ? "Karte" : "Karten"} in deinem Feed bereit.`,
@@ -207,9 +210,11 @@ export function saveFeedStore(store: FeedStoreFile, dataDir = getPushDataDir()):
   const fp = feedFilePath(dataDir);
   const tmp = `${fp}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
   const now = Date.now();
-  const pruned = store.items
-    .filter((item) => item.liked || now - item.createdAt < RETENTION_MS)
-    .slice(0, MAX_FEED_ITEMS);
+  const liked = store.items.filter((item) => item.liked);
+  const nonLiked = store.items
+    .filter((item) => !item.liked && now - item.createdAt < RETENTION_MS)
+    .slice(0, Math.max(0, MAX_FEED_ITEMS - liked.length));
+  const pruned = [...liked, ...nonLiked].sort((a, b) => b.createdAt - a.createdAt);
   fs.writeFileSync(
     tmp,
     JSON.stringify(
@@ -397,7 +402,7 @@ export async function handlePocketFeedRoute(
 
   if (method === "GET") {
     const store = loadFeedStore();
-    const visible = store.items.filter((it) => !it.dismissed);
+    const visible = store.items.filter((it) => !it.dismissed && (!it.bot || !isBotPrivateOnServer(it.bot)));
     const unreadCount = visible.filter((it) => it.createdAt > (store.lastVisitedAt || 0)).length;
     sendJson(res, 200, {
       ok: true,

@@ -136,6 +136,8 @@ function serveStaticSpa(
   stream.pipe(res);
 }
 
+const serverWssMap = new WeakMap<http.Server, WebSocketServer>();
+
 export function createHermesPocketServer(config: ServerConfig): http.Server {
   const wss = new WebSocketServer({ noServer: true });
 
@@ -181,6 +183,7 @@ export function createHermesPocketServer(config: ServerConfig): http.Server {
     attachHermesWsBridge(wss, req, socket, head, config);
   });
 
+  serverWssMap.set(server, wss);
   return server;
 }
 
@@ -193,6 +196,7 @@ if (isEntrypoint) {
   installCrashHandlers();
   const config = resolveConfig();
   const server = createHermesPocketServer(config);
+  const wss = serverWssMap.get(server);
   const synced = syncGuidanceToAllProfiles();
   if (synced.length) console.log(`[hermes-pocket] bot guidance refreshed for ${synced.length} profile(s)`);
   const pushWatcher = startHermesPushWatcher();
@@ -210,7 +214,10 @@ if (isEntrypoint) {
   }, 20_000);
   startupChecks.unref();
   let shuttingDown = false;
+  let cleanedUp = false;
   const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
     clearTimeout(startupChecks);
     pushWatcher.stop();
     loginWatcher.stop();
@@ -228,6 +235,15 @@ if (isEntrypoint) {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[hermes-pocket] received ${signal}, shutting down cleanly…`);
+    cleanup();
+    for (const client of wss?.clients ?? []) {
+      try {
+        client.close(1001, "server_shutdown");
+      } catch {
+        // ignore
+      }
+    }
+    server.closeIdleConnections?.();
     const forceExit = setTimeout(() => process.exit(0), 4_000);
     forceExit.unref?.();
     server.close(() => {

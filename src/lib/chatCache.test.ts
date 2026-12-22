@@ -137,3 +137,12 @@ describe("v4.53.1 hand-off status survives the cache", () => {
     expect(resolveHandoffStatuses(cached).get("1:0")?.targets.nina).toBe("answered");
   });
 });
+
+describe("saved ids after a reply", () => {
+  it("takes over the database id although the text is the same", () => {
+    const shown = [{ id: "stream-1", role: "assistant" as const, content: "Hallo" }];
+    const saved = [{ id: 7, row_id: 7, role: "assistant" as const, content: "Hallo" }];
+    expect(areMessageListsEquivalent(shown, saved)).toBe(false);
+    expect(areMessageListsEquivalent(saved, [{ ...saved[0] }])).toBe(true);
+  });
+});

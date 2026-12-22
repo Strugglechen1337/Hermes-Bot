@@ -143,6 +143,11 @@ export async function handlePocketApprovalsRoute(req: IncomingMessage, res: Serv
   if (pathname === "/api/pocket/approvals" && method === "POST" && isBotPushTokenRequest(req)) {
     try {
       const body = await readJsonBody(req);
+      const targetBot = clean(body.bot, 64);
+      if (targetBot && isBotPrivateOnServer(targetBot)) {
+        sendJson(res, 403, { error: "private_bot_blocked", detail: "Private Bots senden keine Freigaben." });
+        return true;
+      }
       const { approval, isNew } = createApproval({ bot: body.bot, title: body.title, detail: body.detail });
       if (isNew && !getPushBlockReason(approval.bot)) {
         const stats = await dispatchPushNotification({

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isTransientNetworkError,
   matchesChatQuickFilter,
+  migratePinKeys,
   togglePinnedMessageList,
   type PinnedChatMessage,
 } from "./chatEnhancements";
@@ -39,5 +40,14 @@ describe("chatEnhancements", () => {
     expect(isTransientNetworkError(new Error("Verbindung getrennt"))).toBe(true);
     expect(isTransientNetworkError(new Error("Zeitüberschreitung bei prompt.submit"))).toBe(true);
     expect(isTransientNetworkError(new Error("Invalid parameter"))).toBe(false);
+  });
+});
+
+describe("pins set before v4.60.2", () => {
+  it("moves a pin from the message id to the key the chat looks up", () => {
+    const pins = [{ msgKey: "42", excerpt: "a", author: "Du", pinnedAt: 1 }];
+    const next = migratePinKeys(pins, [{ id: 41 }, { id: 42 }], ["user:x:#0", "user:a:#0"]);
+    expect(next[0].msgKey).toBe("user:a:#0");
+    expect(migratePinKeys(next, [{ id: 42 }], ["user:a:#0"])).toBe(next);
   });
 });

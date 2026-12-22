@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HermesChatMessage } from "../../shared/types";
-import { keepOlderMessages, olderThanShown } from "./olderMessages";
+import { keepOlderMessages, keepStreamingAnswer, olderThanShown, settleStreamingAnswer } from "./olderMessages";
 
 const m = (id: number | string, content = `m${id}`): HermesChatMessage => ({ id, role: "assistant", content });
 const ids = (list: HermesChatMessage[]) => list.map((x) => x.id);
@@ -49,5 +49,29 @@ describe("hand-off aware comparisons (v4.53.0)", () => {
     const page = [m(1), ho(["nina"], "A")];
     expect(olderThanShown(shown, page).length).toBe(1);
     expect(olderThanShown([ho(["nina"], "A", "c1")], [m(1), ho(["nina"], "A", "c2")])).toEqual([]);
+  });
+});
+
+describe("answer that is still being written while the chat refreshes", () => {
+  const user = { id: 1, role: "user" as const, content: "Frage" };
+  const live = { id: "stream-1", role: "assistant" as const, content: "Teil eins und zwei", streaming: true };
+
+  it("keeps the streamed text when only the question is saved yet", () => {
+    expect(keepStreamingAnswer([user, live], [user])).toEqual([user, live]);
+  });
+
+  it("never shows the answer twice once it is saved, even if the phone only received its beginning", () => {
+    const saved = { id: 2, role: "assistant" as const, content: "Teil eins und zwei und drei" };
+    expect(keepStreamingAnswer([user, live], [user, saved])).toEqual([user, saved]);
+    const part = { id: 2, role: "assistant" as const, content: "Teil eins" };
+    expect(keepStreamingAnswer([user, live], [user, part])).toEqual([user, live]);
+  });
+
+  it("does not mistake an earlier identical answer for this one and settles leftovers", () => {
+    const before = { id: 0, role: "assistant" as const, content: "Teil eins und zwei" };
+    expect(keepStreamingAnswer([before, user, live], [before, user])).toEqual([before, user, live]);
+    expect(settleStreamingAnswer([user, live])[1].streaming).toBe(false);
+    const done = [user, before];
+    expect(settleStreamingAnswer(done)).toBe(done);
   });
 });

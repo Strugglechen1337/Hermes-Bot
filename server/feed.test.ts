@@ -58,12 +58,12 @@ describe("feed store", () => {
 
     const store = loadFeedStore(dir);
     expect(store.items).toHaveLength(1);
-    store.preferences.push("Wochenendtipps OWL");
+    store.preferences.push("Wochenendtipps");
     store.items[0].liked = true;
     saveFeedStore(store, dir);
 
     const reloaded = loadFeedStore(dir);
-    expect(reloaded.preferences).toEqual(["Wochenendtipps OWL"]);
+    expect(reloaded.preferences).toEqual(["Wochenendtipps"]);
     expect(reloaded.items[0].liked).toBe(true);
   });
 
@@ -114,5 +114,19 @@ describe("feed store", () => {
       expect(retryAfterWeek.deduplicated).toBeUndefined();
       expect(retryAfterWeek.item.dismissed).toBe(false);
     }
+  });
+
+  it("never drops favourites when the feed is full", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-"));
+    dirs.push(dir);
+    const now = Date.now();
+    const item = (n: number, liked: boolean) => ({
+      id: `i${n}`, title: `Karte ${n}`, body: "x", category: "idea", createdAt: now - n * 1000, liked,
+    });
+    const items = Array.from({ length: 80 }, (_, n) => item(n, n >= 75)) as never[];
+    saveFeedStore({ items, preferences: [], lastVisitedAt: 0 }, dir);
+    const saved = loadFeedStore(dir).items;
+    expect(saved).toHaveLength(60);
+    expect(saved.filter((it) => it.liked)).toHaveLength(5);
   });
 });

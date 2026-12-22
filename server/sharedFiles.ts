@@ -302,10 +302,15 @@ export async function handlePocketFilesRoute(
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const tmpTarget = path.join(path.dirname(target), `.upload-${process.pid}-${crypto.randomBytes(6).toString("hex")}.tmp`);
     const ws = fs.createWriteStream(tmpTarget, { mode: 0o664 });
+    let writeErr: Error | null = null;
+    ws.on("error", (err) => {
+      writeErr = err;
+    });
     let total = 0;
     let tooLarge = false;
     try {
       for await (const chunk of req) {
+        if (writeErr) throw writeErr;
         const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         total += buf.length;
         if (total > MAX_UPLOAD_BYTES) {
@@ -314,14 +319,31 @@ export async function handlePocketFilesRoute(
         }
         if (!ws.write(buf)) {
           await new Promise<void>((resolve, reject) => {
-            ws.once("drain", resolve);
-            ws.once("error", reject);
+            const onDrain = () => {
+              ws.off("error", onErr);
+              resolve();
+            };
+            const onErr = (err: Error) => {
+              ws.off("drain", onDrain);
+              reject(err);
+            };
+            ws.once("drain", onDrain);
+            ws.once("error", onErr);
           });
         }
       }
+      if (writeErr) throw writeErr;
       await new Promise<void>((resolve, reject) => {
-        ws.once("finish", resolve);
-        ws.once("error", reject);
+        const onFinish = () => {
+          ws.off("error", onErr);
+          resolve();
+        };
+        const onErr = (err: Error) => {
+          ws.off("finish", onFinish);
+          reject(err);
+        };
+        ws.once("finish", onFinish);
+        ws.once("error", onErr);
         ws.end();
       });
       if (tooLarge) {

@@ -257,7 +257,9 @@ export function buildArchiveChatTitle(nowMs = Date.now()): string {
   const d = new Date(nowMs);
   const dd = String(d.getDate()).padStart(2, "0");
   const mm = String(d.getMonth() + 1).padStart(2, "0");
-  return `Archiv · Bot Chat (${dd}.${mm}.)`;
+  const hh = String(d.getHours()).padStart(2, "0");
+  const min = String(d.getMinutes()).padStart(2, "0");
+  return `Archiv · Bot Chat (${dd}.${mm}. ${hh}:${min})`;
 }
 
 async function runHermesChat(bot: string, args: string[]): Promise<string> {

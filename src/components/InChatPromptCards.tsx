@@ -1818,14 +1818,17 @@ export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClos
     return () => window.removeEventListener("message", onMessage);
   }, [currentPage]);
 
-  const mountedRef = useRef(true);
+  // Closing (X, Escape) or changing the page stops reading aloud, also while its text is still loading.
+  const speakSeqRef = useRef(0);
+  const currentPageId = currentPage?.id;
   useEffect(() => {
-    mountedRef.current = true;
+    if (!currentPageId) return;
     return () => {
-      mountedRef.current = false;
+      speakSeqRef.current++;
+      setLoadingTts(false);
       stopSpeaking();
     };
-  }, []);
+  }, [currentPageId]);
 
   if (!currentPage || typeof document === "undefined") return null;
   const pageUrl = `/api/pocket/pages/${encodeURIComponent(currentPage.id)}`;
@@ -1837,6 +1840,7 @@ export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClos
     }
     // Synchronously unlock iOS audio inside the user gesture before awaiting fetch()
     primeAudio();
+    const seq = ++speakSeqRef.current;
     setLoadingTts(true);
     try {
       let spokenText = currentPage.summary
@@ -1848,13 +1852,13 @@ export const PocketPageViewer: React.FC<PocketPageViewerProps> = ({ page, onClos
         const extracted = extractReadableTextFromBriefingHtml(html, spokenText, true);
         if (extracted) spokenText = extracted;
       }
-      if (!mountedRef.current) return;
+      if (speakSeqRef.current !== seq) return;
       toggleSpeakText(ttsKey, spokenText, { bot: "nova-chief", skipUnlock: true });
     } catch {
-      if (!mountedRef.current) return;
+      if (speakSeqRef.current !== seq) return;
       toggleSpeakText(ttsKey, currentPage.summary || currentPage.title, { bot: "nova-chief", skipUnlock: true });
     } finally {
-      if (mountedRef.current) setLoadingTts(false);
+      if (speakSeqRef.current === seq) setLoadingTts(false);
     }
   };
 

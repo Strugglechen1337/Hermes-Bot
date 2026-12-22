@@ -174,8 +174,10 @@ export function WorkBoard({
               {stage} · {list.length}
             </Heading>
             {list.map((t) => {
-              const change = (patch: Partial<Task>) =>
-                save(items.map((i) => (i === t ? { ...t, ...patch } : i)));
+              const change = (patch: Partial<Task>) => {
+                const latest = restore();
+                save(latest.map((i) => (i.id === t.id ? { ...i, ...patch } : i)));
+              };
               return (
                 <details key={t.id}>
                   <summary>
@@ -283,7 +285,10 @@ export function WorkBoard({
                           description: `„${t.title}“ wird aus der Aufgabenliste entfernt.`,
                           confirmLabel: "Entfernen",
                           danger: true,
-                          onConfirm: () => save(items.filter((i) => i !== t)),
+                          onConfirm: () => {
+                            const latest = restore();
+                            save(latest.filter((i) => i.id !== t.id));
+                          },
                         });
                       }}
                     >
