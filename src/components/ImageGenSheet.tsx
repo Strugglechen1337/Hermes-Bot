@@ -1,8 +1,40 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { type ImageKind, stylesFor } from "../../shared/imageStyles";
-import { fetchImageJob, generatedImageUrl, startImageJob } from "../lib/imageGen";
+import { fetchImageJob, generatedImageUrl, imageProgress, imageSlot, startImageJob } from "../lib/imageGen";
 import { Sheet } from "./Sheet";
+
+const VARIANTS = 3;
+const SLOW_MS = 60_000;
+
+/** Bar and count while the pictures are being made. */
+const ImageGenProgress: React.FC<{ ready: number }> = ({ ready }) => {
+  const [started] = useState(() => Date.now());
+  const [now, setNow] = useState(started);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, []);
+  const share = imageProgress(now - started, ready, VARIANTS);
+  return (
+    <div className="imggen-progress">
+      <div className="imggen-progress-text">
+        <span>{now - started > SLOW_MS ? "Dauert etwas länger als sonst…" : "Bilder entstehen…"}</span>
+        <span role="status">{ready > 0 ? `${ready} von ${VARIANTS} fertig` : "ca. 30–60 s"}</span>
+      </div>
+      <div
+        className="imggen-bar"
+        role="progressbar"
+        aria-label="Bilder entstehen"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(share * 100)}
+      >
+        <span style={{ transform: `scaleX(${share.toFixed(3)})` }} />
+      </div>
+    </div>
+  );
+};
 
 interface ImageGenSheetProps {
   open: boolean;
@@ -53,7 +85,7 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
     setError(null);
     setImages([]);
     try {
-      const jobId = await startImageJob(kind, style, subject);
+      const jobId = await startImageJob(kind, style, subject, VARIANTS);
       if (jobRunIdRef.current !== runId) return;
       const started = Date.now();
       for (;;) {
@@ -61,10 +93,8 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
         if (jobRunIdRef.current !== runId) return;
         const job = await fetchImageJob(jobId);
         if (jobRunIdRef.current !== runId) return;
-        if (job.status === "done") {
-          setImages(job.images);
-          break;
-        }
+        setImages(job.images);
+        if (job.status === "done") break;
         if (job.status === "error") {
           setError(job.error || "Es wurde kein Bild erzeugt.");
           break;
@@ -103,6 +133,10 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
   }
 
   const tall = kind === "background";
+  // While the job runs every picture has its fixed place; afterwards only the ones that worked out are left.
+  const tiles = busy
+    ? Array.from({ length: VARIANTS }, (_, slot) => images.find((name) => imageSlot(name) === slot) ?? null)
+    : images;
 
   return (
     <Sheet open={open} onClose={() => (!busy && !saving ? onClose() : undefined)}>
@@ -143,9 +177,13 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
         />
       </div>
 
-      <button type="button" className="btn primary full" disabled={busy || saving || !style} onClick={() => void generate()}>
-        <Sparkles size={16} /> {busy ? "Erzeuge… (ca. 30–60 s)" : images.length ? "Neue Vorschläge" : "Bilder erzeugen"}
-      </button>
+      {busy ? (
+        <ImageGenProgress ready={images.length} />
+      ) : (
+        <button type="button" className="btn primary full" disabled={saving || !style} onClick={() => void generate()}>
+          <Sparkles size={16} /> {images.length ? "Neue Vorschläge" : "Bilder erzeugen"}
+        </button>
+      )}
 
       {error && (
         <div className="notice err" style={{ marginTop: 14 }}>
@@ -153,36 +191,35 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
         </div>
       )}
 
-      {busy && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8, marginTop: 14 }}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="skeleton" style={{ aspectRatio: tall ? "9 / 16" : "1 / 1", borderRadius: 14, background: "rgba(255,255,255,0.06)" }} />
-          ))}
-        </div>
-      )}
-
-      {images.length > 0 && (
-        <>
-          <p className="settings-hint" style={{ marginTop: 14 }}>Tippe auf ein Bild, um es zu übernehmen.</p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8 }}>
-            {images.map((name) => (
+      {tiles.length > 0 && (
+        <div className={`imggen-grid${tall ? " tall" : ""}`}>
+          {tiles.map((name, slot) =>
+            name ? (
               <button
                 key={name}
                 type="button"
+                className="imggen-tile"
                 disabled={saving}
                 onClick={() => void choose(name)}
-                style={{ padding: 0, border: "1px solid var(--border-subtle)", borderRadius: 14, overflow: "hidden", background: "none" }}
                 aria-label="Dieses Bild übernehmen"
               >
                 <img
                   src={generatedImageUrl(name)}
                   alt=""
-                  style={{ width: "100%", aspectRatio: tall ? "9 / 16" : "1 / 1", objectFit: "cover", display: "block" }}
+                  onLoad={(e) => e.currentTarget.classList.add("loaded")}
+                  onError={(e) => e.currentTarget.classList.add("loaded")}
                 />
               </button>
-            ))}
-          </div>
-        </>
+            ) : (
+              <div key={`slot-${slot}`} className="imggen-tile" aria-hidden="true" />
+            )
+          )}
+        </div>
+      )}
+      {tiles.length > 0 && (
+        <p className="settings-hint imggen-hint">
+          {images.length > 0 ? "Tippe auf ein Bild, um es zu übernehmen." : "Jedes Bild erscheint, sobald es fertig ist."}
+        </p>
       )}
     </Sheet>
   );

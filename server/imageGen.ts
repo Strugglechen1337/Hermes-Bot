@@ -128,17 +128,20 @@ export function startImageJob(kind: ImageKind, style: string, subject: string, c
   // first the folder: when that fails, no job may stay "running" and block the next ones
   fs.mkdirSync(getImageDir(), { recursive: true });
   jobs.set(job.id, job);
-  void ensureImageProvider().then(() => Promise.all(prompts.map((p) => runOne(p)))).then((results) => {
-    results.forEach((r, i) => {
-      if (!r.file) return;
-      const name = `${job.id}-${i}`;
-      try {
-        fs.copyFileSync(r.file, path.join(getImageDir(), `${name}${path.extname(r.file).toLowerCase()}`));
-        job.images.push(name);
-      } catch {
-        // skip this one
-      }
-    });
+  // Every picture is handed over as soon as it is done, so the app can show it and the real progress.
+  const makeOne = async (prompt: string, i: number) => {
+    const r = await runOne(prompt);
+    if (!r.file) return r;
+    const name = `${job.id}-${i}`;
+    try {
+      fs.copyFileSync(r.file, path.join(getImageDir(), `${name}${path.extname(r.file).toLowerCase()}`));
+      job.images = [...job.images, name].sort();
+    } catch {
+      // skip this one
+    }
+    return r;
+  };
+  void ensureImageProvider().then(() => Promise.all(prompts.map(makeOne))).then((results) => {
     if (job.images.length > 0) job.status = "done";
     else {
       job.status = "error";
@@ -169,7 +172,7 @@ function sendJson(res: ServerResponse, status: number, payload: Record<string, u
 
 /**
  * POST {kind, style, subject?, count?} -> {jobId}
- * GET ?job=<id>                         -> {status, images, error?}
+ * GET ?job=<id>                         -> {status, images, error?} (images grows while the job is running)
  * GET ?file=<jobId-n>                   -> the picture
  */
 export async function handlePocketImageGenRoute(

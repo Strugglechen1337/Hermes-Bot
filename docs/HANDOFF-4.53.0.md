@@ -1,5 +1,11 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.66.0 (Claude, 22.12.2026)
+
+**Bilder erzeugen (Profil, Gruppe, Hintergrund):** Statt starrer Felder gibt es einen Fortschrittsbalken und waberndes Licht in der Akzentfarbe. Der Server meldet jedes Bild, sobald es fertig ist (`images` wächst, solange der Auftrag läuft); es erscheint an seinem festen Platz und lässt sich sofort übernehmen. Hermes meldet keinen Fortschritt innerhalb eines Bildes, deshalb bewegt sich der Balken nach Zeit (typisch 40 s, an einem echten Lauf gemessen) und macht mit jedem fertigen Bild einen echten Schritt (`imageProgress` in `src/lib/imageGen.ts`). Bei „Bewegung reduzieren“ steht das Wabern still.
+
+**Geprüft:** Tests und Ansicht mit Beispieldaten in Handybreite. **Nicht geprüft:** echter Bildauftrag mit der neuen Version, echtes Telefon.
+
 ## Nachtrag v4.65.3 (Claude, 22.12.2026)
 
 **Nachbesserung zu 4.65.2 (Chat):** Lädt der gespeicherte Verlauf nicht, während der Bot gerade schreibt, zeigt der Chat jetzt trotzdem den bisher geschriebenen Text. Der normale Abgleich holt den Verlauf auch während der Antwort nach (`historyFailedRef` in `syncLatestMessages`); vorher pausierte er nach den ersten Sekunden bis zum Ende der Antwort. Ein Test deckt beides ab.

@@ -12,8 +12,24 @@ export async function startImageJob(kind: ImageKind, style: string, subject: str
   return data.jobId;
 }
 
+/** Which of the variants a picture is (names end in "-0", "-1", …). */
+export const imageSlot = (name: string): number => Number(/-(\d)$/.exec(name)?.[1] ?? -1);
+
+/** Three pictures usually take about this long. */
+const TYPICAL_MS = 40_000;
+
+/**
+ * 0…1 for the progress bar. Hermes does not say how far a picture is, so time moves the bar, ever more slowly
+ * and never to the end; every finished picture takes it a real step further.
+ */
+export function imageProgress(elapsedMs: number, ready: number, total: number): number {
+  const byTime = 0.92 * (1 - Math.exp((-1.9 * Math.max(0, elapsedMs)) / TYPICAL_MS));
+  return byTime + (0.97 - byTime) * Math.min(1, ready / total);
+}
+
 export interface ImageJobState {
   status: "running" | "done" | "error";
+  /** Grows while the job is running. */
   images: string[];
   error?: string;
 }

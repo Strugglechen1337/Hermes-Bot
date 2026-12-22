@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.65.3**
+Current Status: **v4.66.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.66.0** AI pictures: the server hands over every variant as soon as it is done (`images` grows while the job is `running`), and `ImageGenSheet` shows a progress bar (`imageProgress`: time-based, every finished picture is a real step), billowing placeholder tiles in the accent colour, and lets a picture be taken while the others are still being made.
 
 - **v4.65.3** Follow-up to 4.65.2: a chat whose stored messages fail to load while the bot is writing now shows the text written so far, and the regular sync keeps fetching the history during the answer instead of waiting for its end.
 
