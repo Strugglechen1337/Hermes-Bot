@@ -99,13 +99,16 @@ describe("the people in profile pictures", () => {
       const looks = randomLooks("women-bikini", 4);
       const colours = looks.map((l) => l.split(" hair (")[0]);
       expect(new Set(colours).size).toBe(4);
-      expect(looks.every((l) => l.endsWith("age mid twenties"))).toBe(true);
+      expect(looks.every((l) => l.endsWith("age mid twenties, slim figure"))).toBe(true);
       expect(new Set(looks.map((l) => part(l, 1))).size).toBe(4);
       expect(looks.join()).not.toMatch(/beard|moustache|teen/);
     }
     expect(new Set(Array.from({ length: 50 }, () => randomLooks("anime", 1)[0])).size).toBeGreaterThan(40);
-    expect(randomLooks("anime", 1)[0]).toContain("or mid twenties for a woman");
+    expect(randomLooks("anime", 1)[0]).toContain("or mid twenties with a slim figure for a woman");
+    const faces = Array.from({ length: 200 }, () => randomLooks("women-bikini", 1)[0].match(/face .+(?=, age)/)![0]);
+    expect(new Set(faces).size).toBeGreaterThan(180);
     const men = randomLooks("men", 4);
+    expect(men.join()).not.toContain("slim");
     expect(new Set(men.map((l) => l.match(/age ([^,]+),/)![1])).size).toBe(4);
     expect(men[0]).toMatch(/shaven|stubble|beard|moustache/);
   });

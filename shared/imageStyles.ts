@@ -91,13 +91,17 @@ const HAIR_STYLES = ["short and tousled", "straight and shoulder-length", "long 
 const MEN_HAIR_STYLES = ["short and tousled", "a neat side parting", "curly on top with short sides", "a buzz cut", "slicked back", "chin-length and wavy", "tied back in a bun", "short and straight"];
 const SKIN = ["fair freckled", "fair", "light olive", "golden tan", "warm brown", "deep brown", "very dark"];
 const EYES = ["brown", "green", "blue", "grey", "hazel", "amber"];
-const FACES = ["round with soft cheeks", "oval with high cheekbones", "heart-shaped with dimples", "angular with a strong jaw", "long and narrow", "square with full lips"];
+const FACES = ["oval with high cheekbones", "heart-shaped with dimples", "angular with a defined jaw", "long and narrow", "square with a strong chin", "diamond-shaped with a pointed chin"];
+const NOSES = ["a small upturned nose", "a straight narrow nose", "a slightly curved nose", "a broad soft nose", "a long elegant nose"];
+const LIPS = ["full lips", "thin lips", "a wide smile", "a small mouth with a cupid's bow", "a slightly crooked smile"];
+const BROWS = ["thick straight brows", "thin arched brows", "soft rounded brows", "bold angled brows"];
+const MARKS = ["a beauty mark on the cheek", "freckles across the nose", "deep-set eyes", "wide-set eyes", "almond-shaped eyes", "large round eyes"];
 const AGES = ["mid twenties", "early thirties", "late thirties", "mid forties", "early fifties"];
 const BEARDS = ["clean-shaven", "light stubble", "a short full beard", "a moustache"];
 
 /**
  * `count` different looks, thrown anew every time. Without them an image model keeps painting the same average person.
- * Within one round no hair colour or face comes twice. Women are always in their mid twenties (the user's wish);
+ * Within one round no hair colour or face comes twice. Women are always slim and in their mid twenties (the user's wish);
  * where the style leaves open who is shown, the thrown age is for men.
  */
 export function randomLooks(styleId: string, count: number, random: () => number = Math.random): string[] {
@@ -112,10 +116,10 @@ export function randomLooks(styleId: string, count: number, random: () => number
   const men = styleId === "men";
   const women = styleId === "women-bikini";
   const colour = deal(HAIR_COLOURS), hair = deal(men ? MEN_HAIR_STYLES : HAIR_STYLES), skin = deal(SKIN);
-  const eyes = deal(EYES), face = deal(FACES), age = deal(AGES), beard = deal(BEARDS);
-  const years = (i: number) => (women ? "mid twenties" : men ? age(i) : `${age(i)} for a man or mid twenties for a woman`);
+  const eyes = deal(EYES), face = deal(FACES), nose = deal(NOSES), lips = deal(LIPS), brows = deal(BROWS), mark = deal(MARKS), age = deal(AGES), beard = deal(BEARDS);
+  const years = (i: number) => (women ? "mid twenties, slim figure" : men ? age(i) : `${age(i)} for a man or mid twenties with a slim figure for a woman`);
   return Array.from({ length: count }, (_, i) =>
-    `${colour(i)} hair (${hair(i)}), ${skin(i)} skin, ${eyes(i)} eyes, face ${face(i)}, age ${years(i)}${men ? `, ${beard(i)}` : ""}`
+    `${colour(i)} hair (${hair(i)}), ${skin(i)} skin, ${eyes(i)} eyes, face ${face(i)}, ${nose(i)}, ${lips(i)}, ${brows(i)}, ${mark(i)}, age ${years(i)}${men ? `, ${beard(i)}` : ""}`
   );
 }
 
@@ -144,7 +148,7 @@ export function buildImagePrompt(kind: ImageKind, styleId: string, subject: stri
     kind === "avatar" && look
       ? `If it shows a person, give them exactly this look and pass it on to the tool: ${look}.${
           s ? " Where the character description says something else, the description wins." : ""
-        } Do not reuse a face from earlier pictures. `
+        } The face must be clearly recognisable as a different person than in any earlier picture. `
       : "";
   return (
     `Use the image_generate tool exactly once with aspect_ratio="${aspect}" to create ${what}. Style: ${style.prompt}. ${person}${variation} ` +

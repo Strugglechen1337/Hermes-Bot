@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.70.3 (Claude, 22.12.2026)
+
+**Frauen auf Profilbildern sind immer schlank, und die Gesichter unterscheiden sich stärker** (Wunsch des Nutzers). `randomLooks()` würfelt zusätzlich Nase, Lippen, Augenbrauen und ein besonderes Merkmal; der Auftrag verlangt ausdrücklich eine klar andere Person. Eingetipptes hat weiter Vorrang. **Geprüft:** Tests. **Nicht geprüft:** echte Bilder.
+
 ## Nachtrag v4.70.2 (Claude, 22.12.2026)
 
 **Frauen auf Profilbildern sind immer Mitte 20** (Wunsch des Nutzers), in jedem Stil; bei Männern bleibt das Alter zufällig. Legt der Stil nicht fest, wer zu sehen ist, nennt der Auftrag beide Fälle (`randomLooks()`). Ein eingetipptes Alter hat weiter Vorrang. **Geprüft:** Tests. **Nicht geprüft:** echte Bilder.

@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.70.2**
+Current Status: **v4.70.3**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.70.3** Women in profile pictures are always slim, and faces vary more: `randomLooks()` also deals nose, lips, brows and one distinctive feature, and the prompt demands a clearly different person.
 
 - **v4.70.2** Women in profile pictures are always in their mid twenties (`randomLooks()`); men keep a random age. Styles that leave open who is shown name both cases in the prompt.
 
