@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.65.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.65.1-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,12 +22,13 @@
   </p>
 </div>
 
-## Neu in 4.62.0 – 4.65.0
+## Neu in 4.62.0 – 4.65.1
 
 - **Chats laufen wie ein Messenger (`4.62.0`):** Deine Nachricht erscheint sofort und bleibt an ihrem Platz, mehrere schnelle Nachrichten behalten ihre Reihenfolge, offline Geschriebenes geht raus, sobald die Verbindung zurück ist, eine verlorene Bestätigung führt nicht mehr zu doppeltem Senden, und eine Antwort läuft nach einem Verbindungsabbruch ohne Lücke weiter. Tippen bleibt auch in langen Chats flüssig. Das gilt auch für Gruppen.
 - **Ruhigere Oberfläche (`4.63.0`):** Statt zehn gibt es in den Konto-Einstellungen noch sechs aufklappbare Zeilen in klaren Gruppen. Der Feed beginnt mit einer Zeile Kategorien; Wünsche und „Neu füllen“ liegen hinter einem Knopf. Routinen zeigen zuerst die Liste. Im Chat sagt eine einzige, immer gleich hohe Zeile, was der Bot gerade tut, und es gibt nur noch einen Stopp-Knopf.
 - **„Gemerkt“ entfernt (`4.64.0`):** Wichtige Nachrichten pinnst du stattdessen im Chat an. Die Zentrale ist jetzt eine kurze Liste: Briefings, Aufgaben, Pakete, Ordner und Connectoren.
 - **Feed zum Wischen (`4.65.0`):** Immer eine große Karte. Nach rechts (oder Herz) heißt „finde ich gut“: Sie liegt in den Favoriten, und es kommt mehr in dieser Art. Nach links heißt „nicht mehr“, „Drin lassen“ hebt sie für später auf. Am PC geht alles per Klick oder durch Ziehen mit der Maus, und jeder Schritt lässt sich zurücknehmen. Termine, Mails und Hinweise werden nur als erledigt abgelegt.
+- **Kompaktmodus wirkt überall (`4.65.1`):** Nachrichten im Chat und die Bot-Liste rücken jetzt wirklich enger zusammen; im Chat bewirkte der Schalter bisher das Gegenteil.
 
 ## Neu in 4.61.0
 

@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.65.0**
+Current Status: **v4.65.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.65.1** Compact mode (`html.compact`, rules in `today.css`) fixed: the old `.compact .msg-row` margin came on top of the flex gap, so chats got looser (8 to 14 px at 375 px). Now the message gap is 4 px with slightly smaller bubble padding, bot list rows shrink from 75 to 53 px (avatar 40 px, tap area still 44 px), and the Today rows on a wide desktop get lower too. Normal mode is unchanged.
 
 - **v4.65.0** The Feed is a swipe deck (`FeedDeck.tsx`, `FeedView.tsx`, `lib/feedCategories.tsx`): one big card, right = like (favourite), left = less, middle = keep; drag by touch or mouse (pointer events, 96 px or a fast flick), three buttons, arrow keys on the focused stack, undo for the last 20 steps. One PATCH `{id, verdict}` with like/less/keep/none/remove sets the card's whole state (`applyFeedVerdict` in `server/feed.ts`), so undo is the same call; the old liked/dismissed flags and DELETE still work for open older clients. `less` stores `Weniger: <title>` in `preferences` (which the feed routine already reads), except for alert/calendar/mail cards, which are only marked done. Wishes and unwanted topics are capped at 20 each. `publishFeedItem` turns near-identical titles of unwanted topics away (answer `skipped: true`, never for alert/calendar/mail). Liked titles are named in the refill prompt. `kept` cards stay readable under "Drin gelassen" until the 7-day expiry. Categories, wishes, unwanted topics and refilling sit behind the slider button; favourites keep the list view.
 

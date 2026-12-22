@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.65.1 (Claude, 22.12.2026)
+
+Kompaktmodus repariert (nur CSS, `today.css`): Der alte Abstand an `.msg-row` kam zum Zeilenabstand dazu, der Chat wurde dadurch lockerer statt enger. Jetzt 4 px zwischen Nachrichten (vorher 14 px am Handy, normal 8 px) und etwas flachere Blasen. Die Bot-Liste reagiert erstmals auf den Schalter (53 statt 75 px je Zeile, Tippfläche weiter 44 px), „Heute“ auch am großen PC. Mit Beispieldaten bei 375 und 1280 px gemessen; ohne Kompaktmodus sind alle Werte gleich geblieben.
+
 ## Nachtrag v4.65.0 (Claude, 22.12.2026)
 
 Der Feed ist jetzt ein Kartenstapel zum Wischen, wie bei Tinder: rechts = finde ich gut (Favorit), links = nicht mehr, Mitte = drin lassen. Am PC per Klick auf die drei Knöpfe oder durch Ziehen mit der Maus.

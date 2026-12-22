@@ -365,8 +365,20 @@
   padding-top: 6px;
   padding-bottom: 6px;
 }
-.compact .msg-row {
-  margin-block: 3px;
+/* v4.65.1: the chat used to get looser instead of tighter, and the bot list ignored the switch */
+.compact :is(.chat-messages, .chat-messages-inner) {
+  gap: 4px;
+}
+.compact .msg-row:is(.user, .assistant) .msg-bubble {
+  padding: 7px 12px;
+  line-height: 1.42;
+}
+.compact .bot-list-item {
+  padding-block: 4px;
+}
+.compact .bot-list-item .avatar {
+  width: 40px;
+  height: 40px;
 }
 @media (min-width: 820px) {
   .app-shell .main-scroll > .today {
@@ -472,6 +484,11 @@
     min-height: 44px;
     padding-block: 6px;
     font-size: clamp(15px, 0.93rem, 17px);
+  }
+  /* with a mouse the rows may be lower than a fingertip */
+  .compact .today .day-body :is(.day-row, .task-row) {
+    min-height: 36px;
+    padding-block: 2px;
   }
 }
 
