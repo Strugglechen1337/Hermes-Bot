@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.66.0**
+Current Status: **v4.66.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.66.1** Sheets on a folded iPhone Duo (466×678 pt, 84 pt reserved at the right only): `lib/sideRail.ts` sets the class `side-rail` when just one side is reserved; in portrait the sheets then use the full width, grabber and title are sticky and end below the clock, and only a sheet that reaches up to the clock (`beside-clock`, measured in `Sheet.tsx`) keeps its title clear of it. Other phones and landscape are unchanged.
 
 - **v4.66.0** AI pictures: the server hands over every variant as soon as it is done (`images` grows while the job is `running`), and `ImageGenSheet` shows a progress bar (`imageProgress`: time-based, every finished picture is a real step), billowing placeholder tiles in the accent colour, and lets a picture be taken while the others are still being made.
 

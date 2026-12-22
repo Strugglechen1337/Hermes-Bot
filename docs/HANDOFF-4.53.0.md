@@ -1,5 +1,13 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.66.1 (Claude, 22.12.2026)
+
+**Fenster auf dem zugeklappten iPhone Duo:** Das Gerät meldet rechts 84 pt über die ganze Höhe als belegt (466 × 678 pt), tatsächlich sitzen dort nur Kamera, Uhr und Akku bis etwa 156 pt von oben. `src/lib/sideRail.ts` setzt die Klasse `side-rail`, wenn nur eine Seite reserviert ist (im Querformat normaler iPhones sind es beide). Im Hochformat nutzen Fenster dann die volle Breite; Griff und Titelzeile bleiben beim Scrollen stehen und enden unterhalb der Uhr, damit nichts darunter durchläuft. Nur wenn ein Fenster bis zur Uhr reicht (`beside-clock`, gemessen in `Sheet.tsx`), hält die Titelzeile Abstand. Andere Handys und Querformat sind unverändert.
+
+**Noch nicht umgestellt:** Startseiten, Chat, Eingabezeile und untere Leiste halten den Streifen weiter frei.
+
+**Geprüft:** Tests und Ansicht mit nachgebildeten Maßen (Fenster lang, kurz, mit Tastatur; Gegenprobe ohne Streifen und mit beiden Seiten). **Nicht geprüft:** echtes Gerät.
+
 ## Nachtrag v4.66.0 (Claude, 22.12.2026)
 
 **Bilder erzeugen (Profil, Gruppe, Hintergrund):** Statt starrer Felder gibt es einen Fortschrittsbalken und waberndes Licht in der Akzentfarbe. Der Server meldet jedes Bild, sobald es fertig ist (`images` wächst, solange der Auftrag läuft); es erscheint an seinem festen Platz und lässt sich sofort übernehmen. Hermes meldet keinen Fortschritt innerhalb eines Bildes, deshalb bewegt sich der Balken nach Zeit (typisch 40 s, an einem echten Lauf gemessen) und macht mit jedem fertigen Bild einen echten Schritt (`imageProgress` in `src/lib/imageGen.ts`). Bei „Bewegung reduzieren“ steht das Wabern still.

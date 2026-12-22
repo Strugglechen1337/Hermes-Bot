@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { RAIL_CLOCK_BOTTOM_PX } from "../lib/sideRail";
 import { useModalDialog } from "../lib/useModalDialog";
 
 interface SheetProps {
@@ -57,6 +58,18 @@ export const Sheet: React.FC<SheetProps> = ({ open, onClose, ariaLabelledBy, chi
       if (dragCloseTimerRef.current !== null) window.clearTimeout(dragCloseTimerRef.current);
     };
   }, []);
+
+  // On a screen with the clock at the side, only a sheet that reaches up to it has to leave room for it.
+  useEffect(() => {
+    const el = sheetRef.current;
+    if (!mounted || !el || typeof ResizeObserver === "undefined") return;
+    const measure = () => el.classList.toggle("beside-clock", el.offsetTop < RAIL_CLOCK_BOTTOM_PX);
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (backdropRef.current) observer.observe(backdropRef.current);
+    measure();
+    return () => observer.disconnect();
+  }, [mounted]);
 
   if (!mounted) return null;
 

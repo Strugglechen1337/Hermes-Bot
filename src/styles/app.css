@@ -6548,3 +6548,26 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 
 /* v4.58.0: quiet explanation under a short group list */
 .groups-few-hint { margin: 14px 4px 0; text-align: center; line-height: 1.5; }
+
+/* v4.66.1: folded iPhone Duo (see lib/sideRail.ts). Sheets use the full width; grabber and title stay in place and
+   end below the clock, so nothing ever scrolls underneath it. */
+@media (orientation: portrait) and (max-width: 500px) {
+  .side-rail .sheet-backdrop { padding-top: 80px; }
+  /* with little room above the keyboard the fields matter more than the distance to the clock */
+  .side-rail.kb-open .sheet-backdrop { padding-top: clamp(10px, calc(var(--vvh) - 260px), 80px); }
+  .side-rail .sheet { padding: 0 calc(18px + var(--safe-left)) calc(var(--safe-bottom) + 28px); }
+  .side-rail .sheet-grabber,
+  .side-rail .sheet .sheet-header {
+    position: sticky;
+    z-index: 5;
+    margin-inline: calc(-18px - var(--safe-left));
+    background: var(--bg-surface);
+  }
+  .side-rail .sheet-grabber { top: 0; margin-top: 0; padding-top: 14px; }
+  .side-rail .sheet .sheet-header {
+    top: 31px;
+    margin-bottom: 4px;
+    padding: 0 calc(18px + var(--safe-left)) 10px;
+  }
+  .side-rail .sheet.beside-clock .sheet-header { padding-right: calc(10px + var(--safe-right)); }
+}
