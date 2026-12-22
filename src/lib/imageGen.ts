@@ -1,15 +1,24 @@
 import type { ImageKind } from "../../shared/imageStyles";
 
-export async function startImageJob(kind: ImageKind, style: string, subject: string, count = 3): Promise<string> {
+/** The server got the request and said no; any other failure only means that it has to be sent again. */
+export class ImageJobRefused extends Error {}
+
+/** Asks for pictures. The caller chooses the id, so repeating the request never starts a second job. */
+export async function startImageJob(
+  order: { id: string; kind: ImageKind; style: string; subject: string; count: number },
+  signal?: AbortSignal
+): Promise<void> {
   const res = await fetch("/api/pocket/imagegen", {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind, style, subject, count }),
+    body: JSON.stringify(order),
+    signal,
   });
-  const data = (await res.json().catch(() => ({}))) as { jobId?: string; detail?: string };
-  if (!res.ok || !data.jobId) throw new Error(data.detail || "Bild-Erzeugung konnte nicht gestartet werden.");
-  return data.jobId;
+  if (res.ok) return;
+  const data = (await res.json().catch(() => ({}))) as { detail?: string };
+  const message = data.detail || "Bild-Erzeugung konnte nicht gestartet werden.";
+  throw res.status < 500 ? new ImageJobRefused(message) : new Error(message);
 }
 
 /** Which of the variants a picture is (names end in "-0", "-1", …). */
@@ -34,9 +43,11 @@ export interface ImageJobState {
   error?: string;
 }
 
-export async function fetchImageJob(jobId: string): Promise<ImageJobState> {
-  const res = await fetch(`/api/pocket/imagegen?job=${encodeURIComponent(jobId)}`, { credentials: "same-origin" });
-  if (!res.ok) throw new Error("Auftrag nicht gefunden.");
+/** null: the server does not know this job (any more). */
+export async function fetchImageJob(jobId: string, signal?: AbortSignal): Promise<ImageJobState | null> {
+  const res = await fetch(`/api/pocket/imagegen?job=${encodeURIComponent(jobId)}`, { credentials: "same-origin", signal });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("Der Auftrag lässt sich gerade nicht abfragen.");
   return (await res.json()) as ImageJobState;
 }
 

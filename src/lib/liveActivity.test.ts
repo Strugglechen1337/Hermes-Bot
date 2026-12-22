@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { describeCurrentPage } from "../../server/browserDesktop";
-import { attachmentSuggestions, toolActivityLabel } from "./liveActivity";
+import { attachmentSuggestions, memberActivityLabel, toolActivityLabel } from "./liveActivity";
 
 describe("live activity", () => {
   it("labels tools in German", () => {
     expect(toolActivityLabel("browser_exec")).toBe("bedient den Browser…");
     expect(toolActivityLabel("message_agent")).toBe("fragt Teamkollegen…");
     expect(toolActivityLabel("web_search")).toBe("sucht im Web…");
+    expect(memberActivityLabel({ status: "running", tool: "web_search" })).toBe("sucht im Web…");
+    expect(memberActivityLabel({ status: "running" })).toBe("schreibt…");
+    expect(memberActivityLabel({ status: "queued" })).toBe("ist gleich dran…");
     expect(toolActivityLabel("read_file")).toBe("liest Dateien…");
     expect(toolActivityLabel("irgendwas")).toBe("arbeitet…");
   });

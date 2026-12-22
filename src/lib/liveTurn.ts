@@ -238,26 +238,81 @@ export function restoreLiveAnswer(
   return next;
 }
 
-/** The answer written so far, rebuilt from the session's recent events (for a chat opened mid-answer). */
-export function partialAnswer(events: unknown[], generation: number | null): { text: string; done: boolean } {
+/** What a running turn has done so far. */
+export interface TurnProgress {
+  /** The part being written; earlier parts, finished before a tool was used, are stored messages by now. */
+  text: string;
+  /** False when the events do not reach back to where that part began. */
+  whole: boolean;
+  done: boolean;
+  /** The tool in use right now. */
+  tool: string | null;
+  /** Tools started so far; 0 when the beginning of the turn is no longer known. */
+  steps: number;
+  status: string | null;
+}
+
+/** The turn so far, rebuilt from the session's recent events (for a chat opened while the bot is working). */
+export function partialAnswer(events: unknown[], generation: number | null): TurnProgress {
   let text = "";
+  let whole = false;
   let done = false;
+  let tool: string | null = null;
+  let steps = 0;
+  let status: string | null = null;
+  let complete = false;
   for (const raw of events) {
     if (!raw || typeof raw !== "object") continue;
     const ev = raw as { type?: unknown; payload?: unknown; execution_generation?: unknown };
     if (generation !== null && typeof ev.execution_generation === "number" && ev.execution_generation !== generation) continue;
-    const payload = (ev.payload && typeof ev.payload === "object" ? ev.payload : {}) as { text?: unknown };
+    const payload = (ev.payload && typeof ev.payload === "object" ? ev.payload : {}) as {
+      text?: unknown;
+      name?: unknown;
+      tool_name?: unknown;
+    };
     if (ev.type === "message.start") {
       text = "";
+      whole = true;
       done = false;
+      tool = null;
+      steps = 0;
+      status = null;
+      complete = true;
     } else if (ev.type === "message.delta" && typeof payload.text === "string") {
       text += payload.text;
     } else if (ev.type === "message.interim") {
       text = "";
+      whole = true;
     } else if (ev.type === "message.complete") {
       if (typeof payload.text === "string" && payload.text) text = payload.text;
+      whole = true;
       done = true;
+    } else if (ev.type === "tool.start") {
+      const name = payload.tool_name ?? payload.name;
+      tool = typeof name === "string" && name ? name : "Werkzeug";
+      steps += 1;
+    } else if (ev.type === "tool.complete" || ev.type === "tool.end") {
+      tool = null;
+    } else if (ev.type === "status.update" && typeof payload.text === "string" && payload.text) {
+      status = payload.text;
     }
   }
-  return { text, done };
+  return { text, whole, done, tool, steps: complete ? steps : 0, status };
+}
+
+/**
+ * What the answer bubble shows when a chat is opened in the middle of a turn. When the events do not reach back far
+ * enough, the gateway's own copy is used: it holds the text of the whole turn in one piece, so the parts that are
+ * stored messages by now are taken off its beginning.
+ */
+export function answerSoFar(turn: TurnProgress | null, inflight: string | undefined, stored: HermesChatMessage[]): string {
+  if (!inflight || turn?.whole) return turn?.text ?? "";
+  let from = stored.length;
+  while (from > 0 && stored[from - 1].role !== "user") from--;
+  let rest = inflight.trimStart();
+  for (const m of stored.slice(from)) {
+    const part = isAnswer(m) ? m.content.trim() : "";
+    if (part && rest.startsWith(part)) rest = rest.slice(part.length).trimStart();
+  }
+  return rest;
 }

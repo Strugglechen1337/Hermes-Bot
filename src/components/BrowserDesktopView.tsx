@@ -337,7 +337,7 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
       </header>
 
       {teachOpen && (
-        <div style={{ padding: 10, background: "var(--bg, #0b0b0f)", borderBottom: "1px solid var(--border, #222)" }}>
+        <div className="browser-desk-panel">
           <input
             className="input"
             value={taskName}
@@ -361,7 +361,7 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
       )}
 
       {pasteOpen && (
-        <div style={{ padding: 10, background: "var(--bg, #0b0b0f)", borderBottom: "1px solid var(--border, #222)" }}>
+        <div className="browser-desk-panel">
           <textarea
             className="textarea"
             value={pasteText}

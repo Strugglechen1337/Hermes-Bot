@@ -4782,20 +4782,29 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px;
+  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 12px) 10px calc(var(--safe-left) + 12px);
   background: var(--bg, #0b0b0f);
   border-bottom: 1px solid var(--border, #222);
 }
 
 .browser-desk-header.is-landscape {
-  padding: calc(env(safe-area-inset-top, 0px) + 4px) calc(env(safe-area-inset-right, 0px) + 12px) 4px calc(env(safe-area-inset-left, 0px) + 12px);
+  padding-top: calc(var(--safe-top) + 4px);
+  padding-bottom: 4px;
+}
+
+/* Paste a text / show a task: opens below the header */
+.browser-desk-panel {
+  padding: 10px calc(var(--safe-right) + 10px) 10px calc(var(--safe-left) + 10px);
+  background: var(--bg, #0b0b0f);
+  border-bottom: 1px solid var(--border, #222);
 }
 
 .browser-desk-header.is-compact-portrait {
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;
+  padding-top: calc(var(--safe-top) + 8px);
+  padding-bottom: 8px;
 }
 
 .browser-desk-title-row {
@@ -5646,6 +5655,7 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   align-items: center;
   justify-content: center;
   padding: max(18px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom));
+  overflow-y: auto;
   background: rgba(5, 7, 11, 0.62);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
@@ -5664,9 +5674,11 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   }
 }
 
+/* On a low screen the message gives way (it scrolls by itself), never the emojis or the buttons. */
 .msg-float-stack {
   width: 100%;
   max-width: 368px;
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -5675,6 +5687,11 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 
 .msg-float-stack.is-own {
   align-items: flex-end;
+}
+
+.msg-float-reactions,
+.msg-float-actions {
+  flex-shrink: 0;
 }
 
 .msg-float-reactions {
@@ -6589,4 +6606,21 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
   .side-rail .tabbar:not(.inline) .tabbar-item { min-height: 0; padding-inline: 0; }
   .side-rail:not(.kb-open) .tabbar.in-chat { display: grid; }
   .side-rail .main-scroll { padding-bottom: calc(var(--safe-bottom) + 20px); }
+
+  /* v4.69.0: full-screen layers keep the strip free as well; a briefing has its buttons where the navigation stands. */
+  .side-rail .msg-float-backdrop,
+  .side-rail .hub-backdrop { padding-right: calc(8px + var(--safe-right)); }
+  .side-rail .page-viewer-frame { width: auto; margin-right: var(--safe-right); }
+  .side-rail .page-viewer-actions {
+    position: fixed;
+    top: 168px;
+    right: 8px;
+    flex-direction: column;
+    width: calc(var(--safe-right) - 14px);
+    padding: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 28px;
+    background: rgba(20, 23, 30, 0.78);
+  }
+  .side-rail .page-viewer-actions .icon-btn { width: 100%; min-height: 50px; }
 }

@@ -1,3 +1,4 @@
+import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HermesProfile } from "../../shared/types";
@@ -53,6 +54,7 @@ vi.mock("../lib/hermesWs", async (importOriginal) => ({
 }));
 
 import { UnconfirmedSubmission } from "../lib/hermesWs";
+import { takeResumePoint, watchResumePoint } from "../lib/resumePoint";
 import { DirectChatView } from "./DirectChatView";
 
 const profiles = [{ name: "hermes", display_name: "Hermes" }] as unknown as HermesProfile[];
@@ -91,7 +93,95 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   localStorage.clear();
+});
+
+describe("a bot that is working while the phone is locked", () => {
+  const working = () => {
+    ws.answers.set("session.resume", () => ({ session_id: "s1", running: true, execution_generation: 4, replay_epoch: "e1", last_sequence: 9 }));
+    const tool = (type: string, name: string) => ({ type, execution_generation: 4, payload: { name, tool_name: name } });
+    vi.spyOn(ws.client, "eventsSince").mockResolvedValue({
+      events: [
+        { type: "message.start", execution_generation: 4, payload: {} },
+        tool("tool.start", "read_file"), tool("tool.complete", "read_file"), tool("tool.start", "image_generate"),
+      ],
+      snapshot_required: false, replay_epoch: "e1", last_sequence: 9,
+    } as never);
+  };
+  const status = () => document.querySelector(".composer-live-text")?.textContent;
+  const hide = () => {
+    const seen = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    seen.mockRestore();
+    return takeResumePoint();
+  };
+
+  it("shows what it is doing right now when the chat opens again, and is found again after a restart", async () => {
+    const stop = watchResumePoint();
+    working();
+    render(view("connected"));
+    await until(() => expect(status()).toBe("Hermes erstellt ein Bild… · Schritt 2"));
+    expect(hide()).toMatchObject({ bot: "hermes" });
+    act(() => ws.emit("message.complete", { text: "Fertig." }));
+    await until(() => expect(status()).toBeUndefined());
+    expect(hide()).toBeNull();
+    // The next question does not start with the step number of the last answer.
+    await send("Und jetzt?");
+    await until(() => expect(status()).toBe("Hermes schreibt…"));
+    stop();
+  });
+
+  it.each([["all steps", 0], ["only the last ones", 4]])("shows every part of the answer once when Hermes still knows %s", async (_, from) => {
+    const rows = [["user", "Alt"], ["assistant", "Ich schaue nach."]].map(([role, content], i) => ({ id: i + 1, role, content, timestamp: 1_700_000_000 + i }));
+    const stored = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => (String(input).includes("/messages") ? json({ messages: rows }) : stored(input, init)));
+    ws.answers.set("session.resume", () => ({
+      session_id: "s1", running: true, execution_generation: 4, replay_epoch: "e1", last_sequence: 9,
+      // Hermes hands over the text of the whole turn in one piece.
+      inflight: { user: "Alt", assistant: "Ich schaue nach.Dein Termin ist", streaming: true },
+    }));
+    const ev = (type: string, payload: Record<string, unknown> = {}) => ({ type, execution_generation: 4, payload });
+    vi.spyOn(ws.client, "eventsSince").mockResolvedValue({
+      events: [
+        ev("message.start"), ev("message.delta", { text: "Ich schaue nach." }), ev("message.interim", { text: "Ich schaue nach." }),
+        ev("tool.start", { name: "calendar" }), ev("tool.complete", { name: "calendar" }), ev("message.delta", { text: "Dein Termin ist" }),
+      ].slice(from),
+      snapshot_required: false, replay_epoch: "e1", last_sequence: 9,
+    } as never);
+    render(view("connected"));
+    await until(() => expect(bubbles()).toEqual(["Alt", "Ich schaue nach.", "Dein Termin ist"]));
+    expect(status()).toBe(from ? "Hermes schreibt…" : "Hermes schreibt… · Schritt 1");
+    act(() => ws.emit("message.delta", { text: " morgen." }));
+    await until(() => expect(bubbles()).toEqual(["Alt", "Ich schaue nach.", "Dein Termin ist morgen."]));
+  });
+
+  it("still takes the summary into the new chat when the time for it ran out meanwhile", async () => {
+    const rows = ["Alt", "Eins", "Zwei", "Drei", "Vier"].map((content, i) => ({ id: i + 1, role: i % 2 ? "assistant" : "user", content, timestamp: 1_700_000_000 + i }));
+    const stored = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => (String(input).includes("/messages") ? json({ messages: rows }) : stored(input, init)));
+    const timers = vi.spyOn(window, "setTimeout");
+    render(view("connected"));
+    await until(() => expect(bubbles()).toContain("Vier"));
+    await until(() => expect(ws.of("session.resume")).toHaveLength(1));
+    fireEvent.click(screen.getByLabelText("Chat-Optionen"));
+    fireEvent.click(await screen.findByText("Neu mit Übergabe"));
+    await until(() => expect(ws.of("prompt.submit")).toHaveLength(1));
+    // Unlocked: the first wait is over at once, the answer only has to be fetched.
+    act(() => (timers.mock.calls.find(([, ms]) => ms === 160_000)![0] as () => void)());
+    act(() => ws.emit("message.complete", { text: "- Offen: Zahnarzt anrufen" }));
+    await until(() => expect(ws.of("prompt.submit")).toHaveLength(2));
+    expect(ws.of("prompt.submit")[1].text).toContain("- Offen: Zahnarzt anrufen");
+  });
+
+  it("never notes a private bot", async () => {
+    const stop = watchResumePoint();
+    working();
+    render(React.cloneElement(view("connected"), { isPrivateBot: true }));
+    await until(() => expect(status()).toBe("Hermes erstellt ein Bild… · Schritt 2"));
+    expect(hide()).toBeNull();
+    stop();
+  });
 });
 
 describe("sending like a messenger", () => {

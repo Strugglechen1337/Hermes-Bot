@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HermesChatMessage } from "../../shared/types";
 import {
-  carryUiKeys, completeAnswer, mergeLiveTail, partialAnswer, restoreLiveAnswer, sealSegment,
+  answerSoFar, carryUiKeys, completeAnswer, mergeLiveTail, partialAnswer, restoreLiveAnswer, sealSegment,
   settleStreamingAnswer, startAnswer, storedSubmissionIds,
 } from "./liveTurn";
 import { applyStreamDeltas } from "./streamDeltas";
@@ -138,8 +138,32 @@ describe("opening a chat mid-answer", () => {
   const ev = (type: string, text: string | null, generation = 7) => ({ type, payload: { text }, execution_generation: generation });
   it("rebuilds the text written so far from the turn's events", () => {
     const events = [ev("message.delta", "alt", 6), ev("message.start", null), ev("message.delta", "Moment."), ev("message.interim", ""), ev("message.delta", "Das "), ev("message.delta", null), ev("message.delta", "ist")];
-    expect(partialAnswer(events, 7)).toEqual({ text: "Das ist", done: false });
-    expect(partialAnswer([...events, ev("message.complete", "Das ist es.")], 7)).toEqual({ text: "Das ist es.", done: true });
+    expect(partialAnswer(events, 7)).toMatchObject({ text: "Das ist", done: false, tool: null, steps: 0 });
+    expect(partialAnswer([...events, ev("message.complete", "Das ist es.")], 7)).toMatchObject({ text: "Das ist es.", done: true });
+  });
+  it("knows the tool in use and how many there were", () => {
+    const tool = (type: string, name: string) => ({ type, execution_generation: 7, payload: { name, tool_name: name } });
+    const used = [tool("tool.start", "web_search"), tool("tool.complete", "web_search"), tool("tool.start", "image_generate")];
+    expect(partialAnswer([ev("message.start", null), ...used], 7)).toMatchObject({ tool: "image_generate", steps: 2 });
+    expect(partialAnswer([ev("message.start", null), ...used, tool("tool.complete", "image_generate")], 7)).toMatchObject({ tool: null, steps: 2 });
+    // The beginning of the turn is no longer known: better no number than a wrong one.
+    expect(partialAnswer(used, 7)).toMatchObject({ tool: "image_generate", steps: 0 });
+    expect(partialAnswer([ev("message.start", null), ev("status.update", "Fasse zusammen…")], 7).status).toBe("Fasse zusammen…");
+  });
+  it("shows only the part being written, not what is a stored message by now", () => {
+    const rows = [stored(1, "user", "Wann ist mein Termin?"), stored(2, "assistant", "Ich schaue nach."), stored(3, "assistant", "Noch im Kalender.")];
+    const glued = "Ich schaue nach.\n\nNoch im Kalender.Morgen um";
+    const late = [ev("message.delta", "gen um")];
+    const all = [ev("message.start", null), ev("message.delta", "Noch im Kalender."), ev("message.interim", "Noch im Kalender."), ev("message.delta", "Morgen um 9")];
+    // The events are newer than the gateway's copy, as long as they know where the part began.
+    expect(answerSoFar(partialAnswer(all, 7), glued, rows)).toBe("Morgen um 9");
+    expect(answerSoFar(partialAnswer(late, 7), glued, rows)).toBe("Morgen um");
+    expect(answerSoFar(null, glued, rows)).toBe("Morgen um");
+    expect(answerSoFar(null, "Ich schaue nach.", rows.slice(0, 2))).toBe("");
+    expect(answerSoFar(null, glued, rows.slice(0, 1))).toBe(glued);
+    // An older gateway without its own copy: better the end of the answer than nothing.
+    expect(answerSoFar(partialAnswer(late, 7), undefined, rows)).toBe("gen um");
+    expect(answerSoFar(null, undefined, rows)).toBe("");
   });
   it("replaces what this device had of it", () => {
     expect(texts(restoreLiveAnswer([sent("a", "?"), live("Das")], "Das ist", "a"))).toEqual(["?", "Das ist"]);

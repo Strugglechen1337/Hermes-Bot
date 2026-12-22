@@ -35,6 +35,7 @@ import {
 import { getBotVisual } from "../lib/botTheme";
 import { prefetchBotChat } from "../lib/chatPrefetch";
 import { loadAllBotDrafts } from "../lib/draftStore";
+import { isResumedImage } from "../lib/resumePoint";
 import {
   formatBadgeCount,
   type BotUnreadInfo,
@@ -567,6 +568,13 @@ export const BotsView: React.FC<BotsViewProps> = ({
     setManageError(null);
     void loadPersonality(profile.name);
   }
+
+  // After a restart: back to the picture window that was open when the phone was locked.
+  useEffect(() => {
+    if (manageProfile || layoutMode === "chat-only") return;
+    const bot = profiles.find((p) => isResumedImage(`avatar:${p.name}`));
+    if (bot && !privateSet.has(bot.name)) openManageSheet(bot);
+  }, [profiles]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleCreatePickImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

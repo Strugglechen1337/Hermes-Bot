@@ -36,11 +36,13 @@ import type {
 import { buildGroupMembersPayload } from "../lib/botCollaboration";
 import { isTransientNetworkError, type QueuedOfflineMessage } from "../lib/chatEnhancements";
 import { failedAttempt, useOutbox } from "../lib/useOutbox";
+import { isResumedImage, useResumePoint } from "../lib/resumePoint";
 import { useComposerText } from "../lib/composerText";
 import { ComposerTextarea } from "./ComposerTextarea";
 import { OfflineQueueStack } from "./ChatLiveStatusBar";
 import { useModalDialog } from "../lib/useModalDialog";
 import { getBotVisual, getProfileAvatarByName } from "../lib/botTheme";
+import { memberActivityLabel } from "../lib/liveActivity";
 
 /** Members as the bot names the user knows (not internal profile ids). */
 function memberNames(members: HermesRoomMember[], profiles: HermesProfile[]): string {
@@ -543,7 +545,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [events, setEvents] = useState<HermesRoomEvent[]>([]);
   const roomPicVersion = useGroupAvatars(useMemo(() => [room.room_id], [room.room_id]))[room.room_id];
   const [savingPic, setSavingPic] = useState(false);
-  const [showPicGen, setShowPicGen] = useState(false);
+  const [showPicGen, setShowPicGen] = useState(() => isResumedImage(`group:${room.room_id}`));
   const [showPicLightbox, setShowPicLightbox] = useState(false);
   const picLightboxRef = useRef<HTMLDivElement | null>(null);
   useModalDialog(showPicLightbox, () => setShowPicLightbox(false), picLightboxRef);
@@ -573,7 +575,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     return composer.subscribe(save);
   }, [room.room_id, composer]);
 
-  const [showContextSheet, setShowContextSheet] = useState(false);
+  const [showContextSheet, setShowContextSheet] = useState(showPicGen);
   const [purpose, setPurpose] = useState("");
   const [notes, setNotes] = useState("");
   const [routing, setRouting] = useState<"auto" | "everyone" | "lead">("auto");
@@ -1050,6 +1052,8 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const anyBotBusy =
     Boolean(roomState?.driver_status?.working) ||
     activities.some((a) => a.status === "running" || a.status === "queued");
+  // Locked while bots are working or a message is still waiting: after a restart this group opens again.
+  useResumePoint(anyBotBusy || outbox.items.length > 0 ? { room: room.room_id } : null);
 
   // Backstop poll while bots are actively discussing so replies appear immediately
   useEffect(() => {
@@ -1657,7 +1661,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
             {activities.map((act) => (
               <span key={`${act.member_id}-${act.status}`} className="pill accent">
                 <span className="pulse-dot" />
-                {act.profile || act.member_id}: {act.tool ? `${act.tool}…` : act.status}
+                {getProfileAvatarByName(act.profile || act.member_id, profiles).label} {memberActivityLabel(act)}
               </span>
             ))}
           </div>
@@ -1867,18 +1871,6 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           </button>
         </div>
 
-        <ImageGenSheet
-          open={showPicGen}
-          kind="group"
-          title="Gruppenbild erzeugen"
-          defaultSubject={room.name}
-          subjectLabel="Gruppenname / Thema"
-          onClose={() => setShowPicGen(false)}
-          onPick={async (blob) => {
-            await saveGroupAvatar(room.room_id, await prepareGroupAvatarBlob(new File([blob], "g.png", { type: blob.type })));
-          }}
-        />
-
         <form onSubmit={handleSaveContext}>
           <div className="field">
             <label htmlFor="edit-routing">Routing</label>
@@ -1934,6 +1926,20 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           </button>
         </div>
       </Sheet>
+
+      {/* After the settings, not inside them: when both open at once (after a restart), it has to lie on top. */}
+      <ImageGenSheet
+        open={showPicGen}
+        owner={`group:${room.room_id}`}
+        kind="group"
+        title="Gruppenbild erzeugen"
+        defaultSubject={room.name}
+        subjectLabel="Gruppenname / Thema"
+        onClose={() => setShowPicGen(false)}
+        onPick={async (blob) => {
+          await saveGroupAvatar(room.room_id, await prepareGroupAvatarBlob(new File([blob], "g.png", { type: blob.type })));
+        }}
+      />
 
       {showPicLightbox &&
         createPortal(

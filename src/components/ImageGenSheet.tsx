@@ -1,25 +1,30 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { type ImageKind, stylesFor } from "../../shared/imageStyles";
-import { fetchImageJob, generatedImageUrl, imageProgress, imageSlot, startImageJob } from "../lib/imageGen";
+import { generatedImageUrl, imageProgress, imageSlot, startImageJob } from "../lib/imageGen";
+import { followImageJob, type ImageJob, loadImageJob, newImageJob, saveImageJob } from "../lib/imageJobs";
+import { clearResumedImage, useResumePoint } from "../lib/resumePoint";
 import { Sheet } from "./Sheet";
 
 const VARIANTS = 3;
 const SLOW_MS = 60_000;
+const IMAGE_RETRY_MS = 2_000;
+const IMAGE_RETRIES = 5;
 
-/** Bar and count while the pictures are being made. */
-const ImageGenProgress: React.FC<{ ready: number }> = ({ ready }) => {
-  const [started] = useState(() => Date.now());
-  const [now, setNow] = useState(started);
+/** Bar and count while the pictures are being made, counted from the moment they were asked for. */
+const ImageGenProgress: React.FC<{ since: number; ready: number; offline: boolean }> = ({ since, ready, offline }) => {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(timer);
   }, []);
-  const share = imageProgress(now - started, ready, VARIANTS);
+  const share = imageProgress(now - since, ready, VARIANTS);
   return (
     <div className="imggen-progress">
       <div className="imggen-progress-text">
-        <span>{now - started > SLOW_MS ? "Dauert etwas länger als sonst…" : "Bilder entstehen…"}</span>
+        <span>
+          {offline ? "Warte auf Verbindung…" : now - since > SLOW_MS ? "Dauert etwas länger als sonst…" : "Bilder entstehen…"}
+        </span>
         <span role="status">{ready > 0 ? `${ready} von ${VARIANTS} fertig` : "ca. 30–60 s"}</span>
       </div>
       <div
@@ -36,8 +41,42 @@ const ImageGenProgress: React.FC<{ ready: number }> = ({ ready }) => {
   );
 };
 
+/** A finished picture. When locking the phone cut off its download, it is loaded again. */
+const GeneratedImage: React.FC<{ name: string }> = ({ name }) => {
+  const [attempt, setAttempt] = useState(0);
+  const [failedAttempt, setFailedAttempt] = useState(-1);
+  const [loaded, setLoaded] = useState(false);
+  const failed = failedAttempt === attempt;
+  useEffect(() => {
+    if (loaded) return;
+    const again = () => {
+      if (document.visibilityState !== "hidden") setAttempt((n) => n + 1);
+    };
+    const timer = failed && attempt < IMAGE_RETRIES ? window.setTimeout(again, IMAGE_RETRY_MS) : 0;
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [loaded, failed, attempt]);
+  return (
+    <img
+      key={attempt}
+      src={generatedImageUrl(name)}
+      alt=""
+      className={loaded || (failed && attempt >= IMAGE_RETRIES) ? "loaded" : undefined}
+      onLoad={() => setLoaded(true)}
+      onError={() => setFailedAttempt(attempt)}
+    />
+  );
+};
+
 interface ImageGenSheetProps {
   open: boolean;
+  /** Whose picture it is: "avatar:<bot>", "group:<room>" or "background". Its last pictures are remembered under this. */
+  owner: string;
+  /** Private bot: what was typed is not stored, and the window never opens again by itself. */
+  discreet?: boolean;
   kind: ImageKind;
   title: string;
   /** Prefilled free text (bot name, group name, theme). */
@@ -50,6 +89,8 @@ interface ImageGenSheetProps {
 
 export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
   open,
+  owner,
+  discreet = false,
   kind,
   title,
   defaultSubject = "",
@@ -60,57 +101,66 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
   const styles = stylesFor(kind);
   const [style, setStyle] = useState(styles[0]?.id || "");
   const [subject, setSubject] = useState(defaultSubject);
+  /** The pictures this window shows; `isNew` until the server has been asked for them. */
+  const [run, setRun] = useState<{ job: ImageJob; isNew: boolean } | null>(null);
+  const [since, setSince] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const jobRunIdRef = useRef(0);
+
+  const remember = (job: ImageJob | null) => saveImageJob(owner, job && discreet ? { ...job, subject: "" } : job);
+  const show = (job: ImageJob | null, isNew: boolean) => {
+    setRun(job && { job, isNew });
+    setSince(job?.startedAt ?? 0);
+    setImages(job?.images ?? []);
+    setBusy(Boolean(job && !job.images));
+    setOffline(false);
+    setError(null);
+  };
+
+  // Every opening goes on with the last pictures, whether the window was closed, the phone locked or the app reloaded.
+  useEffect(() => {
+    if (!open) {
+      setRun(null);
+      return;
+    }
+    clearResumedImage();
+    const last = loadImageJob(owner);
+    show(last, false);
+    setSubject(last?.subject ?? defaultSubject);
+    if (last) setStyle(last.style);
+    // defaultSubject only fills the field on opening
+  }, [open, owner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (open) {
-      jobRunIdRef.current += 1;
-      setSubject(defaultSubject);
-      setImages([]);
-      setError(null);
-      setBusy(false);
-    }
-    return () => {
-      jobRunIdRef.current += 1;
-    };
-  }, [open, defaultSubject]);
+    if (!open || !run || run.job.images) return;
+    const { job, isNew } = run;
+    return followImageJob(
+      job,
+      (news) => {
+        setImages(news.images);
+        setBusy(news.running);
+        setOffline(Boolean(news.offline));
+        setError(news.error ?? null);
+        if (news.over) {
+          remember(null);
+          setRun(null);
+        } else if (!news.running && !news.error) remember({ ...job, images: news.images });
+      },
+      isNew
+        ? (signal) => startImageJob({ id: job.id, kind, style: job.style, subject: job.subject, count: VARIANTS }, signal)
+        : undefined
+    );
+  }, [open, run]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function generate() {
-    const runId = ++jobRunIdRef.current;
-    setBusy(true);
-    setError(null);
-    setImages([]);
-    try {
-      const jobId = await startImageJob(kind, style, subject, VARIANTS);
-      if (jobRunIdRef.current !== runId) return;
-      const started = Date.now();
-      for (;;) {
-        await new Promise((r) => setTimeout(r, 2500));
-        if (jobRunIdRef.current !== runId) return;
-        const job = await fetchImageJob(jobId);
-        if (jobRunIdRef.current !== runId) return;
-        setImages(job.images);
-        if (job.status === "done") break;
-        if (job.status === "error") {
-          setError(job.error || "Es wurde kein Bild erzeugt.");
-          break;
-        }
-        if (Date.now() - started > 240_000) {
-          setError("Das dauert zu lange. Bitte später noch einmal versuchen.");
-          break;
-        }
-      }
-    } catch (err) {
-      if (jobRunIdRef.current === runId) {
-        setError(err instanceof Error ? err.message : "Bild-Erzeugung fehlgeschlagen.");
-      }
-    } finally {
-      if (jobRunIdRef.current === runId) setBusy(false);
-    }
+  useResumePoint(open && run && !discreet ? { image: owner } : null);
+
+  function generate() {
+    const job = newImageJob(style, subject);
+    remember(job);
+    show(job, true);
   }
 
   async function choose(name: string) {
@@ -124,9 +174,12 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
         styleLabel: styles.find((x) => x.id === style)?.label || style,
         subject: subject.trim(),
       });
+      remember(null);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Bild konnte nicht übernommen werden.");
+      // fetch reports a cut connection as a TypeError with an English text
+      if (err instanceof TypeError) setError("Keine Verbindung. Tippe gleich noch einmal auf das Bild.");
+      else setError(err instanceof Error ? err.message : "Bild konnte nicht übernommen werden.");
     } finally {
       setSaving(false);
     }
@@ -139,7 +192,7 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
     : images;
 
   return (
-    <Sheet open={open} onClose={() => (!busy && !saving ? onClose() : undefined)}>
+    <Sheet open={open} onClose={() => (!saving ? onClose() : undefined)}>
       <div className="sheet-header">
         <h2 className="sheet-title">{title}</h2>
         <button type="button" className="icon-btn ghost" aria-label="Schließen" onClick={onClose} disabled={saving}>
@@ -178,9 +231,9 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
       </div>
 
       {busy ? (
-        <ImageGenProgress ready={images.length} />
+        <ImageGenProgress since={since} ready={images.length} offline={offline} />
       ) : (
-        <button type="button" className="btn primary full" disabled={saving || !style} onClick={() => void generate()}>
+        <button type="button" className="btn primary full" disabled={saving || !style} onClick={generate}>
           <Sparkles size={16} /> {images.length ? "Neue Vorschläge" : "Bilder erzeugen"}
         </button>
       )}
@@ -203,12 +256,7 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
                 onClick={() => void choose(name)}
                 aria-label="Dieses Bild übernehmen"
               >
-                <img
-                  src={generatedImageUrl(name)}
-                  alt=""
-                  onLoad={(e) => e.currentTarget.classList.add("loaded")}
-                  onError={(e) => e.currentTarget.classList.add("loaded")}
-                />
+                <GeneratedImage name={name} />
               </button>
             ) : (
               <div key={`slot-${slot}`} className="imggen-tile" aria-hidden="true" />
@@ -218,7 +266,9 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
       )}
       {tiles.length > 0 && (
         <p className="settings-hint imggen-hint">
-          {images.length > 0 ? "Tippe auf ein Bild, um es zu übernehmen." : "Jedes Bild erscheint, sobald es fertig ist."}
+          {images.length > 0
+            ? "Tippe auf ein Bild, um es zu übernehmen."
+            : "Jedes Bild erscheint, sobald es fertig ist. Du kannst das Fenster solange schließen oder das Handy sperren."}
         </p>
       )}
     </Sheet>

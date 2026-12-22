@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -9,7 +11,30 @@ vi.mock("node:child_process", async (original) => ({
   execFile: (_bin: string, args: string[], _options: object, done: Done) => void runs.push({ args, done }),
 }));
 
-import { findImageFile, isInsideHermesHome, startImageJob } from "./imageGen.js";
+vi.mock("./push.js", async (original) => ({ ...(await original<object>()), verifyHermesSession: async () => true }));
+
+import { findImageFile, getImageDir, handlePocketImageGenRoute, isInsideHermesHome, startImageJob } from "./imageGen.js";
+
+/** Calls the route like the app does. */
+async function withRoute(run: (call: (query: string, body?: object) => Promise<{ status: number; data: Record<string, unknown> }>) => Promise<void>) {
+  const server = http.createServer((req, res) => {
+    void handlePocketImageGenRoute(req, res, {} as never, new URL(req.url || "/", "http://127.0.0.1"));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    await run(async (query, body) => {
+      const res = await fetch(`${base}/api/pocket/imagegen${query}`, {
+        method: body ? "POST" : "GET",
+        headers: { "Content-Type": "application/json", Origin: base },
+        body: body && JSON.stringify(body),
+      });
+      return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+    });
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+}
 
 let home = "";
 beforeEach(() => {
@@ -54,4 +79,36 @@ it("reports the refusal when no picture was made at all", async () => {
   for (const run of runs) run.done(null, "Das geht leider nicht.");
   await vi.waitFor(() => expect(job.status).toBe("error"));
   expect(job).toMatchObject({ images: [], error: "Das geht leider nicht." });
+});
+
+it("starts nothing twice when a request is repeated after a cut connection", async () => {
+  const order = (id: string) => ({ id, kind: "avatar", style: "anime", subject: "", count: 1 });
+  const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(16));
+  await withRoute(async (call) => {
+    expect(await call("", order(a))).toMatchObject({ status: 200, data: { jobId: a } });
+    expect(await call("", order(b))).toMatchObject({ status: 200, data: { jobId: b } });
+    // Two are running, so a third has to wait; asking for a known one again is no new job.
+    expect(await call("", order(c))).toMatchObject({ status: 429 });
+    expect(await call("", order(a))).toMatchObject({ status: 200, data: { jobId: a } });
+    await vi.waitFor(() => expect(runs).toHaveLength(2));
+    expect(await call(`?job=${a}`)).toMatchObject({ status: 200, data: { status: "running", images: [] } });
+    for (const run of runs) run.done(null, "Das geht leider nicht.");
+    await vi.waitFor(async () => expect((await call(`?job=${b}`)).data.status).toBe("error"));
+    // An id that does not look like one is not used.
+    const odd = await call("", order("../../x"));
+    expect(odd.data.jobId).toMatch(/^[0-9a-f]{16}$/);
+    await vi.waitFor(() => expect(runs).toHaveLength(3));
+    runs[2].done(null, "Das geht leider nicht.");
+  });
+});
+
+it("still hands out the finished pictures after the server was started anew", async () => {
+  const id = "0123456789abcdef";
+  fs.mkdirSync(getImageDir(), { recursive: true });
+  for (const i of [0, 2]) fs.writeFileSync(path.join(getImageDir(), `${id}-${i}.png`), "x");
+  await withRoute(async (call) => {
+    expect(await call(`?job=${id}`)).toMatchObject({ status: 200, data: { status: "done", images: [`${id}-0`, `${id}-2`] } });
+    expect((await call(`?job=${"f".repeat(16)}`)).status).toBe(404);
+    expect((await call("?job=../../etc/passwd")).status).toBe(404);
+  });
 });

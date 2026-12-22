@@ -19,6 +19,8 @@ const JOB_TTL_MS = 24 * 3600_000;
 const MAX_RUNNING_JOBS = 2;
 const RUN_TIMEOUT_MS = 200_000;
 const KINDS = new Set<ImageKind>(["avatar", "group", "background"]);
+const JOB_ID = /^[0-9a-f]{16}$/;
+const MAX_IMAGES = 4;
 
 export interface ImageJob {
   id: string;
@@ -115,8 +117,14 @@ function pruneOldJobs(): void {
   }
 }
 
-export function startImageJob(kind: ImageKind, style: string, subject: string, count: number): ImageJob | null {
-  const n = Math.max(1, Math.min(4, Math.round(count) || 3));
+export function startImageJob(
+  kind: ImageKind,
+  style: string,
+  subject: string,
+  count: number,
+  id = crypto.randomBytes(8).toString("hex")
+): ImageJob | null {
+  const n = Math.max(1, Math.min(MAX_IMAGES, Math.round(count) || 3));
   const prompts: string[] = [];
   for (let i = 0; i < n; i++) {
     const p = buildImagePrompt(kind, style, subject, i);
@@ -124,7 +132,7 @@ export function startImageJob(kind: ImageKind, style: string, subject: string, c
     prompts.push(p);
   }
   pruneOldJobs();
-  const job: ImageJob = { id: crypto.randomBytes(8).toString("hex"), status: "running", images: [], createdAt: Date.now() };
+  const job: ImageJob = { id, status: "running", images: [], createdAt: Date.now() };
   // first the folder: when that fails, no job may stay "running" and block the next ones
   fs.mkdirSync(getImageDir(), { recursive: true });
   jobs.set(job.id, job);
@@ -163,6 +171,12 @@ export function findImageFile(name: string): string | null {
   return null;
 }
 
+/** Jobs live in memory only; after a restart the pictures that were finished by then are still in the folder. */
+function jobFromDisk(id: string): Pick<ImageJob, "status" | "images" | "error"> | null {
+  const images = Array.from({ length: MAX_IMAGES }, (_, i) => `${id}-${i}`).filter((name) => findImageFile(name));
+  return images.length > 0 ? { status: "done", images } : null;
+}
+
 const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
 
 function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
@@ -171,7 +185,7 @@ function sendJson(res: ServerResponse, status: number, payload: Record<string, u
 }
 
 /**
- * POST {kind, style, subject?, count?} -> {jobId}
+ * POST {id?, kind, style, subject?, count?} -> {jobId} (the same id again returns the job that already exists)
  * GET ?job=<id>                         -> {status, images, error?} (images grows while the job is running)
  * GET ?file=<jobId-n>                   -> the picture
  */
@@ -205,7 +219,8 @@ export async function handlePocketImageGenRoute(
       res.end(bytes);
       return true;
     }
-    const job = jobs.get(parsedUrl.searchParams.get("job") || "");
+    const jobId = parsedUrl.searchParams.get("job") || "";
+    const job = jobs.get(jobId) ?? jobFromDisk(jobId);
     if (!job) {
       sendJson(res, 404, { error: "not_found", detail: "Auftrag unbekannt." });
       return true;
@@ -241,11 +256,17 @@ export async function handlePocketImageGenRoute(
       sendJson(res, 400, { error: "bad_kind" });
       return true;
     }
+    const wantedId = JOB_ID.test(String(body.id ?? "")) ? String(body.id) : undefined;
+    // Asked again because a locked phone cut off the first answer.
+    if (wantedId && jobs.has(wantedId)) {
+      sendJson(res, 200, { ok: true, jobId: wantedId });
+      return true;
+    }
     if ([...jobs.values()].filter((j) => j.status === "running").length >= MAX_RUNNING_JOBS) {
       sendJson(res, 429, { error: "busy", detail: "Es läuft schon eine Bild-Erzeugung. Bitte kurz warten." });
       return true;
     }
-    const job = startImageJob(kind, String(body.style || ""), String(body.subject || ""), Number(body.count) || 3);
+    const job = startImageJob(kind, String(body.style || ""), String(body.subject || ""), Number(body.count) || 3, wantedId);
     if (!job) {
       sendJson(res, 400, { error: "bad_style" });
       return true;

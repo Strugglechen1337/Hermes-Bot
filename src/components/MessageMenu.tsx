@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 import { MORE_REACTIONS, QUICK_REACTIONS } from "../../shared/reactionEmojis";
 
@@ -93,6 +94,8 @@ export interface FloatingMessageMenuProps {
  * Full-screen frosted blur overlay that elevates the selected message bubble,
  * floats a glass emoji reaction pill directly above it, and floats a compact
  * vertical glass action menu directly below it (touch long-press & desktop right-click).
+ * It hangs at the page, not in the chat: the chat is a layer of its own below the main navigation, which would
+ * otherwise cover the menu where it stands beside the chat.
  */
 export const FloatingMessageMenu: React.FC<FloatingMessageMenuProps> = ({
   open,
@@ -141,7 +144,7 @@ export const FloatingMessageMenu: React.FC<FloatingMessageMenuProps> = ({
     );
   };
 
-  return (
+  return createPortal(
     <div
       className="msg-float-backdrop"
       role="dialog"
@@ -205,6 +208,7 @@ export const FloatingMessageMenu: React.FC<FloatingMessageMenuProps> = ({
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

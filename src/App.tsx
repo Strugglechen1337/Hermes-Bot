@@ -90,6 +90,8 @@ import {
 import { fetchBotAvatar, loadCachedAvatars, saveCachedAvatars } from "./lib/avatarStore";
 import { clearChatCache } from "./lib/chatCache";
 import { clearAllDrafts } from "./lib/draftStore";
+import { clearImageJobs } from "./lib/imageJobs";
+import { clearResumedImage, takeResumePoint } from "./lib/resumePoint";
 import { getBotVisual } from "./lib/botTheme";
 import { toTimestampMs } from "./lib/format";
 import {
@@ -744,6 +746,7 @@ export const App: React.FC = () => {
       const clean = botName.trim();
       if (!clean) return;
       clearPrefetchedChats();
+      clearResumedImage();
       closeAllOverlays();
       setTab("bots");
       setSelectedBotName(clean);
@@ -761,6 +764,7 @@ export const App: React.FC = () => {
     const openRoomFromPush = (roomId: string) => {
       const clean = roomId.trim();
       if (!clean) return;
+      clearResumedImage();
       closeAllOverlays();
       setTab("groups");
       setSelectedRoomId(clean);
@@ -809,6 +813,20 @@ export const App: React.FC = () => {
       }
       window.history.replaceState({}, "", window.location.pathname);
     } else {
+      // Thrown out of memory while something was still being made: go on there. A tapped notification comes first.
+      const last = takeResumePoint();
+      const room = last?.room ?? (last?.image?.startsWith("group:") ? last.image.slice("group:".length) : undefined);
+      if (room) {
+        setTab("groups");
+        setSelectedRoomId(room);
+      } else if (last?.bot || last?.image?.startsWith("avatar:")) {
+        setTab("bots");
+        if (last.bot) setSelectedBotName(last.bot);
+        if (last.bot && last.session) {
+          setPushTargetSession({ botName: last.bot, sessionId: last.session, nonce: Date.now() });
+        }
+      }
+      if (last?.image === "background") setShowBgGen(true);
       void consumePendingPushNav();
     }
 
@@ -1804,6 +1822,7 @@ export const App: React.FC = () => {
       saveCachedAvatars({});
       clearChatCache();
       clearAllDrafts();
+      clearImageJobs();
       clearPrefetchedChats();
       stopSpeaking();
       setRecentByProfile({});

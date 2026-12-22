@@ -7,10 +7,12 @@ import "./styles/chatMenus.css";
 import "./styles/mobile.css";
 import {readPref} from "./lib/localOptions";
 import { watchSideRail } from "./lib/sideRail";
+import { watchResumePoint } from "./lib/resumePoint";
 document.documentElement.dataset.accent = readPref("accent", "amber");
 document.documentElement.dataset.reading = readPref("reading", "normal");
 document.documentElement.classList.toggle("compact",readPref("compact")==="1");
 watchSideRail();
+watchResumePoint();
 
 // Automatically recover if a backgrounded PWA requests a stale hashed chunk after a live deploy
 window.addEventListener("vite:preloadError", (event) => {

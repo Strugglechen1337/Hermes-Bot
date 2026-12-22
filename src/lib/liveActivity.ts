@@ -13,6 +13,13 @@ export function toolActivityLabel(tool: string): string {
   return "arbeitet…";
 }
 
+/** What a bot in a group is doing right now. */
+export function memberActivityLabel(activity: { status: string; tool?: string | null }): string {
+  if (activity.status === "queued") return "ist gleich dran…";
+  if (activity.status === "stopping") return "hört auf…";
+  return activity.tool ? toolActivityLabel(activity.tool) : "schreibt…";
+}
+
 export interface AttachmentSuggestion {
   label: string;
   prompt: string;

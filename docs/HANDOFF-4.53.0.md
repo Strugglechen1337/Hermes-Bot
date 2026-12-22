@@ -1,5 +1,18 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.69.0 (Claude, 22.12.2026)
+
+**Handy sperren kostet keinen Fortschritt mehr.** Beim Sperren trennt iOS jede Verbindung, bei Speichermangel startet die App neu. Bisher beendete die erste fehlgeschlagene Abfrage die Bild-Anzeige, und die Auftragsnummer war weg, obwohl der Server weitermalte.
+
+- **KI-Bilder** (`src/lib/imageJobs.ts`, `ImageGenSheet.tsx`, `server/imageGen.ts`): Der letzte Auftrag wird je Besitzer (`avatar:<bot>`, `group:<raum>`, `background`) 24 Stunden im Browser gemerkt. Fehlgeschlagene Abfragen bedeuten nur „noch einmal fragen“; beim Entsperren wird sofort gefragt. Die App vergibt die Nummer selbst, eine Wiederholung startet deshalb keinen zweiten Auftrag. Fertige Bilder liefert der Server auch nach einem Neustart (von der Platte). Laufende Bilder gehen bei einem Neustart des Dienstes weiterhin verloren.
+- **Wiederöffnen** (`src/lib/resumePoint.ts`): Wird die App verborgen, während ein Bot arbeitet, eine Nachricht wartet oder Bilder entstehen, merkt sie sich die Stelle (bewusst per `useLayoutEffect`, also im selben Moment wie die Anzeige; mit `useEffect` ging ein sofort danach gesperrtes Handy leer aus). Der nächste Start innerhalb von 60 Minuten macht dort weiter; eine angetippte Mitteilung geht vor. Private Bots werden nie vermerkt, ihr Bildtext wird nicht gespeichert.
+- **Chat mitten in einer Antwort** (`liveTurn.ts`: `partialAnswer`, `answerSoFar`): Text, Werkzeug und Schritt kommen aus `session.events.since`. `inflight` aus `session.resume` enthält den Text des ganzen Zugs in einem Stück und dient nur noch als Ersatz; vorher klebten Zwischensätze aneinander.
+- **Neuer Chat mit Übergabe** wartet nach langem Sperren noch 20 Sekunden auf die Zusammenfassung.
+
+**Anzeige (zugeklapptes iPhone Duo):** Seit v4.68.0 lag die Leiste über dem Nachrichtenmenü; ein Tipp darauf verließ den Chat. Das Menü hängt jetzt am `body` (Portal) und passt mit „Mehr Emojis“ auch auf niedrige Bildschirme. Zentrale, Briefing-Ansicht (Knöpfe unter der Uhr) und Live-Browser lassen den Streifen rechts frei. In Gruppen steht „Name sucht im Web…“ statt „profil: web_search…“.
+
+**Geprüft:** neue Tests für Sperren, Neustart, verlorene und wiederholte Anfragen, private Bots, Gruppen, Hintergründe und Server; im Browser mit Beispieldaten (466 × 678 und 375 × 812) Bot-, Gruppen- und Hintergrundbild, Bot-Chat und Gruppe mit gekappter Verbindung und Neuladen. **Nicht geprüft:** echtes Gerät, echter Bild-Auftrag.
+
 ## Nachtrag v4.68.0 (Claude, 22.12.2026)
 
 **Leiste auch im Chat (zugeklapptes iPhone Duo):** Die Hauptleiste liegt jetzt in `src/components/MainTabbar.tsx` statt in `App.tsx` und wird auch neben einem offenen Chat gerendert (Klasse `in-chat`). Sichtbar ist sie dort nur bei `side-rail` und geschlossener Tastatur, sonst blendet `app.css` sie aus. Ein Tipp schließt zuerst den Chat (`onLeaveChat`: `handleSelectBot(null)` und `handleSelectRoom(null)`), damit Verlaufseintrag und Push-Ziel wie beim Zurück-Pfeil aufgeräumt werden. Entwürfe bleiben erhalten. Damit ist der rechte Streifen auf Hauptseiten, in Fenstern und im Chat genutzt.

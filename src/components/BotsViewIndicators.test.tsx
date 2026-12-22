@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HermesProfile } from "../../shared/types";
+import { clearResumedImage, takeResumePoint } from "../lib/resumePoint";
 import { BotsView } from "./BotsView";
 
 /** Lets lookups that settle right after a synchronous render (link previews, push status) land inside act(). */
@@ -38,6 +39,29 @@ describe("BotsView unread indicators and Chief showcase", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("opens a bot's picture window again after a restart, but never a private bot's", async () => {
+    const restart = (privateProfileNames: string[]) => {
+      localStorage.setItem("hermes-pocket.resume", JSON.stringify({ image: "avatar:mika", at: Date.now() }));
+      takeResumePoint();
+      return render(
+        <BotsView
+          profiles={[makeProfile("nova", "Nova"), makeProfile("mika", "Mika")]} avatars={{}} privateProfileNames={privateProfileNames}
+          loading={false} error={null} wsState="connected" selectedBotName={null}
+          onSelectBot={() => undefined} onRefreshProfiles={() => undefined} onAvatarChange={() => undefined}
+        />
+      );
+    };
+    const first = restart([]);
+    await settle();
+    expect(screen.getByText("Profilbild erzeugen")).toBeTruthy();
+    expect(screen.getByLabelText("Wie soll Mika aussehen? (optional)")).toBeTruthy();
+    first.unmount();
+    restart(["mika"]);
+    await settle();
+    expect(screen.queryByText("Profilbild erzeugen")).toBeNull();
+    clearResumedImage();
   });
 
   it("renders Chief and pinned bots in the top showcase with star & unread badges, and unread badges on list items", async () => {

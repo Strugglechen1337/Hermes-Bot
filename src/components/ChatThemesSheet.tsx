@@ -4,6 +4,7 @@ import { fetchServerUiPreferences, updateServerUiPreferences } from "../lib/herm
 import { clearGroupAvatar, groupAvatarUrl, refreshGroupAvatars, saveGroupAvatar, useGroupAvatars } from "../lib/groupAvatars";
 import { cropToJpeg } from "../lib/imageGen";
 import { CHAT_BG_ID } from "./ChatBackground";
+import { isResumedImage } from "../lib/resumePoint";
 import { ImageGenSheet } from "./ImageGenSheet";
 import { Sheet } from "./Sheet";
 
@@ -16,7 +17,7 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
   const [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [gen, setGen] = useState(false);
+  const [gen, setGen] = useState(() => isResumedImage("background"));
   const versions = useGroupAvatars([CHAT_BG_ID, ...themes.map((t) => themeKey(t.id))]);
   const hasActive = Boolean(versions[CHAT_BG_ID]);
 
@@ -129,16 +130,20 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
       {gen && (
         <ImageGenSheet
           open
+          owner="background"
           kind="background"
           title="Neuen Hintergrund erzeugen"
           subjectLabel="Motiv / Stimmung (optional)"
           onClose={() => setGen(false)}
           onPick={async (blob, info) => {
+            // The saved list, not the one shown: right after a restart that may still be empty, and saving it would
+            // drop all other backgrounds.
+            const { chatThemes } = await fetchServerUiPreferences();
             const jpeg = await cropToJpeg(blob, 720, 1280, 0.72);
             const id = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
             await saveGroupAvatar(themeKey(id), jpeg);
             const name = (info.subject ? `${info.styleLabel}: ${info.subject}` : info.styleLabel).slice(0, 40);
-            const next = [...themes, { id, name }];
+            const next = [...chatThemes, { id, name }];
             await saveThemes(next);
             await saveGroupAvatar(CHAT_BG_ID, jpeg);
             setActiveId(id);

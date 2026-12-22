@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.68.0**
+Current Status: **v4.69.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.69.0** Locking the phone no longer costs progress. `lib/imageJobs.ts` remembers the last picture job per owner (localStorage, 24 h) and follows it through cut connections; the client chooses the job id, so a repeated POST returns the same job, and after a BFF restart finished pictures are read from disk. `lib/resumePoint.ts` notes what was in progress when the app was hidden (chat, group or picture window, never a private bot); the next start within 60 min goes on there. A chat opened mid-turn rebuilds current text part, tool and step from `session.events.since`; the gateway's `inflight` text (the whole turn in one piece) is only the fallback. The message menu is a portal now (v4.68.0 had put the navigation on top of it) and fits low screens; hub, briefing viewer and live browser keep clear of the strip of a folded iPhone Duo.
 
 - **v4.68.0** The main navigation moved from `App.tsx` into `components/MainTabbar.tsx` and is also rendered beside a full-screen chat (`in-chat`). CSS shows it there only on a folded iPhone Duo (`side-rail`, keyboard closed). Leaving through it closes the chat first, exactly like the back arrow (history entry and push target are cleaned up); drafts are kept.
 

@@ -52,4 +52,10 @@ describe("message menu", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("lies above the main navigation, which stands beside the chat on a folded iPhone Duo", () => {
+    const { container } = render(<FloatingMessageMenu open onClose={() => {}} author="Mika" text="Hallo" actions={[]} />);
+    expect(container.contains(screen.getByRole("dialog"))).toBe(false);
+    expect(screen.getByRole("dialog").parentElement).toBe(document.body);
+  });
 });

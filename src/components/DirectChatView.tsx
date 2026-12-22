@@ -86,10 +86,12 @@ import { isContextCompactionMessage, isInternalBotNoiseMessage } from "../lib/un
 import { repeatedPackageCards } from "../lib/packageDedupe";
 import { keepOlderMessages, olderThanShown } from "../lib/olderMessages";
 import {
+  answerSoFar,
   carryUiKeys,
   completeAnswer,
   mergeLiveTail,
   partialAnswer,
+  type TurnProgress,
   restoreLiveAnswer,
   sealSegment,
   settleStreamingAnswer,
@@ -102,6 +104,7 @@ import { ChatHeaderBar } from "./ChatHeaderBar";
 import {trackTask} from "../lib/taskBoard";
 import {recordDelivery,recordReply} from "../lib/deliveryStats";
 import { useOutbox, failedAttempt } from "../lib/useOutbox";
+import { useResumePoint } from "../lib/resumePoint";
 import { ChatLiveStatusBar, OfflineQueueStack } from "./ChatLiveStatusBar";
 import {
   isTransientNetworkError,
@@ -421,6 +424,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [liveStatus, setLiveStatus] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [toolSteps, setToolSteps] = useState(0);
+  // A finished or stopped answer must not leave its number to the next one, which is shown before it has started.
+  useEffect(() => {
+    if (!isStreaming) setToolSteps(0);
+  }, [isStreaming]);
   const [livePage, setLivePage] = useState<{ host: string; title: string } | null>(null);
   const ownActivity = useBotActivity(useMemo(() => [profile.name], [profile.name]), 5000, !isPrivateBot);
   const [mainChatId, setMainChatId] = useState<string | null>(null);
@@ -904,6 +911,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     const stored = new Set(messages.flatMap((m) => (m.sent_session ? [] : m.submission_ids ?? [])));
     for (const item of outbox.items) if (stored.has(item.id)) removeFromOutbox(item.id);
   }, [messages, outbox.items, removeFromOutbox]);
+  // Locked while the bot is working or a message is still waiting: after a restart this chat opens again.
+  useResumePoint(
+    !isPrivateBot && (isStreaming || outbox.items.length > 0)
+      ? { bot: profile.name, ...(activeSessionId && mainChatId && activeSessionId !== mainChatId ? { session: activeSessionId } : {}) }
+      : null
+  );
 
   const pinnedKeySet = useMemo(() => new Set(pinnedMessages.map((p) => p.msgKey)), [pinnedMessages]);
 
@@ -1147,13 +1160,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     handoverPendingRef.current = true;
     setHandoverBusy(true);
     if (handoverTimerRef.current !== null) window.clearTimeout(handoverTimerRef.current);
-    // no answer within 3 minutes: start the new chat anyway, just without the summary
+    // No answer within 3 minutes: start the new chat anyway, just without the summary. In two steps, because a phone
+    // that was locked meanwhile wakes up with its time over and still has to fetch the answer.
     handoverTimerRef.current = window.setTimeout(() => {
-      handoverTimerRef.current = null;
-      if (!handoverPendingRef.current) return;
-      handoverPendingRef.current = false;
-      setHandoverSummary("");
-    }, 180_000);
+      handoverTimerRef.current = window.setTimeout(() => {
+        handoverTimerRef.current = null;
+        if (!handoverPendingRef.current) return;
+        handoverPendingRef.current = false;
+        setHandoverSummary("");
+      }, 20_000);
+    }, 160_000);
     await handleSend(HANDOVER_REQUEST);
   }
 
@@ -1595,7 +1611,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       .catch(() => undefined);
   };
 
-  /** Text of the running answer written before this chat was opened (null when Hermes no longer has it). */
+  /** What the running turn did before this chat was opened (null when Hermes no longer has it). */
   const fetchLiveAnswer = async (snapshot: SessionSnapshot, sid: string) => {
     const { replay_epoch: epoch, last_sequence: last } = snapshot;
     if (!epoch || typeof last !== "number") return null;
@@ -1607,6 +1623,13 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     if (!Array.isArray(replay?.events) || replay.snapshot_required !== false) return null;
     hermesWs.noteCursor(sid, replay.replay_epoch, replay.last_sequence);
     return partialAnswer(replay.events, snapshot.execution_generation ?? null);
+  };
+
+  /** The status line goes on where the turn is, instead of starting over with "schreibt…". */
+  const showTurnProgress = (turn: TurnProgress) => {
+    setActiveTool(turn.tool);
+    setLiveStatus(turn.status);
+    if (turn.steps > 0) setToolSteps(turn.steps);
   };
 
   const loadSessionHistory = useCallback(
@@ -1630,6 +1653,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         setIsStreaming(false);
         setLiveStatus(null);
         setActiveTool(null);
+        setToolSteps(0);
         setLivePage(null);
       }
       if (isSameActiveSession) {
@@ -1700,16 +1724,15 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             lastChatStampRef.current = null;
             setChatError("Der Verlauf lässt sich gerade nicht laden. Die App versucht es von selbst weiter.");
           }
-          const inflight = snapshot?.inflight?.assistant;
-          const live = inflight ? { text: inflight, done: false } : await fetchLiveAnswer(snapshot ?? {}, resolvedSid);
+          const progress = await fetchLiveAnswer(snapshot ?? {}, resolvedSid);
           if (historyLoadSeqRef.current !== seq) return;
-          const running = Boolean(snapshot?.running || snapshot?.inflight?.streaming) && !live?.done;
+          const running = Boolean(snapshot?.running || snapshot?.inflight?.streaming) && !progress?.done;
+          const liveText = running ? answerSoFar(progress, snapshot?.inflight?.assistant, loaded ?? []) : "";
           complete = true;
           // Text already received belongs to the old list; what comes from now on continues the restored answer.
           flushDeltasRef.current();
           applyLoadedHistory((prev) => {
-            const own = ownRows(prev);
-            const withLive = running && live?.text ? restoreLiveAnswer(own, live.text) : own;
+            const withLive = restoreLiveAnswer(ownRows(prev), liveText);
             if (!loaded) return withLive;
             const stored = sameAsShown ? keepOlderMessages(prev, loaded) : loaded;
             return mergeLiveTail(withLive, stored, { sessionId: resolvedSid, streaming: running, sending: sendingRef.current });
@@ -1717,6 +1740,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           onRegisterSession?.(profile.name, resolvedSid);
           if (loaded) onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
           applySnapshotState({ ...snapshot, running, inflight: null }, resolvedSid);
+          if (running && progress) showTurnProgress(progress);
           void refreshAccountUsage(resolvedSid);
         } else {
           const prefetched = await (consumePrefetchedChat(profile.name, sessionId) ?? Promise.resolve(null));
@@ -1799,20 +1823,16 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           const restLoaded = await fetchSessionMessages(resolvedSid, profile.name).catch(() => []);
           if (restLoaded.length > 0) loaded = restLoaded;
         }
-        if (snapshot?.inflight?.assistant) {
-          loaded.push({
-            id: "inflight",
-            role: "assistant",
-            content: snapshot.inflight.assistant,
-            streaming: Boolean(snapshot.inflight.streaming || snapshot.running),
-          });
-        }
-        const live = resolvedSid && !snapshot?.inflight?.assistant ? await fetchLiveAnswer(snapshot ?? {}, resolvedSid) : null;
-        const running = Boolean(snapshot?.running || snapshot?.inflight?.streaming) && !live?.done;
+        const inflight = snapshot?.inflight?.assistant;
+        const progress = resolvedSid ? await fetchLiveAnswer(snapshot ?? {}, resolvedSid) : null;
+        const running = Boolean(snapshot?.running || snapshot?.inflight?.streaming) && !progress?.done;
+        const liveText = running ? answerSoFar(progress, inflight, loaded) : "";
+        // A turn that broke off: Hermes keeps what was written, but does not store it.
+        if (inflight && !running && !progress) loaded.push({ id: "inflight", role: "assistant", content: inflight });
         flushDeltasRef.current();
         if (loaded.length > 0 || !silentReattach) {
           applyLoadedHistory((prev) => {
-            const known = running && live?.text ? restoreLiveAnswer(prev, live.text) : prev;
+            const known = restoreLiveAnswer(prev, liveText);
             // A silent re-attach must never replace a fuller history with an older, shorter snapshot.
             if (silentReattach && known.length > loaded.length) return known;
             return mergeLiveTail(known, loaded, { sessionId: resolvedSid, streaming: running, sending: sendingRef.current });
@@ -1821,6 +1841,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         onRegisterSession?.(profile.name, resolvedSid);
         onMarkBotRead?.(profile.name, { sessionId: resolvedSid, messages: loaded });
         applySnapshotState({ ...snapshot, running, inflight: null }, resolvedSid);
+        if (running && progress) showTurnProgress(progress);
         void refreshAccountUsage(resolvedSid);
         if (!silentReattach) {
           scrollToBottom();
