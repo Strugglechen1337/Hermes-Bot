@@ -68,6 +68,11 @@ describe("Hermes Pocket BFF HTTP Proxy", () => {
         res.end(JSON.stringify({ ok: true }));
         return;
       }
+      if (req.url === "/api/status?go=inside") {
+        res.writeHead(302, { Location: `http://${req.headers.host}/login` });
+        res.end();
+        return;
+      }
       res.writeHead(404, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "not_found" }));
     });
@@ -111,6 +116,21 @@ describe("Hermes Pocket BFF HTTP Proxy", () => {
     expect(current.items).toEqual([task]);
     expect((await post({...current,items:[]})).status).toBe(200);
     expect((await read()).items).toEqual([]);
+  });
+
+  it("answers broken or oversized settings requests as the caller's error", async () => {
+    const put = (path: string, body: string) =>
+      fetch(`${bffUrl}${path}`, { method: "PUT", headers: { Cookie: "hermes_access=valid", "Content-Type": "application/json" }, body });
+    expect((await put("/api/pocket/fallback", "null")).status).toBe(400);
+    expect((await put("/api/pocket/fallback", JSON.stringify({ x: "y".repeat(70_000) }))).status).toBe(413);
+    expect((await put("/api/pocket/secret", "null")).status).toBe(400);
+    expect((await put("/api/pocket/secret", JSON.stringify({ key: "A_B", value: "x", profile: "../y" }))).status).toBe(400);
+  });
+
+  it("passes a redirect on without Hermes's internal address", async () => {
+    const res = await fetch(`${bffUrl}/api/status?go=inside`, { redirect: "manual" });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/login");
   });
 
   it("proxies /api/status cleanly", async () => {

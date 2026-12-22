@@ -103,8 +103,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [justLikedId, setJustLikedId] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ text: string; tone: "ok" | "warn" } | null>(null);
   const [freshItemIds, setFreshItemIds] = useState<Set<string>>(new Set());
-  const prevIdsRef = React.useRef<Set<string>>(new Set());
+  const prevIdsRef = React.useRef<Set<string> | null>(null);
   const bannerTimerRef = React.useRef<number | null>(null);
+  const freshTimerRef = React.useRef<number | null>(null);
 
   const showBanner = useCallback((text: string, tone: "ok" | "warn", durationMs = 4000) => {
     if (bannerTimerRef.current !== null) {
@@ -120,6 +121,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
   useEffect(() => {
     return () => {
+      if (freshTimerRef.current !== null) window.clearTimeout(freshTimerRef.current);
       if (bannerTimerRef.current !== null) {
         window.clearTimeout(bannerTimerRef.current);
       }
@@ -136,6 +138,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
         const res = await fetchFeed();
         setItems(res.items);
         setPreferences(res.preferences);
+        // already filling up when the feed is opened: remember what was there, only the rest is new
+        if (res.refreshing && prevIdsRef.current === null) prevIdsRef.current = new Set(res.items.map((it) => it.id));
         setCurating(res.refreshing);
         onFeedUnreadChange?.(0);
         void markFeedSeen().catch(() => undefined);
@@ -164,33 +168,26 @@ export const FeedView: React.FC<FeedViewProps> = ({
           setPreferences(res.preferences);
           if (!res.refreshing) {
             setCurating(false);
-            const newIds = res.items.filter((it) => !prevIdsRef.current.has(it.id)).map((it) => it.id);
+            const before = prevIdsRef.current;
+            prevIdsRef.current = null;
+            const newIds = before ? res.items.filter((it) => !before.has(it.id)).map((it) => it.id) : [];
             if (newIds.length > 0) {
               setFreshItemIds(new Set(newIds));
-              window.setTimeout(() => setFreshItemIds(new Set()), 8000);
-              setStatusBanner({
-                text: `✨ ${newIds.length} neue ${newIds.length === 1 ? "Karte" : "Karten"} hinzugefügt`,
-                tone: "ok",
-              });
+              if (freshTimerRef.current !== null) window.clearTimeout(freshTimerRef.current);
+              freshTimerRef.current = window.setTimeout(() => setFreshItemIds(new Set()), 8000);
+              showBanner(`✨ ${newIds.length} neue ${newIds.length === 1 ? "Karte" : "Karten"} hinzugefügt`, "ok", 6500);
             } else if (res.lastRefreshError) {
-              setStatusBanner({
-                text: "Feed-Abruf wurde abgebrochen – versuch es gleich nochmal.",
-                tone: "warn",
-              });
+              showBanner("Feed-Abruf wurde abgebrochen – versuch es gleich nochmal.", "warn", 6500);
             } else {
-              setStatusBanner({
-                text: "✅ Feed ist aktuell – keine neuen doppelten Karten.",
-                tone: "ok",
-              });
+              showBanner("✅ Feed ist aktuell – keine neuen doppelten Karten.", "ok", 6500);
             }
-            window.setTimeout(() => setStatusBanner(null), 6500);
             void markFeedSeen().catch(() => undefined);
           }
         })
         .catch(() => undefined);
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [curating]);
+  }, [curating, showBanner]);
 
   const filteredItems = useMemo(() => {
     if (filter === "all") return items;
@@ -284,7 +281,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
       const updated = await removeFeedPreference(topic);
       setPreferences(updated);
     } catch {
-      // ignore
+      setPreferences((prev) => (prev.includes(topic) ? prev : [...prev, topic]));
+      showBanner("Konnte den Wunsch gerade nicht entfernen.", "warn", 3500);
     }
   };
 
@@ -297,7 +295,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
       await triggerFeedRefresh();
     } catch {
       setCurating(false);
-      setStatusBanner({ text: "Konnte Feed-Aktualisierung nicht starten.", tone: "warn" });
+      prevIdsRef.current = null;
+      showBanner("Konnte Feed-Aktualisierung nicht starten.", "warn");
     }
   };
 

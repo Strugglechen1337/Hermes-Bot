@@ -19,6 +19,13 @@ describe("setCdpUrl", () => {
     expect(setCdpUrl(`browser:\n  cdp_url: ${URL9223}\n  keep: 1\n`, null)).toBe("browser:\n  keep: 1\n");
     expect(setCdpUrl("model: x\n", null)).toBe("model: x\n");
   });
+  it("keeps nested blocks apart and fills an empty inline block", () => {
+    expect(setCdpUrl("browser:\n  opts:\n    cdp_url: other\n    x: 1\nagent: 1\n", URL9223)).toBe(
+      `browser:\n  opts:\n    cdp_url: other\n    x: 1\n  cdp_url: ${URL9223}\nagent: 1\n`
+    );
+    expect(setCdpUrl("browser: {}\nagent: 1\n", URL9223)).toBe(`browser:\n  cdp_url: ${URL9223}\nagent: 1\n`);
+    expect(setCdpUrl("browser: {}\n", null)).toBe("browser: {}\n");
+  });
   it("is stable when nothing changes", () => {
     const text = `browser:\n  cdp_url: ${URL9223}\n`;
     expect(setCdpUrl(text, URL9223)).toBe(text);

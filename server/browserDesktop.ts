@@ -23,6 +23,7 @@ export function parseBrowserCdpPort(configText: string): number | null {
   const lines = configText.split(/\r?\n/);
   let inBrowser = false;
   let browserIndent = -1;
+  let childIndent = -1;
   for (const line of lines) {
     if (!line.trim() || line.trim().startsWith("#")) continue;
     const indent = line.length - line.trimStart().length;
@@ -38,6 +39,8 @@ export function parseBrowserCdpPort(configText: string): number | null {
       inBrowser = false;
       continue;
     }
+    if (childIndent < 0) childIndent = indent;
+    if (indent !== childIndent) continue; // belongs to a nested block
     const m = trimmed.match(/^cdp_url\s*:\s*["']?https?:\/\/[^:/\s"']+:(\d{2,5})/i);
     if (m) return Number(m[1]);
   }
@@ -205,13 +208,15 @@ function readJsonBody(req: IncomingMessage, maxBytes = 20_000): Promise<Record<s
     req.on("data", (c: Buffer) => {
       size += c.length;
       if (size > maxBytes) {
+        // keep the connection: the app still gets a proper answer
+        chunks.length = 0;
         reject(new Error("too_large"));
-        req.destroy();
       } else chunks.push(c);
     });
     req.on("end", () => {
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>);
+        const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+        resolve(parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {});
       } catch {
         reject(new Error("bad_json"));
       }
@@ -242,10 +247,17 @@ export async function handlePocketBrowserTextRoute(
     sendJson(res, 401, { error: "unauthorized" });
     return true;
   }
+  let body: Record<string, unknown>;
   try {
-    const body = await readJsonBody(req);
+    body = await readJsonBody(req);
+  } catch (err) {
+    const tooLarge = err instanceof Error && err.message === "too_large";
+    sendJson(res, tooLarge ? 413 : 400, { error: tooLarge ? "too_large" : "bad_request" });
+    return true;
+  }
+  try {
     const id = String(body.id ?? "");
-    if (!deskMap()[id]) {
+    if (!/^\d{2,5}$/.test(id) || !Object.hasOwn(deskMap(), id)) {
       sendJson(res, 400, { error: "bad_request" });
       return true;
     }

@@ -178,7 +178,7 @@ export async function readBotActivity(
   const now = opts.nowMs ?? Date.now();
   const query = opts.query ?? newestMessage;
   const result: Record<string, BotActivity> = {};
-  const names = Array.from(new Set(profiles)).filter((p) => SAFE_PROFILE_NAME_RE.test(p)).slice(0, 20);
+  const names = Array.from(new Set(profiles)).filter((p) => SAFE_PROFILE_NAME_RE.test(p)).slice(0, 60);
   await Promise.all(
     names.map(async (name) => {
       if (opts.isPrivate?.(name)) return;

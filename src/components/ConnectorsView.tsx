@@ -370,18 +370,20 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
     }
   }
 
-  async function handleInstallCatalogMcp(entry: HermesMcpCatalogEntry) {
+  async function handleInstallCatalogMcp(entry: HermesMcpCatalogEntry): Promise<boolean> {
     setBusyMcp(entry.name);
     setMcpNotice(null);
     try {
       await installMcpCatalogEntry(entry.name, selectedProfile);
       setMcpNotice({ ok: true, text: `${entry.display_name || entry.name} wurde hinzugefügt.` });
       await loadMcp();
+      return true;
     } catch (err) {
       setMcpNotice({
         ok: false,
         text: err instanceof Error ? err.message : "Installation fehlgeschlagen.",
       });
+      return false;
     } finally {
       setBusyMcp(null);
     }
@@ -559,8 +561,7 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
       });
       if (mcpCat) {
         setSubTab("mcp");
-        await handleInstallCatalogMcp(mcpCat);
-        await handleAuthMcp(mcpCat.name);
+        if (await handleInstallCatalogMcp(mcpCat)) await handleAuthMcp(mcpCat.name);
         return;
       }
 
@@ -599,8 +600,12 @@ export const ConnectorsView: React.FC<ConnectorsViewProps> = ({
       await savePocketSecret("EMAIL_PASSWORD", pass, selectedProfile).catch(() => null);
       setQuickEmailPass("");
 
-      const testRes = await testMessagingPlatform("email", selectedProfile).catch(() => null);
-      const ok = testRes ? testRes.ok !== false && !testRes.error : true;
+      const testRes = await testMessagingPlatform("email", selectedProfile).catch((err: unknown) => ({
+        ok: false,
+        error: err instanceof Error && err.message ? err.message : "Test nicht möglich.",
+        detail: undefined,
+      }));
+      const ok = Boolean(testRes) && testRes.ok !== false && !testRes.error;
       setHassFeedback({
         ok,
         text: ok

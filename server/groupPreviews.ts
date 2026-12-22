@@ -82,10 +82,14 @@ export function previewsFromRows(rows: RoomEventRow[]): Record<string, GroupPrev
 }
 
 export async function readGroupPreviews(hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes")) {
+  // The newest rows of every room, so one busy room never pushes a quiet one out of the list.
   const sql =
     "SELECT room_id, kind, actor_json, " +
     "substr(COALESCE(json_extract(payload_json,'$.text'), json_extract(payload_json,'$.body'), json_extract(payload_json,'$.content'), ''), 1, 600) AS payload_text, " +
-    "created_at FROM hosted_room_events ORDER BY rowid DESC LIMIT 400;";
+    "created_at FROM (SELECT rowid AS rid, room_id, kind, actor_json, payload_json, created_at, " +
+    "ROW_NUMBER() OVER (PARTITION BY room_id ORDER BY rowid DESC) AS n FROM hosted_room_events " +
+    "WHERE kind IS NULL OR kind IN ('', 'message', 'chat.message') OR kind LIKE 'message.%') " +
+    "WHERE n <= 30 ORDER BY rid DESC LIMIT 3000;";
   try {
     const { stdout } = await execFileAsync(
       "sqlite3",

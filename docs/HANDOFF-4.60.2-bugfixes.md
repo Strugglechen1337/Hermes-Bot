@@ -1,6 +1,6 @@
 # Handoff: Bugfix-Runde ab v4.60.1 (Ziel: v4.61.0)
 
-Status: **Runde 1 live mit v4.60.2, Runde 2 mit v4.60.3** (begonnen von Antigravity, geprüft und fertiggestellt von Claude) (alle Befunde aus dem 4-Bereiche-Audit vom 22.12.2026).
+Status: **Runde 1 live mit v4.60.2, Runde 2 mit v4.60.3, Runde 3 mit v4.61.0. Alles erledigt.** (begonnen von Antigravity, geprüft und fertiggestellt von Claude) (alle Befunde aus dem 4-Bereiche-Audit vom 22.12.2026).
 Basis-Commit: `3f08ebb` (`v4.60.1` — Push-Fix ist bereits live ausgerollt).
 Ziel: **Keine neuen Features**, nur echte, bestätigte Fehler beheben, mit gezielten Tests absichern, verifizieren (`typecheck`, `test`, `build`), pushen und live ausrollen.
 
@@ -66,30 +66,30 @@ Ziel: **Keine neuen Features**, nur echte, bestätigte Fehler beheben, mit gezie
 
 ## Runde 3 — Restliche UI-, Proxy- & Browser-Bugs
 
-- [ ] `server/browserDesktop.ts`: `"default"`-Config unter `<hermesHome>/config.yaml` suchen; `id` mit `/^\d{2,5}$/.test(id) && Object.hasOwn(deskMap(), id)` validieren; JSON-Parsing vor CDP-`try/catch` (400/413 statt 502).
-- [ ] `server/browserConfig.ts`: flachste Einrückung unter `browser:` beibehalten und `browser: {}` unterstützen.
-- [ ] `server/proxy.ts`: `Location`-Header bei 3xx-Redirects weiterreichen; `clearTimeout` in `finally` (nach Body-Read); `readBody` in `handlePocketFallback` außerhalb des Upstream-`try/catch` (413); `SAFE_PROFILE_RE` in `handlePocketSecret` & `handlePocketPrivacy`.
-- [ ] `server/shortcuts.ts`: `--query=${prompt}` bzw. `-q${prompt}` (sicher bei führendem `-` prüfen — `argparse` akzeptiert `--query=...` nur wenn `hermes chat --help` das unterstützt; Fallback prüfen).
-- [ ] `server/piperTts.ts`: `fail(...)` statt `reject(...)` bei frühem `ffmpeg`-Fehler; `while (running >= 2)` im Semaphore; JSON-`null`-Body absichern.
-- [ ] `server/groupPreviews.ts`: SQL-Filter auf `kind` vor `ORDER BY rowid DESC LIMIT 400`.
-- [ ] `server/botActivity.ts`: 20-Profile-Limit für interne Aufrufer (`tabJanitor`) aufheben / auf 60 erhöhen.
-- [ ] `server/tabJanitor.ts`: `res.ok` und `Array.isArray(data)` in `defaultFetchTargets` prüfen.
-- [ ] `server/transcribe.ts`: `StringDecoder("utf8")` / `setEncoding("utf8")` auf `stdout`; JSON-`null`-Body absichern.
-- [ ] `server/imageGen.ts`: `mkdirSync` vor `jobs.set(...)`; `.catch(...)` an Background-Chain; JSON-`null`-Body absichern.
-- [ ] `server/botStyle.ts` & `server/reactions.ts`: JSON-`null`-Body absichern (`parsed && typeof parsed === "object" && !Array.isArray(parsed)`).
-- [ ] `src/components/InChatPromptCards.tsx` (`PocketPageViewer`): `stopSpeaking()` bei `Escape` und beim Schließen/Wechsel während `fetch`.
-- [ ] `src/components/SafeMarkdown.tsx` (`AudioMediaPlayer`): `onEnded`/`onPause` ignorieren solange `!blobUrlRef.current`; `onPlay={acquireSession}`.
-- [ ] `src/components/PdfViewer.tsx`: `useModalDialog` (Escape stoppt Propagation), Doppel-Tippen-Zoom nur bei stationärem Tap in der Nähe, Reset bei `src`-Wechsel + `AbortController`.
-- [ ] `src/components/BrowserDesktopView.tsx`: Escape in Capture-Phase mit `stopPropagation()`/`preventDefault()` (oder `useModalDialog`); `setTeachOpen(true)` im `stopTeach`-`catch`.
-- [ ] `src/components/ConnectorsView.tsx`: `handleSaveQuickEmail` behandelt abgelehnten Test als Fehler; `handleInstallCatalogMcp` gibt `Promise<boolean>` zurück.
-- [ ] `src/components/RoutinesView.tsx`: Detailansicht übergibt rohen Zeitplan-String an `recommendRoutineModelTier`.
-- [ ] `src/components/FeedView.tsx`: `prevIdsRef` bei `res.refreshing` füllen, Banner-Timer sauber über `showBanner` / Ref-Cleanup verwalten, `handleRemoveWish` bei Fehler zurückrollen.
-- [ ] `src/components/SharedFilesSheet.tsx`: `loadSeqRef` gegen Race-Conditions bei schnellem Ordnerwechsel.
-- [ ] `src/lib/useVisualViewport.ts`: `handleOrientation` schützt `baselineHeight` bei fokussiertem Textfeld.
-- [ ] `src/lib/useHandoffs.ts`: Reset-Key enthält `id`/`timestamp` + `content`.
-- [ ] `src/lib/tts.ts`: `if (gen !== generation) return;` nach `await loadServerVoices()`.
-- [ ] `src/lib/speechDictation.ts`: Restart-Timer speicher- & abbrechbar machen, `this.rec !== rec`-Guard in `onend`.
-- [ ] `src/lib/freshSessions.ts`: Ergebnisse der 3 Titel-Calls prüfen (`res.ok`) und Fehler werfen, wenn keiner erfolgreich war.
+- [x] `server/browserDesktop.ts`: `"default"`-Config unter `<hermesHome>/config.yaml` suchen; `id` mit `/^\d{2,5}$/.test(id) && Object.hasOwn(deskMap(), id)` validieren; JSON-Parsing vor CDP-`try/catch` (400/413 statt 502).
+- [x] `server/browserConfig.ts`: flachste Einrückung unter `browser:` beibehalten und `browser: {}` unterstützen.
+- [x] `server/proxy.ts`: `Location`-Header bei 3xx-Redirects weiterreichen; `clearTimeout` in `finally` (nach Body-Read); `readBody` in `handlePocketFallback` außerhalb des Upstream-`try/catch` (413); `SAFE_PROFILE_RE` in `handlePocketSecret` & `handlePocketPrivacy`.
+- [x] `server/shortcuts.ts`: `--query=${prompt}` bzw. `-q${prompt}` (sicher bei führendem `-` prüfen — `argparse` akzeptiert `--query=...` nur wenn `hermes chat --help` das unterstützt; Fallback prüfen).
+- [x] `server/piperTts.ts`: `fail(...)` statt `reject(...)` bei frühem `ffmpeg`-Fehler; `while (running >= 2)` im Semaphore; JSON-`null`-Body absichern.
+- [x] `server/groupPreviews.ts`: SQL-Filter auf `kind` vor `ORDER BY rowid DESC LIMIT 400`.
+- [x] `server/botActivity.ts`: 20-Profile-Limit für interne Aufrufer (`tabJanitor`) aufheben / auf 60 erhöhen.
+- [x] `server/tabJanitor.ts`: `res.ok` und `Array.isArray(data)` in `defaultFetchTargets` prüfen.
+- [x] `server/transcribe.ts`: `StringDecoder("utf8")` / `setEncoding("utf8")` auf `stdout`; JSON-`null`-Body absichern.
+- [x] `server/imageGen.ts`: `mkdirSync` vor `jobs.set(...)`; `.catch(...)` an Background-Chain; JSON-`null`-Body absichern.
+- [x] `server/botStyle.ts` & `server/reactions.ts`: JSON-`null`-Body absichern (`parsed && typeof parsed === "object" && !Array.isArray(parsed)`).
+- [x] `src/components/InChatPromptCards.tsx` (`PocketPageViewer`): `stopSpeaking()` bei `Escape` und beim Schließen/Wechsel während `fetch`.
+- [x] `src/components/SafeMarkdown.tsx` (`AudioMediaPlayer`): `onEnded`/`onPause` ignorieren solange `!blobUrlRef.current`; `onPlay={acquireSession}`.
+- [x] `src/components/PdfViewer.tsx`: `useModalDialog` (Escape stoppt Propagation), Doppel-Tippen-Zoom nur bei stationärem Tap in der Nähe, Reset bei `src`-Wechsel + `AbortController`.
+- [x] `src/components/BrowserDesktopView.tsx`: Escape in Capture-Phase mit `stopPropagation()`/`preventDefault()` (oder `useModalDialog`); `setTeachOpen(true)` im `stopTeach`-`catch`.
+- [x] `src/components/ConnectorsView.tsx`: `handleSaveQuickEmail` behandelt abgelehnten Test als Fehler; `handleInstallCatalogMcp` gibt `Promise<boolean>` zurück.
+- [x] `src/components/RoutinesView.tsx`: Detailansicht übergibt rohen Zeitplan-String an `recommendRoutineModelTier`.
+- [x] `src/components/FeedView.tsx`: `prevIdsRef` bei `res.refreshing` füllen, Banner-Timer sauber über `showBanner` / Ref-Cleanup verwalten, `handleRemoveWish` bei Fehler zurückrollen.
+- [x] `src/components/SharedFilesSheet.tsx`: `loadSeqRef` gegen Race-Conditions bei schnellem Ordnerwechsel.
+- [x] `src/lib/useVisualViewport.ts`: `handleOrientation` schützt `baselineHeight` bei fokussiertem Textfeld.
+- [x] `src/lib/useHandoffs.ts`: Reset-Key enthält `id`/`timestamp` + `content`.
+- [x] `src/lib/tts.ts`: `if (gen !== generation) return;` nach `await loadServerVoices()`.
+- [x] `src/lib/speechDictation.ts`: Restart-Timer speicher- & abbrechbar machen, `this.rec !== rec`-Guard in `onend`.
+- [x] `src/lib/freshSessions.ts`: Ergebnisse der 3 Titel-Calls prüfen (`res.ok`) und Fehler werfen, wenn keiner erfolgreich war.
 
 ---
 

@@ -125,8 +125,9 @@ export function startImageJob(kind: ImageKind, style: string, subject: string, c
   }
   pruneOldJobs();
   const job: ImageJob = { id: crypto.randomBytes(8).toString("hex"), status: "running", images: [], createdAt: Date.now() };
-  jobs.set(job.id, job);
+  // first the folder: when that fails, no job may stay "running" and block the next ones
   fs.mkdirSync(getImageDir(), { recursive: true });
+  jobs.set(job.id, job);
   void ensureImageProvider().then(() => Promise.all(prompts.map((p) => runOne(p)))).then((results) => {
     results.forEach((r, i) => {
       if (!r.file) return;
@@ -143,6 +144,9 @@ export function startImageJob(kind: ImageKind, style: string, subject: string, c
       job.status = "error";
       job.error = results.find((r) => r.refusal)?.refusal || "Kein Bild erhalten.";
     }
+  }).catch(() => {
+    job.status = "error";
+    job.error = "Die Bild-Erzeugung ist fehlgeschlagen.";
   });
   return job;
 }
@@ -222,7 +226,9 @@ export async function handlePocketImageGenRoute(
         if (total > 8192) throw new Error("too large");
         chunks.push(b);
       }
-      body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as Record<string, unknown>;
+      const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+      body = parsed as Record<string, unknown>;
     } catch {
       sendJson(res, 400, { error: "bad_request" });
       return true;

@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.60.3-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.61.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.61.0
+
+- **Große Fehlerrunde (`4.60.2`–`4.61.0`):** Offene 2FA-Abfragen und Freigaben überstehen einen App-Wechsel, laufende Antworten gehen beim Aufwachen weder verloren noch erscheinen sie doppelt, Pins und Reaktionen bleiben erhalten, gelikte Feed-Karten werden nie gelöscht.
+- **Privater Bereich dicht:** Jeder Weg in einen privaten Chat (Link, Push, Lesezeichen, Suche) fragt zuerst nach der PIN, auch auf einem neuen Gerät; Abmelden sperrt sofort.
 
 ## Neu in 4.60.1
 

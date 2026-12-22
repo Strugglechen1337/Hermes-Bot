@@ -53,6 +53,14 @@ class DictationController {
   private activeCallbacks: DictationCallbacks | null = null;
   private pendingStart: DictationCallbacks | null = null;
   private startWatchdog: number | null = null;
+  private restartTimer: number | null = null;
+
+  private clearRestart() {
+    if (this.restartTimer !== null) {
+      window.clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+  }
 
   private clearWatchdog() {
     if (this.startWatchdog !== null) {
@@ -80,6 +88,7 @@ class DictationController {
   public start(callbacks: DictationCallbacks): boolean {
     const rec = this.ensureInstance();
     if (!rec) return false;
+    this.clearRestart();
 
     // If a previous session is still tearing down on iOS, queue this start for onend
     if (this.isRunning || this.isStopping) {
@@ -147,6 +156,8 @@ class DictationController {
     };
 
     rec.onend = () => {
+      // a discarded recogniser that ends late must not end the session that replaced it
+      if (this.rec && this.rec !== rec) return;
       this.clearWatchdog();
       this.isRunning = false;
       this.isStopping = false;
@@ -157,7 +168,9 @@ class DictationController {
       const queued = this.pendingStart;
       this.pendingStart = null;
       if (queued) {
-        window.setTimeout(() => {
+        this.clearRestart();
+        this.restartTimer = window.setTimeout(() => {
+          this.restartTimer = null;
           const nextRec = this.ensureInstance();
           if (nextRec && !this.isRunning) {
             this.beginSession(nextRec, queued);
@@ -181,6 +194,7 @@ class DictationController {
 
   public stop(keepPending = false): void {
     this.gen += 1;
+    this.clearRestart();
     if (!keepPending) {
       this.pendingStart = null;
     }

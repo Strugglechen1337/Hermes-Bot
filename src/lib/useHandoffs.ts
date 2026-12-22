@@ -77,9 +77,10 @@ export function useHandoffs({
   const messageRoundList = useMemo(() => messageRounds(messages), [messages]);
   const currentRound = messageRoundList.length ? messageRoundList[messageRoundList.length - 1] : 0;
   const shownLiveHandoffs = useMemo(() => pendingLiveHandoffs(messages, liveHandoffs), [messages, liveHandoffs]);
-  const lastHumanText = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i--) if (isHumanTurn(messages[i])) return messages[i].content;
-    return "";
+  // The count tells two equal questions in a row apart; ids would not do, they change once a message is saved.
+  const lastHumanTurn = useMemo(() => {
+    const turns = messages.filter(isHumanTurn);
+    return turns.length ? `${turns.length}:${turns[turns.length - 1].content}` : "";
   }, [messages]);
 
   // Open targets of the current round. With a delivery id, Hermes' own read-only list of open
@@ -119,7 +120,7 @@ export function useHandoffs({
   // Stale live hints go with a new round or a lost connection; the stored history re-supplies them.
   useEffect(() => {
     setLiveHandoffs([]);
-  }, [lastHumanText]);
+  }, [lastHumanTurn]);
   useEffect(() => {
     if (wsState !== "connected") {
       setLiveHandoffs([]);

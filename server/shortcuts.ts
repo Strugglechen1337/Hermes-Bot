@@ -100,7 +100,8 @@ function resolveHermesBinary(): string {
 function runHermesShortcutPrompt(botName: string, prompt: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const bin = resolveHermesBinary();
-    const args = ["chat", "-q", prompt, "--quiet"];
+    // one argument, so a text that starts with "-" is not taken for an option
+    const args = ["chat", `--query=${prompt}`, "--quiet"];
     const env: NodeJS.ProcessEnv = { ...process.env };
     const hermesHome = process.env.HERMES_HOME?.trim() || path.join(os.homedir(), ".hermes");
     if (botName && botName !== "default") {

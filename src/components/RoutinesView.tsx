@@ -30,6 +30,7 @@ import {
 import {
   buildRoutineRecommendations,
   classifyRoutineJobModel,
+  rawRoutineSchedule,
   recommendRoutineModelTier,
   resolveRoutineModelChoices,
   ROUTINE_SCHEDULE_PRESETS,
@@ -604,7 +605,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
               const detailRec = recommendRoutineModelTier({
                 name: detailJob.name,
                 prompt: detailJob.prompt,
-                schedule: formatSchedule(detailJob),
+                schedule: rawRoutineSchedule(detailJob),
                 usage: usageOf(detailJob),
               });
               const curTier = classifyRoutineJobModel(detailJob).tier;

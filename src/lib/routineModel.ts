@@ -207,6 +207,11 @@ export interface RoutineRecommendationItem {
   recommendedChoice: RoutineModelChoice;
 }
 
+/** The schedule as stored (`every 5m` or a cron line), not the German wording shown on screen. */
+export function rawRoutineSchedule(job: HermesCronJob): string {
+  return job.schedule_display || job.schedule?.display || job.schedule?.expr || job.schedule?.run_at || "";
+}
+
 /**
  * Returns all AI-backed routines whose current model differs from the recommended tier,
  * sorted by active status first and 7-day token consumption descending.
@@ -224,8 +229,7 @@ export function buildRoutineRecommendations(
     if (job.no_agent) continue;
     const current = classifyRoutineJobModel(job);
     if (current.tier === "script") continue;
-    const sched =
-      job.schedule_display || job.schedule?.display || job.schedule?.expr || job.schedule?.run_at || "";
+    const sched = rawRoutineSchedule(job);
     const rec = recommendRoutineModelTier({
       name: job.name,
       prompt: job.prompt,

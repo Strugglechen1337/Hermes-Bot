@@ -222,18 +222,27 @@ export function useVisualViewport(): VisualViewportState {
       rafId = requestAnimationFrame(syncNow);
     };
 
+    // Turned while typing: the visible height is what the keyboard leaves over, so the full height comes from
+    // the screen (iOS never swaps screen.width/height), otherwise the text field ends up behind the keyboard.
+    const baselineAfterTurn = () => {
+      const visible = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
+      if (!isTextInputFocused()) return visible;
+      const landscape = window.matchMedia?.("(orientation: landscape)").matches ?? window.innerWidth > window.innerHeight;
+      const { width, height } = window.screen;
+      return Math.max(visible, landscape ? Math.min(width, height) : Math.max(width, height));
+    };
     const handleOrientation = () => {
       for (const id of orientationTimers) window.clearTimeout(id);
       orientationTimers.length = 0;
       lastIsLandscape = window.innerWidth > window.innerHeight;
-      baselineHeight = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
+      baselineHeight = baselineAfterTurn();
       resetViewportZoomIfNeeded();
       scheduleSync();
       for (const delay of [120, 300, 500]) {
         orientationTimers.push(
           window.setTimeout(() => {
             lastIsLandscape = window.innerWidth > window.innerHeight;
-            baselineHeight = Math.max(window.innerHeight, vv ? Math.round(vv.height) : 0);
+            baselineHeight = baselineAfterTurn();
             resetViewportZoomIfNeeded();
             scheduleSync();
           }, delay)

@@ -55,7 +55,7 @@ export async function startFreshSession(profileName: string, isPrivate: boolean)
   }
   // Atomically rotate the canonical title in Hermes SQLite via BFF (so crons deliver into the new chat)
   // and also notify Hermes WS/REST in parallel so in-memory caches stay in sync.
-  await Promise.all([
+  const named = await Promise.all([
     fetch("/api/pocket/bot-chat", {
       method: "POST",
       credentials: "same-origin",
@@ -66,12 +66,13 @@ export async function startFreshSession(profileName: string, isPrivate: boolean)
         title: canonicalTitle,
         archiveTitle: archived,
       }),
-    }).catch(() => null),
-    renameSession(created.session_id, canonicalTitle, profileName).catch(() => null),
+    }).then((res) => res.ok, () => false),
+    renameSession(created.session_id, canonicalTitle, profileName).then(() => true, () => false),
     hermesWs
       .call("session.title", { session_id: created.session_id, profile: profileName, title: canonicalTitle })
-      .catch(() => null),
+      .then(() => true, () => false),
   ]);
+  if (!named.some(Boolean)) throw new Error("Der neue Chat konnte nicht zum Hauptchat gemacht werden.");
   forgetCachedChat(profileName);
   clearPrefetchedChats();
 }

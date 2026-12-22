@@ -32,6 +32,7 @@ export function setCdpUrl(configText: string, url: string | null): string {
   let seen = false;
   let done = false;
   let indent = "  ";
+  let indentKnown = false;
   const flush = () => {
     if (inBrowser && !done && url !== null) {
       out.push(`${indent}cdp_url: ${url}`);
@@ -39,8 +40,9 @@ export function setCdpUrl(configText: string, url: string | null): string {
     }
   };
   for (const line of lines) {
-    if (/^browser:[ \t]*\r?$/.test(line)) {
-      out.push(line);
+    // `browser:` with its block below, or an empty one written inline (`{}`, `null`, `~`)
+    if (/^browser:[ \t]*(?:(?:\{[ \t]*\}|null|~)[ \t]*)?\r?$/.test(line)) {
+      out.push(url === null ? line : line.replace(/^browser:[^\r]*/, "browser:"));
       inBrowser = true;
       seen = true;
       continue;
@@ -50,8 +52,13 @@ export function setCdpUrl(configText: string, url: string | null): string {
       inBrowser = false;
     }
     if (inBrowser && /^[ \t]+[A-Za-z_]/.test(line)) {
-      indent = (line.match(/^[ \t]+/) as RegExpMatchArray)[0];
-      if (/^[ \t]+cdp_url[ \t]*:/.test(line)) {
+      const own = (line.match(/^[ \t]+/) as RegExpMatchArray)[0];
+      if (!indentKnown) {
+        indent = own;
+        indentKnown = true;
+      }
+      // only the block's own level counts, not a deeper one
+      if (own === indent && /^[ \t]+cdp_url[ \t]*:/.test(line)) {
         if (url !== null) out.push(`${indent}cdp_url: ${url}`);
         done = true;
         continue;
@@ -172,7 +179,8 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
     chunks.push(buf);
   }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+    const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
   }

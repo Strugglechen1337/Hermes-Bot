@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useModalDialog } from "../lib/useModalDialog";
 import { Minus, Plus, Share2, X } from "lucide-react";
 import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -28,6 +29,35 @@ export function scrollAfterZoom(scroll: { left: number; top: number }, focus: { 
   };
 }
 
+/**
+ * Double tap: two short touches that stay where they are, close together. Quick swipes while reading are none.
+ * `start` tells whether this touch completes a double tap.
+ */
+export function createDoubleTap() {
+  let down: { x: number; y: number; at: number } | null = null;
+  let last: { x: number; y: number; at: number } | null = null;
+  const near = (a: { x: number; y: number }, x: number, y: number, max: number) => Math.hypot(a.x - x, a.y - y) <= max;
+  return {
+    start(x: number, y: number, now: number): boolean {
+      const second = last !== null && now - last.at < 300 && near(last, x, y, 40);
+      last = null;
+      down = second ? null : { x, y, at: now };
+      return second;
+    },
+    move(x: number, y: number) {
+      if (down && !near(down, x, y, 10)) down = null;
+    },
+    end(now: number) {
+      last = down && now - down.at < 300 ? { ...down, at: now } : null;
+      down = null;
+    },
+    cancel() {
+      down = null;
+      last = null;
+    },
+  };
+}
+
 type Pinch = { startDist: number; startZoom: number; focus: { x: number; y: number }; scroll: { left: number; top: number }; live: number };
 
 /**
@@ -48,15 +78,23 @@ const PdfViewer: React.FC<{ src: string; filename: string; onClose: () => void; 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const zoomRef = useRef(1);
   const pendingScrollRef = useRef<{ left: number; top: number } | null>(null);
-  const lastTapRef = useRef(0);
+  const viewerRef = useRef<HTMLDivElement | null>(null);
+  // Escape closes only this viewer, not the sheets below it
+  useModalDialog(true, onClose, viewerRef);
 
   useEffect(() => {
     let cancelled = false;
+    const abort = new AbortController();
+    setDoc(null);
+    setError(null);
+    zoomRef.current = 1;
+    setZoom(1);
+    setVisiblePage(1);
     let task: ReturnType<typeof getDocument> | null = null;
     let loadedDoc: PDFDocumentProxy | null = null;
     (async () => {
       try {
-        const res = await fetch(src, { credentials: "same-origin" });
+        const res = await fetch(src, { credentials: "same-origin", signal: abort.signal });
         if (!res.ok) throw new Error(res.status === 403 || res.status === 404 ? "Datei nicht gefunden oder nicht freigegeben" : `HTTP ${res.status}`);
         const data = new Uint8Array(await res.arrayBuffer());
         if (cancelled) return;
@@ -74,21 +112,19 @@ const PdfViewer: React.FC<{ src: string; filename: string; onClose: () => void; 
     })();
     return () => {
       cancelled = true;
+      abort.abort();
       if (loadedDoc) void loadedDoc.cleanup();
       if (task) void task.destroy();
     };
   }, [src]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, []);
 
   /** Sets a new zoom keeping `focus` (viewport point in the scroll box) in place. */
   const zoomTo = (next: number, focus?: { x: number; y: number }, from?: { zoom: number; scroll: { left: number; top: number } }) => {
@@ -148,6 +184,7 @@ const PdfViewer: React.FC<{ src: string; filename: string; onClose: () => void; 
     const content = contentRef.current;
     if (!box || !content) return;
     let pinch: Pinch | null = null;
+    const taps = createDoubleTap();
     const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
     const mid = (t: TouchList) => {
       const r = box.getBoundingClientRect();
@@ -155,6 +192,7 @@ const PdfViewer: React.FC<{ src: string; filename: string; onClose: () => void; 
     };
     const onStart = (e: TouchEvent) => {
       if (e.touches.length === 2) {
+        taps.cancel();
         e.preventDefault();
         const focus = mid(e.touches);
         pinch = {
@@ -169,19 +207,16 @@ const PdfViewer: React.FC<{ src: string; filename: string; onClose: () => void; 
         return;
       }
       if (e.touches.length === 1) {
-        const now = Date.now();
-        if (now - lastTapRef.current < 300) {
+        const { clientX, clientY } = e.touches[0];
+        if (taps.start(clientX, clientY, Date.now())) {
           e.preventDefault();
-          lastTapRef.current = 0;
           const r = box.getBoundingClientRect();
-          const focus = { x: e.touches[0].clientX - r.left, y: e.touches[0].clientY - r.top };
-          zoomTo(zoomRef.current > 1.05 ? 1 : 2.5, focus);
-        } else {
-          lastTapRef.current = now;
+          zoomTo(zoomRef.current > 1.05 ? 1 : 2.5, { x: clientX - r.left, y: clientY - r.top });
         }
       }
     };
     const onMove = (e: TouchEvent) => {
+      if (!pinch && e.touches.length === 1) taps.move(e.touches[0].clientX, e.touches[0].clientY);
       if (!pinch || e.touches.length !== 2) return;
       e.preventDefault();
       const wanted = clampZoom(pinch.startZoom * (dist(e.touches) / pinch.startDist));
@@ -189,6 +224,10 @@ const PdfViewer: React.FC<{ src: string; filename: string; onClose: () => void; 
       content.style.transform = `scale(${pinch.live})`;
     };
     const onEnd = (e: TouchEvent) => {
+      if (!pinch && e.touches.length === 0) {
+        if (e.type === "touchend") taps.end(Date.now());
+        else taps.cancel();
+      }
       if (!pinch || e.touches.length >= 2) return;
       const p = pinch;
       pinch = null;
@@ -212,7 +251,7 @@ const PdfViewer: React.FC<{ src: string; filename: string; onClose: () => void; 
   const pageCount = doc ? Math.min(doc.numPages, MAX_PAGES) : 0;
 
   return createPortal(
-    <div className="pdf-viewer" role="dialog" aria-modal="true" aria-label={filename}>
+    <div ref={viewerRef} className="pdf-viewer" role="dialog" aria-modal="true" aria-label={filename}>
       <div className="pdf-viewer-bar">
         <button type="button" className="icon-btn ghost" aria-label="Schließen" onClick={onClose}>
           <X size={20} />

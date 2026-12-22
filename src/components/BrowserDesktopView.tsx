@@ -230,6 +230,7 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
       onTeach?.(taskName.trim() || "Neue Aufgabe", res.steps);
     } catch {
       setTeachMsg("Aufnahme konnte nicht beendet werden.");
+      setTeachOpen(true); // the message is shown in there
     } finally {
       setTeachBusy(false);
     }
@@ -241,7 +242,10 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key !== "Escape") return;
+      if (ev.key !== "Escape" || ev.defaultPrevented) return;
+      // handled here: the app-wide Escape must not close the sheets below as well
+      ev.preventDefault();
+      ev.stopPropagation();
       if (pasteOpen) {
         setPasteOpen(false);
         return;
@@ -252,8 +256,8 @@ export const BrowserDesktopView: React.FC<BrowserDesktopViewProps> = ({
       }
       onClose();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onClose, pasteOpen, teachOpen]);
 
   const closeButton = (

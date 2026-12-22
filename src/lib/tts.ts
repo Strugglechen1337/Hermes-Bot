@@ -273,6 +273,7 @@ function playBlob(el: HTMLAudioElement, blob: Blob, gen: number): Promise<void> 
 
 async function speakWithServer(key: string, text: string, target: { bot?: string; voice?: string }, gen: number, el: HTMLAudioElement): Promise<void> {
   const voices = await loadServerVoices();
+  if (gen !== generation) return; // stopped meanwhile
   if (!voices?.available) throw new Error("no_server_voices");
   const chunks = splitSpeechChunks(text.slice(0, 6000));
   let next: Promise<Blob> | null = chunks.length ? fetchChunk(chunks[0], target) : null;

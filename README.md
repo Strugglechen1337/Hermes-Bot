@@ -14,13 +14,18 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.60.3-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.61.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.61.0
+
+- **Large bug-fix round (`4.60.2`–`4.61.0`):** Open 2FA and approval requests survive switching apps, streaming answers are neither lost nor doubled on wake-up, pins and reactions persist, and liked feed cards are never pruned.
+- **Private vault sealed:** Every way into a private chat (link, push, bookmark, search) asks for the PIN first, also on a new device; signing out locks it at once.
 
 ## What's new in 4.60.1
 

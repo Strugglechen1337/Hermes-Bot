@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.60.3**
+Current Status: **v4.61.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.61.0** bug-fix round 3 (views, proxy, browser): Escape closes only the top viewer, quick swipes in a PDF no longer zoom, a failed mail test is reported as failed, a failed MCP install no longer starts the login, the field stays above the keyboard after turning the phone, redirects and timeouts pass the proxy correctly, quiet groups keep their preview, dictation and read-aloud stop reliably, and broken requests get a proper 400/413.
 
 - **v4.60.3** bug-fix round 2 (private vault): links, pushes, bookmarks and searches to a private bot ask for the PIN first, also on a new device before the settings have loaded; signing out locks the vault; a PIN or approval rule removed on one device stays removed; private bots no longer appear in approvals, model assignment or the new-chat-for-all action; creating a private bot works from every tab and never silently leaves it visible.
 

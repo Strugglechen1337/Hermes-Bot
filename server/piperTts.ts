@@ -526,7 +526,7 @@ let running = 0;
 const waiting: (() => void)[] = [];
 
 async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
-  if (running >= 2) await new Promise<void>((r) => waiting.push(r));
+  while (running >= 2) await new Promise<void>((r) => waiting.push(r));
   running++;
   try {
     return await fn();
@@ -576,7 +576,8 @@ function runPiper(text: string, voice: VoiceDef, dir: string): Promise<Buffer> {
       if (failed) return;
       clearTimeout(timer);
       const body = Buffer.concat(chunks);
-      if (code !== 0 || body.length === 0) reject(new Error("Audio konnte nicht erzeugt werden."));
+      // fail() also stops Piper, which may still be writing
+      if (code !== 0 || body.length === 0) fail(new Error("Audio konnte nicht erzeugt werden."));
       else resolve(body);
     });
     piper.stdin.end(`${text}\n`);
@@ -673,7 +674,8 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
     chunks.push(buf);
   }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+    const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
   }

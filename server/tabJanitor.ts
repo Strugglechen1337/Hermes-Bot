@@ -63,7 +63,9 @@ interface JanitorDeps {
 
 async function defaultFetchTargets(port: number): Promise<PageTarget[]> {
   const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) });
-  return (await res.json()) as PageTarget[];
+  const list = res.ok ? ((await res.json()) as unknown) : null;
+  if (!Array.isArray(list)) throw new Error("no_target_list");
+  return list as PageTarget[];
 }
 
 async function defaultCloseTarget(port: number, id: string): Promise<void> {

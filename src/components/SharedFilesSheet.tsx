@@ -77,20 +77,27 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
   };
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const load = useCallback(async (target: string) => {
+  // Only the newest request counts, and an upload that ends later refreshes the folder shown by then.
+  const loadSeqRef = useRef(0);
+  const folderRef = useRef(folder);
+  folderRef.current = folder;
+  const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      setEntries(await fetchSharedFiles(target));
+      const list = await fetchSharedFiles(folderRef.current);
+      if (seq === loadSeqRef.current) setEntries(list);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ordner konnte nicht geladen werden.");
+      if (seq === loadSeqRef.current) setError(e instanceof Error ? e.message : "Ordner konnte nicht geladen werden.");
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (open) void load(folder);
+    setEntries([]);
+    if (open) void load();
   }, [open, folder, load]);
 
   const join = (name: string) => (folder ? `${folder}/${name}` : name);
@@ -103,7 +110,7 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
       for (const file of Array.from(files)) {
         await uploadSharedFile(join(safeName(file.name)), file);
       }
-      await load(folder);
+      await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Hochladen fehlgeschlagen.");
     } finally {
@@ -117,7 +124,7 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
     if (!name?.trim()) return;
     try {
       await sharedFilesAction("mkdir", join(safeName(name.trim())));
-      await load(folder);
+      await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ordner konnte nicht angelegt werden.");
     }
@@ -127,7 +134,7 @@ export const SharedFilesSheet: React.FC<SharedFilesSheetProps> = ({ open, onClos
     setConfirmDelete(null);
     try {
       await sharedFilesAction("delete", path);
-      await load(folder);
+      await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Löschen fehlgeschlagen.");
     }

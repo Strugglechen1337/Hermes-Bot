@@ -68,6 +68,14 @@ async function readBody(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promis
   return chunks.length > 0 ? Buffer.concat(chunks) : undefined;
 }
 
+/** A JSON object from the request body; anything else throws. */
+function parseObject(raw: Buffer | undefined): Record<string, unknown> {
+  if (!raw) return {};
+  const parsed = JSON.parse(raw.toString("utf8")) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("INVALID_JSON");
+  return parsed as Record<string, unknown>;
+}
+
 function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -127,6 +135,21 @@ async function handlePocketFallback(
     upstreamHeaders.Cookie = String(req.headers.cookie);
   }
 
+  // Read the request first: a body that is too large or broken is the caller's error, not Hermes's.
+  let parsedBody: Record<string, unknown> = {};
+  if (method === "PUT") {
+    try {
+      parsedBody = parseObject(await readBody(req, 64 * 1024));
+    } catch (err) {
+      const tooLarge = err instanceof Error && err.message === "BODY_TOO_LARGE";
+      sendJson(res, tooLarge ? 413 : 400, {
+        error: tooLarge ? "payload_too_large" : "bad_request",
+        detail: tooLarge ? "Anfrage zu groß." : "Ungültiges JSON.",
+      });
+      return;
+    }
+  }
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
 
@@ -140,7 +163,6 @@ async function handlePocketFallback(
         redirect: "manual",
         signal: controller.signal,
       });
-      clearTimeout(timeout);
       if (!upstreamRes.ok) {
         const text = await upstreamRes.text();
         res.writeHead(upstreamRes.status, {
@@ -161,18 +183,7 @@ async function handlePocketFallback(
     }
 
     // PUT: strictly validate fallback_providers before forwarding to Hermes PUT /api/config
-    const rawBody = await readBody(req, 64 * 1024);
-    let parsedBody: Record<string, unknown> = {};
-    try {
-      parsedBody = rawBody ? (JSON.parse(rawBody.toString("utf8")) as Record<string, unknown>) : {};
-    } catch {
-      clearTimeout(timeout);
-      sendJson(res, 400, { error: "bad_request", detail: "Ungültiges JSON." });
-      return;
-    }
-
     if (!Array.isArray(parsedBody.fallback_providers)) {
-      clearTimeout(timeout);
       sendJson(res, 400, {
         error: "invalid_fallback",
         detail: "fallback_providers muss eine Liste sein.",
@@ -198,7 +209,6 @@ async function handlePocketFallback(
       redirect: "manual",
       signal: controller.signal,
     });
-    clearTimeout(timeout);
     if (!upstreamRes.ok) {
       const text = await upstreamRes.text();
       res.writeHead(upstreamRes.status, {
@@ -214,12 +224,13 @@ async function handlePocketFallback(
       fallback_providers: sanitized,
     });
   } catch (err) {
-    clearTimeout(timeout);
     const isTimeout = err instanceof Error && err.name === "AbortError";
     sendJson(res, isTimeout ? 504 : 502, {
       error: isTimeout ? "upstream_timeout" : "upstream_unreachable",
       detail: "Hermes-Konfiguration konnte nicht erreicht werden.",
     });
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -306,7 +317,7 @@ async function handlePocketSecret(
   let parsedBody: Record<string, unknown> = {};
   try {
     const rawBody = await readBody(req, 32 * 1024);
-    parsedBody = rawBody ? (JSON.parse(rawBody.toString("utf8")) as Record<string, unknown>) : {};
+    parsedBody = parseObject(rawBody);
   } catch {
     sendJson(res, 400, { error: "bad_request", detail: "Ungültiger Request-Body." });
     return;
@@ -319,6 +330,10 @@ async function handlePocketSecret(
     parsedUrl.searchParams.get("profile")?.trim() ||
     "";
 
+  if (profile && !SAFE_PROFILE_RE.test(profile)) {
+    sendJson(res, 400, { error: "invalid_profile", detail: "Ungültiger Profilname." });
+    return;
+  }
   if (!ENV_KEY_PATTERN.test(key)) {
     sendJson(res, 400, {
       error: "invalid_key",
@@ -357,7 +372,6 @@ async function handlePocketSecret(
       redirect: "manual",
       signal: controller.signal,
     });
-    clearTimeout(timeout);
     if (!upstreamRes.ok) {
       const text = await upstreamRes.text();
       res.writeHead(upstreamRes.status, {
@@ -386,12 +400,13 @@ async function handlePocketSecret(
       envPathHint,
     });
   } catch (err) {
-    clearTimeout(timeout);
     const isTimeout = err instanceof Error && err.name === "AbortError";
     sendJson(res, isTimeout ? 504 : 502, {
       error: isTimeout ? "upstream_timeout" : "upstream_unreachable",
       detail: "Hermes konnte den Schlüssel nicht speichern.",
     });
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -414,7 +429,7 @@ async function handlePocketPrivacy(
   let parsedBody: Record<string, unknown> = {};
   try {
     const rawBody = await readBody(req, 16 * 1024);
-    parsedBody = rawBody ? (JSON.parse(rawBody.toString("utf8")) as Record<string, unknown>) : {};
+    parsedBody = parseObject(rawBody);
   } catch {
     sendJson(res, 400, { error: "bad_request", detail: "Ungültiger Request-Body." });
     return;
@@ -426,7 +441,7 @@ async function handlePocketPrivacy(
     parsedUrl.searchParams.get("profile")?.trim() ||
     "";
 
-  if (!profile || profile === "default") {
+  if (!profile || profile === "default" || !SAFE_PROFILE_RE.test(profile)) {
     sendJson(res, 400, {
       error: "invalid_profile",
       detail: "Nur benannte Bot-Profile können isoliert werden.",
@@ -462,7 +477,6 @@ async function handlePocketPrivacy(
       redirect: "manual",
       signal: controller.signal,
     });
-    clearTimeout(timeout);
     if (!upstreamRes.ok) {
       const text = await upstreamRes.text();
       res.writeHead(upstreamRes.status, {
@@ -475,12 +489,13 @@ async function handlePocketPrivacy(
     setBotPrivateInPushStore(profile, isPrivate);
     sendJson(res, 200, { ok: true, profile, private: isPrivate });
   } catch (err) {
-    clearTimeout(timeout);
     const isTimeout = err instanceof Error && err.name === "AbortError";
     sendJson(res, isTimeout ? 504 : 502, {
       error: isTimeout ? "upstream_timeout" : "upstream_unreachable",
       detail: "Hermes-Konfiguration konnte nicht aktualisiert werden.",
     });
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -1028,7 +1043,6 @@ export async function handleHermesHttpProxy(
       redirect: "manual",
       signal: controller.signal,
     });
-    clearTimeout(timeout);
 
     const clientHttps = isClientHttps(req, config.cookieSecure);
     const getSetCookie = (upstreamRes.headers as Headers & { getSetCookie?: () => string[] })
@@ -1043,6 +1057,14 @@ export async function handleHermesHttpProxy(
     const contentType = upstreamRes.headers.get("content-type");
     if (contentType) {
       responseHeaders["Content-Type"] = contentType;
+    }
+
+    const location = upstreamRes.status >= 300 && upstreamRes.status < 400 ? upstreamRes.headers.get("location") : null;
+    if (location) {
+      // Hermes's own internal address means nothing to the browser: keep the path only.
+      responseHeaders.Location = location.startsWith(`${config.hermesBaseUrl}/`)
+        ? location.slice(config.hermesBaseUrl.length)
+        : location;
     }
 
     if (rawSetCookies.length > 0) {
@@ -1096,7 +1118,6 @@ export async function handleHermesHttpProxy(
     res.end(resBuffer);
     return true;
   } catch (err) {
-    clearTimeout(timeout);
     const isTimeout = err instanceof Error && err.name === "AbortError";
     sendJson(res, isTimeout ? 504 : 502, {
       error: isTimeout ? "upstream_timeout" : "upstream_unreachable",
@@ -1105,5 +1126,7 @@ export async function handleHermesHttpProxy(
         : "Hermes-Server ist aktuell nicht erreichbar.",
     });
     return true;
+  } finally {
+    clearTimeout(timeout);
   }
 }

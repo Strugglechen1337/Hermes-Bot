@@ -105,9 +105,11 @@ function ensureWorker(pythonBin: string, workerScript: string): ChildProcessWith
     }
   });
 
-  proc.stdout.on("data", (chunk: Buffer) => {
+  // decodes across chunk borders, so an umlaut split in two arrives whole
+  proc.stdout.setEncoding("utf8");
+  proc.stdout.on("data", (chunk: string) => {
     if (workerProc !== proc) return;
-    workerBuffer += chunk.toString("utf8");
+    workerBuffer += chunk;
     let nl = workerBuffer.indexOf("\n");
     while (nl !== -1) {
       const line = workerBuffer.slice(0, nl).trim();
@@ -262,15 +264,19 @@ export async function handlePocketTranscribeRoute(
   }
 
   let rawBody: Buffer;
-  let parsed: { data_url?: string; mime_type?: string; language?: string };
+  let parsed: { data_url?: string; mime_type?: string; language?: string } | null;
   try {
     rawBody = await readBody(req);
     parsed = JSON.parse(rawBody.toString("utf8")) as {
       data_url?: string;
       mime_type?: string;
       language?: string;
-    };
+    } | null;
   } catch {
+    parsed = null;
+    rawBody = Buffer.alloc(0);
+  }
+  if (!parsed || typeof parsed !== "object") {
     sendJson(res, 400, { error: "bad_request", detail: "Ungültige Audio-Daten." });
     return true;
   }
