@@ -43,10 +43,11 @@ it("limits silent delivery to the configured mode and overnight hours", async ()
   });
 });
 
-it("suppresses duplicate OS banners when an app window is visible, except for approvals and alerts, and clears group notifications", async () => {
+it("always calls showNotification on push (iOS userVisibleOnly safety), posts live updates, handles subscription rotation, and clears group notifications", async () => {
   const listeners: Record<string, (ev: Record<string, unknown>) => void> = {};
   const shown: Array<{ title: string; opts: Record<string, unknown> }> = [];
   const posted: Array<Record<string, unknown>> = [];
+  const fetched: Array<{ url: string; init?: Record<string, unknown> }> = [];
   let clientVisibility = "visible";
   const openNotifications = [
     { tag: "hermes-bot-alpha", data: { bot: "alpha" }, closed: false, close() { this.closed = true; } },
@@ -56,8 +57,14 @@ it("suppresses duplicate OS banners when an app window is visible, except for ap
   const context = {
     URL,
     Promise,
+    Uint8Array,
+    atob,
     setTimeout,
     clearTimeout,
+    fetch: async (url: string, init?: Record<string, unknown>) => {
+      fetched.push({ url, init });
+      return { ok: true, json: async () => ({}) };
+    },
     caches: {
       open: async () => ({ match: async () => ({ text: async () => "normal" }) }),
     },
@@ -84,6 +91,14 @@ it("suppresses duplicate OS banners when an app window is visible, except for ap
           shown.push({ title, opts });
         },
         getNotifications: async () => openNotifications,
+        pushManager: {
+          subscribe: async () => ({
+            toJSON: () => ({
+              endpoint: "https://web.push.apple.com/rotated",
+              keys: { p256dh: "k1", auth: "k2" },
+            }),
+          }),
+        },
       },
     },
   };
@@ -100,7 +115,8 @@ it("suppresses duplicate OS banners when an app window is visible, except for ap
     await settled;
   };
 
-  // 1. Visible client + ordinary bot reply -> live postMessage delivered, OS notification skipped
+  // 1. Even if a window client reports visibilityState === "visible" (common stale state on locked iOS PWAs),
+  //    showNotification MUST still be called to satisfy WebKit's userVisibleOnly 3-strike rule.
   await firePush({
     title: "Alpha",
     body: "Antwort bereit",
@@ -110,9 +126,10 @@ it("suppresses duplicate OS banners when an app window is visible, except for ap
   });
   expect(posted).toHaveLength(1);
   expect(posted[0]).toMatchObject({ type: "hp:bot-message", bot: "alpha", session: "s1" });
-  expect(shown).toHaveLength(0);
+  expect(shown).toHaveLength(1);
+  expect(shown[0]?.opts.tag).toBe("hermes-bot-alpha");
 
-  // 2. Visible client + approval tag -> OS notification still shown
+  // 2. Approval tag -> OS notification shown
   await firePush({
     title: "Alpha · Freigabe nötig",
     body: "Bitte bestätigen",
@@ -120,8 +137,8 @@ it("suppresses duplicate OS banners when an app window is visible, except for ap
     tag: "approval-alpha",
     url: "/?bot=alpha",
   });
-  expect(shown).toHaveLength(1);
-  expect(shown[0]?.opts.tag).toBe("approval-alpha");
+  expect(shown).toHaveLength(2);
+  expect(shown[1]?.opts.tag).toBe("approval-alpha");
 
   // 3. Hidden/backgrounded client + ordinary group push -> OS notification shown
   clientVisibility = "hidden";
@@ -131,8 +148,8 @@ it("suppresses duplicate OS banners when an app window is visible, except for ap
     tag: "hermes-group-room-1",
     url: "/?tab=groups&room=room-1",
   });
-  expect(shown).toHaveLength(2);
-  expect(shown[1]?.opts.data).toMatchObject({ room: "room-1" });
+  expect(shown).toHaveLength(3);
+  expect(shown[2]?.opts.data).toMatchObject({ room: "room-1" });
 
   // 4. Clearing room notifications closes only the matching room notification
   let clearPromise: Promise<unknown> = Promise.resolve();
@@ -145,4 +162,17 @@ it("suppresses duplicate OS banners when an app window is visible, except for ap
   await clearPromise;
   expect(openNotifications[0]?.closed).toBe(false);
   expect(openNotifications[1]?.closed).toBe(true);
+
+  // 5. pushsubscriptionchange re-subscribes and persists the new endpoint to the server
+  let subChangePromise: Promise<unknown> = Promise.resolve();
+  listeners.pushsubscriptionchange({
+    oldSubscription: { options: { applicationServerKey: new Uint8Array([1, 2, 3]) } },
+    waitUntil: (p: Promise<unknown>) => {
+      subChangePromise = p;
+    },
+  });
+  await subChangePromise;
+  expect(fetched).toHaveLength(1);
+  expect(fetched[0]?.url).toBe("/api/pocket/push/subscribe");
+  expect(String(fetched[0]?.init?.body || "")).toContain("web.push.apple.com/rotated");
 });

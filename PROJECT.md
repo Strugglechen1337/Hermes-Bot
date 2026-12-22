@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.60.0**
+Current Status: **v4.60.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.60.1** fixes unreliable iOS/Desktop Web Push delivery: `public/sw.js` now always calls `showNotification()` on every `push` event (removing the v4.49.0 `hasVisibleWindow` early-return that violated Apple WebKit's 3-strike `userVisibleOnly` revocation rule and silently dropped pushes when iOS PWAs reported stale `visibilityState === "visible"`), adds a `pushsubscriptionchange` handler, `server/push.ts` dispatches with `urgency: "high"` and 24h `TTL` while only suppressing ordinary pushes on foreground desktop (never Test-Push or approvals) and tightening stale mobile presence TTL to 25 s (with mobile background-notify clearing stale foreground), and `src/lib/pushClient.ts` adds `syncPushSubscription()` on login to refresh `/sw.js` and auto-heal revoked iOS subscriptions unless explicitly disabled on that device.
 
 - **v4.60.0** adds photo and file attachments (up to 8 per message, picker or clipboard paste, uploaded via `/api/chat/file-upload` as `MEDIA:` lines with automatic blob cleanup) to `GroupsView`, extends Feed title deduplication in `server/feed.ts` so dismissed (`×`) cards stay suppressed for the full 7-day retention window, and brings `README.md` / `README.de.md` up to date.
 

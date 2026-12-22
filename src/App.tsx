@@ -169,6 +169,7 @@ import {
   fetchPushStatus,
   sendTestPushNotification,
   startPushPresenceHeartbeat,
+  syncPushSubscription,
   updatePushPreferences,
   type PushPreferences,
   type PushStatusInfo,
@@ -1202,8 +1203,10 @@ export const App: React.FC = () => {
   }, [privateProfileNames, selectedBotName]);
 
   // Keep server-side push watcher informed about foreground vs. backgrounded/locked PWA state
+  // and silently refresh/re-sync the device's PushSubscription + Service Worker on login.
   useEffect(() => {
     if (!user) return;
+    void syncPushSubscription();
     return startPushPresenceHeartbeat();
   }, [user]);
 

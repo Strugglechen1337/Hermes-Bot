@@ -14,13 +14,17 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.60.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.60.1-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.60.1
+
+- **Reliable iOS &amp; Desktop Web Push:** `sw.js` now always presents every incoming push via `showNotification()` (preventing Apple WebKit's 3-strike silent-push revocation and stale-visibility drops on locked iOS PWAs) and handles `pushsubscriptionchange`; server pushes now use `urgency: "high"` with a 24-hour TTL and never skip Desktop on Test-Push or approvals; and logging in automatically updates `/sw.js` and heals revoked iOS subscriptions.
 
 ## What's new in 4.60.0
 

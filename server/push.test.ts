@@ -6,7 +6,13 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHermesPocketServer } from "./index.js";
-import { recordBotPushSent, setBotPrivateInPushStore, updateClientPushPresence } from "./push.js";
+import {
+  isClientCurrentlyForeground,
+  isOrdinaryPushTag,
+  recordBotPushSent,
+  setBotPrivateInPushStore,
+  updateClientPushPresence,
+} from "./push.js";
 
 describe("Hermes Pocket Push Preferences & Private Bot Isolation", () => {
   let upstream: http.Server;
@@ -188,5 +194,35 @@ describe("Hermes Pocket Push Preferences & Private Bot Isolation", () => {
     });
     expect(urgentRes.status).toBe(200);
     expect(((await urgentRes.json()) as { deduplicated?: boolean }).deduplicated).toBeUndefined();
+  });
+
+  it("classifies ordinary vs urgent/test push tags and clears stale mobile foreground on mobile background notify", async () => {
+    expect(isOrdinaryPushTag("hermes-bot-alpha")).toBe(true);
+    expect(isOrdinaryPushTag("hermes-group-team")).toBe(true);
+    expect(isOrdinaryPushTag("hermes-feed-refresh")).toBe(true);
+    expect(isOrdinaryPushTag("hermes-pocket-test")).toBe(false);
+    expect(isOrdinaryPushTag("approval-alpha")).toBe(false);
+    expect(isOrdinaryPushTag("secret-alpha")).toBe(false);
+
+    // Presence TTL expires after 25s
+    const base = Date.now();
+    updateClientPushPresence(true, base, true);
+    expect(isClientCurrentlyForeground(base + 24_000)).toBe(true);
+    expect(isClientCurrentlyForeground(base + 26_000)).toBe(false);
+
+    // Stale mobile foreground is cleared when a mobile client itself reports a background notify
+    updateClientPushPresence(true, Date.now(), true);
+    const mobileRes = await fetch(`${bffUrl}/api/pocket/push/notify`, {
+      method: "POST",
+      headers: {
+        Cookie: "hermes_access=valid",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)",
+      },
+      body: JSON.stringify({ bot: "fresh-bot", title: "Fresh", body: "Antwort" }),
+    });
+    expect(mobileRes.status).toBe(200);
+    expect(((await mobileRes.json()) as { deduplicated?: boolean }).deduplicated).toBeUndefined();
+    expect(isClientCurrentlyForeground()).toBe(false);
   });
 });

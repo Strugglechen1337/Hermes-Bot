@@ -1,3 +1,26 @@
+const PUSH_DEVICE_DISABLED_KEY = "hp.push.deviceDisabled";
+
+function isPushDisabledOnThisDevice(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(PUSH_DEVICE_DISABLED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setPushDisabledOnThisDevice(disabled: boolean): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (disabled) {
+      localStorage.setItem(PUSH_DEVICE_DISABLED_KEY, "1");
+    } else {
+      localStorage.removeItem(PUSH_DEVICE_DISABLED_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -73,6 +96,9 @@ export async function fetchPushStatus(): Promise<PushStatusInfo> {
   let preferences: PushPreferences = defaultPrefs;
   try {
     const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+    if (reg) {
+      void reg.update().catch(() => {});
+    }
     const sub = reg ? await reg.pushManager.getSubscription() : null;
     subscribed = Boolean(sub);
 
@@ -200,11 +226,54 @@ export async function enablePushNotifications(): Promise<{ ok: boolean; error?: 
   if (!saveRes.ok) {
     return { ok: false, error: "Push-Abo konnte nicht gespeichert werden." };
   }
+  setPushDisabledOnThisDevice(false);
   return { ok: true };
+}
+
+/**
+ * Keeps `/sw.js` up to date and ensures this device's PushSubscription is registered on
+ * the server. If iOS Safari previously revoked a subscription while Notification permission
+ * remained granted, this attempts to re-subscribe silently using the server's VAPID key
+ * (unless the user explicitly disabled Push on this device).
+ */
+export async function syncPushSubscription(): Promise<void> {
+  if (!isPushSupportedInBrowser()) return;
+  try {
+    const existingReg = await navigator.serviceWorker.getRegistration("/sw.js");
+    if (existingReg) {
+      void existingReg.update().catch(() => {});
+    }
+    if (Notification.permission !== "granted" || isPushDisabledOnThisDevice()) return;
+
+    const reg = existingReg || (await getPushRegistration());
+    if (!reg) return;
+
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const statusRes = await fetch("/api/pocket/push/status", { credentials: "same-origin" });
+      if (!statusRes.ok) return;
+      const statusData = (await statusRes.json()) as { vapidPublicKey?: string };
+      if (!statusData.vapidPublicKey) return;
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(statusData.vapidPublicKey),
+      });
+    }
+
+    await fetch("/api/pocket/push/subscribe", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subscription: sub.toJSON() }),
+    });
+  } catch {
+    // Non-fatal: user can still re-enable manually in Account -> Benachrichtigungen
+  }
 }
 
 export async function disablePushNotifications(): Promise<void> {
   if (!isPushSupportedInBrowser()) return;
+  setPushDisabledOnThisDevice(true);
   try {
     const reg = await navigator.serviceWorker.getRegistration("/sw.js");
     const sub = reg ? await reg.pushManager.getSubscription() : null;
@@ -309,16 +378,18 @@ export function startPushPresenceHeartbeat(): () => void {
   const onPageHide = () => sendPresenceUpdate(false, true);
 
   document.addEventListener("visibilitychange", onVisibility);
+  document.addEventListener("freeze", onPageHide);
   window.addEventListener("pagehide", onPageHide);
 
   const timer = window.setInterval(() => {
     if (document.visibilityState === "visible") {
       sendPresenceUpdate(true, false);
     }
-  }, 25_000);
+  }, 15_000);
 
   return () => {
     document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("freeze", onPageHide);
     window.removeEventListener("pagehide", onPageHide);
     window.clearInterval(timer);
     sendPresenceUpdate(false, true);

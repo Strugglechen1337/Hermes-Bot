@@ -84,9 +84,13 @@ let mobilePresenceVisible = false;
 let mobilePresenceUpdatedAt = 0;
 let desktopPresenceVisible = false;
 let desktopPresenceUpdatedAt = 0;
-const CLIENT_PRESENCE_TTL_MS = 45_000;
+const CLIENT_PRESENCE_TTL_MS = 25_000;
 const SAFE_LOG_BOT_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const recentBotPushAt = new Map<string, number>();
+
+export function isOrdinaryPushTag(tag: string): boolean {
+  return /^(hermes-bot-|hermes-group-|hermes-feed-refresh$)/.test(tag);
+}
 
 export function updateClientPushPresence(
   visible: boolean,
@@ -406,6 +410,7 @@ export async function dispatchPushNotification(payload: {
 
   configureVapid(store);
   const bot = (payload.bot || "").trim();
+  const effectiveTag = payload.tag || (payload.bot ? `hermes-bot-${payload.bot}` : "hermes-pocket");
   const jsonPayload = JSON.stringify({
     title: (bot ? withBotEmoji(payload.title, bot) : payload.title).slice(0, 120),
     // The service worker loads this with the user's session and shows it where the platform allows
@@ -413,7 +418,7 @@ export async function dispatchPushNotification(payload: {
     ...(bot && !isBotPrivateOnServer(bot, store) ? { icon: `/api/pocket/push/avatar/${encodeURIComponent(bot)}` } : {}),
     body: maskPushBody(payload, isPushPreviewHidden()).slice(0, 320),
     bot: payload.bot || "",
-    tag: payload.tag || (payload.bot ? `hermes-bot-${payload.bot}` : "hermes-pocket"),
+    tag: effectiveTag,
     url: payload.url || (payload.bot ? `/?bot=${encodeURIComponent(payload.bot)}` : "/"),
   });
 
@@ -422,7 +427,9 @@ export async function dispatchPushNotification(payload: {
   let lastError: string | undefined;
   const expiredEndpoints = new Set<string>();
 
-  const skipDesktopWns = isDesktopCurrentlyForeground();
+  // Only suppress ordinary chat/group/feed banners on Desktop while a Desktop tab is visible;
+  // test pushes, approvals, 2FA codes, and operational warnings always deliver to every device.
+  const skipDesktopWns = isOrdinaryPushTag(effectiveTag) && isDesktopCurrentlyForeground();
   const targetSubs = skipDesktopWns
     ? store.subscriptions.filter((sub) => {
         const ua = sub.userAgent || "";
@@ -443,7 +450,7 @@ export async function dispatchPushNotification(payload: {
             keys: sub.keys,
           },
           jsonPayload,
-          { TTL: 3600 }
+          { TTL: 86_400, urgency: "high" }
         );
         sent += 1;
       } catch (err) {
@@ -535,6 +542,12 @@ export async function handlePocketPushRoute(
     // and the server-side SQLite `pushWatcher` (or multiple backgrounded tabs) report the
     // same ordinary bot reply within 20s. Custom tags (`approval-*`, `secret-*`, `clarify-*`)
     // and local bot-token alerts always pass through.
+    const isMobileReq = /iPhone|iPad|iPod|Android|Mobile/i.test(String(req.headers["user-agent"] || ""));
+    if (!tokenAuth && isMobileReq) {
+      // `notifyIfBackgrounded` only fires when `document.visibilityState !== "visible"`,
+      // so clear stale mobile foreground presence if the lock-screen beacon lagged or dropped.
+      updateClientPushPresence(false, Date.now(), true);
+    }
     const isOrdinaryChatNotify = !tokenAuth && Boolean(bot) && (!tag || tag === `hermes-bot-${bot}`);
     if (isOrdinaryChatNotify && (wasBotPushedRecently(bot, 20_000) || isClientCurrentlyForeground())) {
       sendJson(res, 200, {

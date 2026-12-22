@@ -84,49 +84,106 @@ self.addEventListener("push", (event) => {
 
   const effectiveTag = data.tag || "hermes-pocket";
 
+  // Always call showNotification() on every push event: Apple WebKit / iOS Safari strictly
+  // enforces `userVisibleOnly: true` and silently revokes the push subscription after 3 push
+  // events that finish without showing a notification (and iOS PWAs can also report a stale
+  // `visibilityState === "visible"` while locked/suspended). Foreground suppression is
+  // handled server-side before dispatching Web Push.
   event.waitUntil(
-    (async () => {
-      const clients = await self.clients
-        .matchAll({ type: "window", includeUncontrolled: true })
-        .catch(() => []);
-
-      if (data.bot || targetRoom) {
-        for (const client of clients) {
-          client.postMessage({
-            type: "hp:bot-message",
-            bot: data.bot || "",
-            session: targetSession,
-            room: targetRoom,
-            title: data.title,
+    Promise.all([
+      (async () => {
+        try {
+          const [icon, options] = await Promise.all([
+            loadIcon(data.icon),
+            pushOptions(effectiveTag),
+          ]);
+          await self.registration.showNotification(data.title, {
             body: data.body,
+            icon,
+            badge: "/icon-180.png",
+            tag: effectiveTag,
+            ...options,
+            actions: [
+              { action: "seen", title: "Gesehen" },
+              { action: "open", title: "Öffnen" },
+            ],
+            data: {
+              bot: data.bot || "",
+              room: targetRoom,
+              url: data.url || "/",
+            },
+          });
+        } catch {
+          await self.registration.showNotification(data.title || "Hermes Bots", {
+            body: data.body || "Neue Nachricht von deinem Bot.",
+            icon: "/icon-180.png",
+            tag: effectiveTag,
+            data: {
+              bot: data.bot || "",
+              room: targetRoom,
+              url: data.url || "/",
+            },
           });
         }
-      }
+      })(),
+      data.bot || targetRoom
+        ? self.clients
+            .matchAll({ type: "window", includeUncontrolled: true })
+            .then((clients) => {
+              for (const client of clients) {
+                try {
+                  client.postMessage({
+                    type: "hp:bot-message",
+                    bot: data.bot || "",
+                    session: targetSession,
+                    room: targetRoom,
+                    title: data.title,
+                    body: data.body,
+                  });
+                } catch {
+                  // ignore
+                }
+              }
+            })
+            .catch(() => undefined)
+        : Promise.resolve(),
+    ])
+  );
+});
 
-      // Skip redundant OS banner on this device when an app window is already visible
-      // for ordinary chat/group/feed pushes; approvals and warnings always show.
-      const hasVisibleWindow = clients.some((c) => c && c.visibilityState === "visible");
-      if (hasVisibleWindow && isOrdinaryPushTag(effectiveTag)) {
-        return;
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        let appServerKey = event.oldSubscription?.options?.applicationServerKey || null;
+        if (!appServerKey) {
+          const statusRes = await fetch("/api/pocket/push/status", { credentials: "include" });
+          if (statusRes.ok) {
+            const data = await statusRes.json();
+            if (typeof data?.vapidPublicKey === "string" && data.vapidPublicKey) {
+              const pad = "=".repeat((4 - (data.vapidPublicKey.length % 4)) % 4);
+              const b64 = (data.vapidPublicKey + pad).replace(/-/g, "+").replace(/_/g, "/");
+              const raw = atob(b64);
+              const arr = new Uint8Array(raw.length);
+              for (let i = 0; i < raw.length; i += 1) arr[i] = raw.charCodeAt(i);
+              appServerKey = arr;
+            }
+          }
+        }
+        if (!appServerKey) return;
+        const freshSub = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: appServerKey,
+        });
+        await fetch("/api/pocket/push/subscribe", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subscription: freshSub.toJSON() }),
+        });
+      } catch {
+        // Client startup sync will retry when the user opens the app
       }
-
-      const [icon, options] = await Promise.all([loadIcon(data.icon), pushOptions(effectiveTag)]);
-      await self.registration.showNotification(data.title, {
-        body: data.body,
-        icon,
-        badge: "/icon-180.png",
-        tag: effectiveTag,
-        ...options,
-        actions: [
-          { action: "seen", title: "Gesehen" },
-          { action: "open", title: "Öffnen" },
-        ],
-        data: {
-          bot: data.bot || "",
-          room: targetRoom,
-          url: data.url || "/",
-        },
-      });
     })()
   );
 });

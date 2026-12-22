@@ -14,13 +14,17 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.60.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.60.1-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.60.1
+
+- **Zuverlässigere iOS- &amp; Desktop-Push-Nachrichten:** Der Service Worker (`sw.js`) ruft bei jedem eingehenden Push wieder immer `showNotification()` auf (verhindert iOS-Safari-Abosperren nach 3 stillen Pushes sowie verschluckte Nachrichten bei veraltetem `visibilityState` auf dem Sperrbildschirm) und fängt `pushsubscriptionchange` ab; der Server sendet mit `urgency: "high"` und 24-Stunden-TTL und überspringt Test-Pushes oder Freigaben am PC nicht mehr; beim Öffnen aktualisiert die App `/sw.js` und stellt widerrufene iOS-Abos automatisch wieder her.
 
 ## Neu in 4.60.0
 
