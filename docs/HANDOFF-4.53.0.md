@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.72.0 (Claude, 22.12.2026)
+
+**Eigener Bildstil** (Wunsch des Nutzers). Beim Stil „Eigener“ (`own`) zählt nur der eingetippte Text: kein vorgegebener Stil, kein gewürfeltes Aussehen, keine Variation. Der Text ist dann Pflicht und darf 500 Zeichen lang sein. Einziger fester Zusatz: Personen in Badekleidung sind klar erwachsen. Gilt für Profilbild, Gruppenbild und Hintergrund. **Geprüft:** Tests, Oberfläche mit Beispieldaten (466×678, 375×812). **Nicht geprüft:** echte Bilder.
+
 ## Nachtrag v4.71.0 (Claude, 22.12.2026)
 
 **Aus Instagram & Co. an einen Bot teilen** (Wunsch des Nutzers). Ein iOS-Kurzbefehl im Teilen-Menü schickt Link und optionalen Satz an `POST /api/pocket/share` (`server/share.ts`, gleicher Schlüssel wie der Siri-Kurzbefehl). Der Text landet im normalen Chat des Bots, die Anfrage ist sofort fertig (202, Klartext), die Antwort meldet der vorhandene Push-Watcher. Je Bot eine Warteschlange (höchstens 10). Neuer Versuch nur, wenn Hermes vor dem Senden ablehnt (`hermes-refusal-reason:`), sonst nie, damit nichts doppelt ankommt; Fehler kommen als Push. Private Bots antworten wie unbekannte. Anleitung: `ShareGuide.tsx` unter Konto → „Teilen, Kurzbefehle & Siri“. **Geprüft:** Tests, Oberfläche mit Beispieldaten (466×678, 375×812), Aufruf auf dem Server mit leerem Text (bricht vor dem Senden ab). **Nicht geprüft:** echter Kurzbefehl auf dem iPhone, echte Zustellung an einen Bot. **Grenzen:** Der Bot bekommt nur den Link, nicht das Video; ein Neustart des Dienstes verwirft Wartendes.

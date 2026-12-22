@@ -35,6 +35,20 @@ describe("image generation helpers", () => {
     expect(stylesFor("avatar").map((s) => s.id)).toContain("women-bikini");
   });
 
+  it("lets nothing but the user's text count in the own style", () => {
+    const text = "Roboter mit Kochmütze ".repeat(10).trim();
+    for (const kind of ["avatar", "group", "background"] as const) {
+      const prompt = buildImagePrompt(kind, "own", text, 1, "copper red hair")!;
+      expect(prompt).toContain(`"${text}"`);
+      expect(prompt).not.toMatch(/copper red|Style:|profile picture|wallpaper|different colour palette/);
+      expect(prompt).toContain("MEDIA:<absolute path");
+      expect(stylesFor(kind).at(-1)?.label).toBe("Eigener");
+    }
+    expect(buildImagePrompt("avatar", "own", "  ", 0)).toBeNull();
+    expect(buildImagePrompt("avatar", "own", 'ein "Test"', 0)).toContain("\"ein 'Test'\"");
+    expect(buildImagePrompt("avatar", "own", "x".repeat(900), 0)).not.toContain("x".repeat(501));
+  });
+
   it("rejects odd file names", () => {
     expect(findImageFile("../../etc/passwd")).toBeNull();
     expect(findImageFile("0123456789abcdef-9")).toBeNull();

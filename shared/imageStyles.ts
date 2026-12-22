@@ -15,6 +15,8 @@ export interface ImageStyle {
   prompt: string;
 }
 
+export const OWN_STYLE = "own";
+
 export const IMAGE_STYLES: ImageStyle[] = [
   {
     id: "anime",
@@ -71,19 +73,24 @@ export const IMAGE_STYLES: ImageStyle[] = [
     kinds: ["background"],
     prompt: "abstract flowing shapes and gradients, smooth, modern, minimal",
   },
+  // No style of its own: only what the user typed counts, see `buildImagePrompt`.
+  { id: OWN_STYLE, label: "Eigener", kinds: ["avatar", "group", "background"], prompt: "" },
 ];
 
 export function stylesFor(kind: ImageKind): ImageStyle[] {
   return IMAGE_STYLES.filter((s) => s.kinds.includes(kind));
 }
 
+/** Longest free text: the own style has nothing but this text, so it may say more. */
+export const maxSubject = (styleId: string): number => (styleId === OWN_STYLE ? 500 : 120);
+
 /** Free text from the user ends up in a prompt, so keep it short and plain. */
-export function cleanSubject(raw: unknown): string {
+export function cleanSubject(raw: unknown, max = 120): string {
   return String(raw ?? "")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 120);
+    .slice(0, max);
 }
 
 const HAIR_COLOURS = ["black", "dark brown", "chestnut", "copper red", "strawberry blonde", "golden blonde", "platinum blonde", "auburn"];
@@ -130,8 +137,17 @@ export function randomLooks(styleId: string, count: number, random: () => number
 export function buildImagePrompt(kind: ImageKind, styleId: string, subject: string, variant: number, look = ""): string | null {
   const style = IMAGE_STYLES.find((s) => s.id === styleId && s.kinds.includes(kind));
   if (!style) return null;
-  const s = cleanSubject(subject);
+  const s = cleanSubject(subject, maxSubject(styleId));
   const aspect = kind === "background" ? "portrait" : "square";
+  const answer =
+    "Reply with nothing but the line MEDIA:<absolute path of the created file>. If the tool refuses, reply with one short sentence why.";
+  if (styleId === OWN_STYLE) {
+    if (!s) return null;
+    return (
+      `Use the image_generate tool exactly once with aspect_ratio="${aspect}". Pass on this description as it is, and add no style, person, ` +
+      `look or mood of your own: "${s.replace(/"/g, "'")}". Only if it shows a person in swimwear, add that they are clearly an adult. ${answer}`
+    );
+  }
   const what =
     kind === "background"
       ? `a phone chat wallpaper (tall format). Calm, not too bright, no text, no letters, no logos, no busy centre so that chat bubbles stay readable${
@@ -152,6 +168,6 @@ export function buildImagePrompt(kind: ImageKind, styleId: string, subject: stri
       : "";
   return (
     `Use the image_generate tool exactly once with aspect_ratio="${aspect}" to create ${what}. Style: ${style.prompt}. ${person}${variation} ` +
-    `Reply with nothing but the line MEDIA:<absolute path of the created file>. If the tool refuses, reply with one short sentence why.`
+    answer
   );
 }

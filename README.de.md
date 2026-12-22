@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.71.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.72.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,7 @@
   </p>
 </div>
 
-## Neu in 4.62.0 – 4.71.0
+## Neu in 4.62.0 – 4.72.0
 
 - **Chats laufen wie ein Messenger (`4.62.0`):** Deine Nachricht erscheint sofort und bleibt an ihrem Platz, mehrere schnelle Nachrichten behalten ihre Reihenfolge, offline Geschriebenes geht raus, sobald die Verbindung zurück ist, eine verlorene Bestätigung führt nicht mehr zu doppeltem Senden, und eine Antwort läuft nach einem Verbindungsabbruch ohne Lücke weiter. Tippen bleibt auch in langen Chats flüssig. Das gilt auch für Gruppen.
 - **Ruhigere Oberfläche (`4.63.0`):** Statt zehn gibt es in den Konto-Einstellungen noch sechs aufklappbare Zeilen in klaren Gruppen. Der Feed beginnt mit einer Zeile Kategorien; Wünsche und „Neu füllen“ liegen hinter einem Knopf. Routinen zeigen zuerst die Liste. Im Chat sagt eine einzige, immer gleich hohe Zeile, was der Bot gerade tut, und es gibt nur noch einen Stopp-Knopf.
@@ -38,6 +38,7 @@
 - **Mitteilung, sobald die Bilder fertig sind (`4.70.0`):** Schließ das Fenster oder sperr das Handy, während die KI Bilder macht. Eine Mitteilung sagt dir, wenn sie fertig sind, und ein Tipp darauf führt direkt zu ihnen, auf jedem deiner Geräte. Solange du zuschaust oder wenn du schon eins übernommen hast, kommt keine; private Bots senden nie eine. Auch Mitteilungen zum Feed und zu fehlgeschlagenen Routinen öffnen jetzt ihre Seite.
 - **Jedes Mal eine andere Person (`4.70.1`–`4.70.3`):** Für jeden Vorschlag beim Profilbild werden Haare, Haut, Augen, Gesicht und Alter ausgewürfelt, damit die KI nicht immer dasselbe Gesicht malt. Frauen sind immer schlank und Mitte 20. Was du selbst eintippst, hat Vorrang.
 - **An einen Bot teilen (4.71.0):** Ein iOS-Kurzbefehl im Teilen-Menü schickt einen Link aus Instagram, YouTube, Safari und anderen in den normalen Chat eines Bots, auf Wunsch mit einem Satz dazu. Der Kurzbefehl ist sofort fertig, die Antwort kommt als Push.
+- **Eigener Bildstil (4.72.0):** Beim Stil „Eigener“ zählt nur deine Beschreibung, bei Profilbild, Gruppenbild und Hintergrund.
 
 ## Neu in 4.61.0
 

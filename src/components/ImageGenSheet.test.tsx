@@ -90,6 +90,18 @@ describe("ImageGenSheet", () => {
     expect(screen.getByRole("button", { name: "Neue Vorschläge" })).toBeTruthy();
   });
 
+  it("offers an own style that needs a description and sends just that", async () => {
+    render(sheet());
+    fireEvent.click(screen.getByRole("button", { name: "Eigener" }));
+    const go = screen.getByRole("button", { name: "Bilder erzeugen" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Beschreibe dein Bild"), { target: { value: "Roboter mit Kochmütze" } });
+    expect(go.disabled).toBe(false);
+    start();
+    await pass(100);
+    expect(server.posts[0]).toMatchObject({ style: "own", subject: "Roboter mit Kochmütze" });
+  });
+
   it("lets a picture be taken while the others are still being made, and starts afresh next time", async () => {
     const onPick = vi.fn();
     const onClose = vi.fn();

@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.71.0**
+Current Status: **v4.72.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.72.0** New picture style `own` ("Eigener") for all three picture kinds: `buildImagePrompt()` passes on only the typed text (required, up to 500 characters) without style, random look or variation; the one addition is that people in swimwear are clearly adults.
 
 - **v4.71.0** Sharing from other apps: `POST /api/pocket/share` (`server/share.ts`, Shortcut Bearer token) takes `{bot, note, text}`, accepts the shown bot name, answers 202 in plain text and runs `hermes chat -Q --query-file - --resume <main chat>` in a per-bot queue. It retries only when Hermes refused before sending (`hermes-refusal-reason:`), and a push reports failures. Private bots answer like unknown ones. The guide is `ShareGuide.tsx` in the account sheet. A BFF restart drops waiting shares.
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Sparkles, X } from "lucide-react";
-import { type ImageKind, stylesFor } from "../../shared/imageStyles";
+import { type ImageKind, maxSubject, OWN_STYLE, stylesFor } from "../../shared/imageStyles";
 import { generatedImageUrl, imageProgress, imageSlot, muteImageJob, startImageJob } from "../lib/imageGen";
 import { followImageJob, IMAGE_JOB_REPLACED, type ImageJob, loadImageJob, newImageJob, saveImageJob } from "../lib/imageJobs";
 import { clearImageNotifications, isPushActiveHere } from "../lib/pushClient";
@@ -216,6 +216,7 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
   }
 
   const tall = kind === "background";
+  const own = style === OWN_STYLE;
   // While the job runs every picture has its fixed place; afterwards only the ones that worked out are left.
   const tiles = busy
     ? Array.from({ length: VARIANTS }, (_, slot) => images.find((name) => imageSlot(name) === slot) ?? null)
@@ -248,22 +249,35 @@ export const ImageGenSheet: React.FC<ImageGenSheetProps> = ({
       </div>
 
       <div className="field">
-        <label htmlFor="imggen-subject">{subjectLabel}</label>
-        <input
-          id="imggen-subject"
-          className="input"
-          value={subject}
-          maxLength={120}
-          disabled={busy}
-          onChange={(e) => setSubject(e.target.value)}
-          placeholder={tall ? "z. B. Regen über Neon-Stadt" : "z. B. Haarfarbe, Look, Stimmung"}
-        />
+        <label htmlFor="imggen-subject">{own ? "Beschreibe dein Bild" : subjectLabel}</label>
+        {own ? (
+          <textarea
+            id="imggen-subject"
+            className="textarea"
+            rows={4}
+            value={subject}
+            maxLength={maxSubject(style)}
+            disabled={busy}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder="Nur dieser Text zählt, z. B. Roboter mit Kochmütze, Comic, gelber Hintergrund"
+          />
+        ) : (
+          <input
+            id="imggen-subject"
+            className="input"
+            value={subject}
+            maxLength={maxSubject(style)}
+            disabled={busy}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder={tall ? "z. B. Regen über Neon-Stadt" : "z. B. Haarfarbe, Look, Stimmung"}
+          />
+        )}
       </div>
 
       {busy ? (
         <ImageGenProgress since={since} ready={images.length} offline={offline} />
       ) : (
-        <button type="button" className="btn primary full" disabled={saving || !style} onClick={generate}>
+        <button type="button" className="btn primary full" disabled={saving || !style || (own && !subject.trim())} onClick={generate}>
           <Sparkles size={16} /> {images.length ? "Neue Vorschläge" : "Bilder erzeugen"}
         </button>
       )}
