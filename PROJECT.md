@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.59.1**
+Current Status: **v4.59.2**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.59.2** A routine's raw result no longer flashes up in the chat before the bot's own message (`src/lib/routineHandover.ts`): it stays hidden while the bot works on it, and is shown only if its page would be lost or no answer came within 5 minutes. Unfinished card tags stay out of a streaming answer, the bot list preview skips raw results, and the server log says when a push was sent through `push/notify` or held back because the app is open.
 
 - **v4.59.1** server/routeAuth.test.ts reads every /api/pocket/* route from the server source and calls it without a login, with an expired one and with made-up tokens (expects 401/405), plus cross-site changes, the live browser and the WebSocket. New routes are covered automatically; deliberately public ones go into PUBLIC_ROUTES. Fixed on the way: a held WebSocket is only handed back while the login is still valid; group-previews is GET only.
 

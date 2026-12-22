@@ -1,5 +1,11 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.59.2 (Claude, 22.12.2026)
+
+**Morgenbriefing:** Hermes reicht das Ergebnis einer Routine als eigene Nachricht (`[Cronjob "…" output — …]`) an den Bot weiter. Enthielt sie eine Seite, stand der ganze Rohtext bis zur Antwort des Bots (2 bis 16 Sekunden) im Chat. Jetzt bleibt er verborgen (`src/lib/routineHandover.ts`) und erscheint nur, wenn die Seite sonst verloren ginge, der Bot einen Fehler meldet oder nach 5 Minuten keine Antwort da ist. Halbfertige Karten-Kürzel bleiben beim Mitlesen ebenfalls weg, und die Vorschau in der Botliste überspringt Rohtexte.
+
+**Feed und Push geprüft (nur gelesen, kein Test-Push):** Die Feed-Routine lief zuletzt planmäßig um 07:30 und 16:30 Uhr. Alle protokollierten Pushes seit 18.12. wurden von den Push-Diensten angenommen. Manche Bots senden selbst über `bin/send-push`; der Watcher schickt dann absichtlich keinen zweiten. Das Server-Protokoll nennt jetzt auch diese Pushes und die Fälle, in denen wegen offener App keiner gesendet wurde.
+
 ## Nachtrag v4.59.1 (Claude, 21.12.2026)
 
 server/routeAuth.test.ts liest alle /api/pocket/*-Routen aus dem Server-Quelltext und ruft sie ohne Anmeldung, mit abgelaufener Anmeldung und mit erfundenen Schlüsseln auf (erwartet 401/405). Dazu kommen Änderungen von fremden Webseiten, der Live-Browser und die WebSocket-Verbindung. Neue Routen sind automatisch dabei; bewusst öffentliche gehören in PUBLIC_ROUTES. Ergebnis: keine Route ohne Anmeldung erreichbar. Dabei behoben: Eine gehaltene WebSocket-Verbindung gibt es nur zurück, solange die Anmeldung noch gilt (lehnt das Gateway ab, wird sie geschlossen; bei Störung bleibt sie erhalten). group-previews nimmt nur noch GET an. Damit erledigt: der offene Punkt „Test für jede Route ohne Anmeldung“ aus v4.59.0. Weiter offen: Messung auf einem echten Handy; Review von Push, Sprachausgabe, Bildgenerierung und dem Rest der WebSocket-Verbindung.

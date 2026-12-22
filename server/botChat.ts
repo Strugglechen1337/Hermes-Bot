@@ -90,7 +90,9 @@ const VISIBLE_PREVIEW_FILTER =
   "p.role IN ('user','assistant') AND TRIM(COALESCE(p.content,'')) <> '' " +
   "AND COALESCE(p.display_kind,'') <> 'internal_notification' " +
   "AND UPPER(TRIM(p.content)) NOT IN ('[SILENT]', 'NO_REPLY', '[NO_REPLY]') " +
-  "AND p.content NOT LIKE '%[CONTEXT COMPACTION%'";
+  "AND p.content NOT LIKE '%[CONTEXT COMPACTION%' " +
+  // a routine's raw result handed to the bot: the bot's own message follows (or it stays silent)
+  "AND NOT (p.role = 'user' AND p.content LIKE '[Cronjob \"%')";
 
 /** Single-query lookup returning both canonical session ID and info (halves sqlite3 subprocess spawns on polling). */
 async function queryCanonicalWithInfo(

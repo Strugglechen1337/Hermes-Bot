@@ -477,6 +477,8 @@ export function startHermesPushWatcher(options: PushWatcherOptions = {}): {
                 `[hermes-pocket] Push watcher dispatched notification for ${target.profileName} (sent=${stats.sent})`
               );
             }
+          } else if (candidates.length > 0 && isClientCurrentlyForeground() && getPushBlockReason(target.profileName) === null) {
+            console.log(`[hermes-pocket] Push watcher: no push for ${target.profileName}, the app is open on the phone`);
           }
         }
 

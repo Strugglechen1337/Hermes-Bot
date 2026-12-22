@@ -137,6 +137,7 @@ import {
 import { hermesWs, UnconfirmedSubmission, type WsConnectionState } from "../lib/hermesWs";
 import { PRIVATE_CHAT_TITLE } from "../lib/privateVault";
 import { notifyIfBackgrounded } from "../lib/pushClient";
+import { hideUnfinishedTags, isRoutineHandover, isRoutineHandoverHidden } from "../lib/routineHandover";
 import { isTtsSupported, primeAudio, speakReply, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
 import { getVoiceReplySettings, isVoiceMessage, shouldSpeakReply, voiceMessageText } from "../lib/voiceMessages";
 import { HANDOVER_REQUEST, handoverMessage, shouldShowLongChatHint } from "../lib/handover";
@@ -3429,34 +3430,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(msg.content.trim());
             if (isSilentAck) return null;
 
-            // Internal cronjob handovers (`[Cronjob "..." output — scheduled job, not the user...]`)
-            // are hidden once the bot has produced a finished reply (either [SILENT]/NO_REPLY or a
-            // real summary, unless the raw handover holds a [POCKET_PAGE:...] card the reply omitted).
-            const isRawCronInput =
-              msg.role === "user" &&
-              !msg.streaming &&
-              /^\[Cronjob\s+"[^"]+"\s+output\b/i.test(msg.content.trim());
-            if (isRawCronInput) {
-              let nextAssistant: typeof msg | undefined;
-              for (let k = i + 1; k < all.length; k += 1) {
-                const cand = all[k];
-                if (cand.role === "user") break;
-                if (cand.role === "assistant" && (cand.streaming || cand.content.trim())) {
-                  nextAssistant = cand;
-                  break;
-                }
-              }
-              if (nextAssistant && !nextAssistant.streaming && !nextAssistant.error) {
-                const nextTrim = nextAssistant.content.trim();
-                const isNextSilent = /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i.test(nextTrim);
-                const rawHasUnrepeatedPage =
-                  cachedExtractPocketPages(msg.content).length > 0 &&
-                  cachedExtractPocketPages(nextAssistant.content).length === 0;
-                if (isNextSilent || (nextTrim.length > 0 && !rawHasUnrepeatedPage)) {
-                  return null;
-                }
-              }
-            }
+            // A routine's raw result (`[Cronjob "..." output — …]`) never shows while the bot turns it into its message.
+            if (isRoutineHandover(msg) && isRoutineHandoverHidden(all, i, Date.now(), cachedExtractPocketPages)) return null;
 
             if (!msg.streaming && isContextCompactionMessage(msg.content)) return null;
 
@@ -3508,7 +3483,11 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             const effectiveRole: "user" | "assistant" | "system" = cronParsed
               ? "assistant"
               : msg.role;
-            const displayRawContent = cronParsed ? cronParsed.body : msg.content;
+            const displayRawContent = cronParsed
+              ? cronParsed.body
+              : msg.streaming
+                ? hideUnfinishedTags(msg.content)
+                : msg.content;
             const isLatestMessage = i === messages.length - 1;
             const inlineChoiceCard =
               effectiveRole === "assistant" && !msg.streaming && !msg.error && isLatestMessage

@@ -156,4 +156,35 @@ describe("DirectChatView hand-offs with a simulated WebSocket", () => {
     expect(await screen.findByText(/Der Preis ist 42 €\. Fertig/)).toBeInTheDocument();
     expect(screen.queryByText(/fremd/)).toBeNull();
   });
+
+  it("never shows a routine's raw result while the bot turns it into its message", async () => {
+    const raw =
+      '[Cronjob "Morgenbriefing" output — scheduled job, not the user. Review it.]\n\nRoher Zeitungstext\n\n[POCKET_PAGE: zeitung-1 | Zeitung | Heute]';
+    let rows: unknown[] = [{ id: 1, role: "user", content: raw, timestamp: Date.now() / 1000 }];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/messages")) return json({ messages: rows });
+        if (url.includes("/sessions")) return json({ sessions: [{ id: "s1", title: "Bot-Chat", message_count: 1 }] });
+        return json({});
+      })
+    );
+    await renderChat();
+    expect(screen.queryByText(/Roher Zeitungstext/)).toBeNull();
+
+    act(() => ws.emit("message.start", {}));
+    act(() => ws.emit("message.delta", { text: "Dein Dienstag ☕️ [POCKET_PAGE: zeit" }));
+    await settle();
+    expect(screen.getByText(/Dein Dienstag/)).toBeInTheDocument();
+    expect(screen.queryByText(/POCKET_PAGE/)).toBeNull();
+    expect(screen.queryByText(/Roher Zeitungstext/)).toBeNull();
+
+    // no answer for a long time: the result is not lost
+    cleanup();
+    localStorage.clear();
+    rows = [{ id: 1, role: "user", content: raw, timestamp: Date.now() / 1000 - 600 }];
+    await renderChat();
+    expect(screen.getByText(/Roher Zeitungstext/)).toBeInTheDocument();
+  });
 });

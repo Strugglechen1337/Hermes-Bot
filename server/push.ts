@@ -85,6 +85,7 @@ let mobilePresenceUpdatedAt = 0;
 let desktopPresenceVisible = false;
 let desktopPresenceUpdatedAt = 0;
 const CLIENT_PRESENCE_TTL_MS = 45_000;
+const SAFE_LOG_BOT_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const recentBotPushAt = new Map<string, number>();
 
 export function updateClientPushPresence(
@@ -550,6 +551,7 @@ export async function handlePocketPushRoute(
     if (bot && stats.sent > 0 && (!tag || tag === `hermes-bot-${bot}`)) {
       recordBotPushSent(bot);
     }
+    console.log(`[hermes-pocket] Push notify for ${bot && SAFE_LOG_BOT_RE.test(bot) ? bot : "app"} (sent=${stats.sent}, failed=${stats.failed})`);
     sendJson(res, 200, { ok: true, ...stats });
     return true;
   }
