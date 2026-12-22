@@ -45,7 +45,7 @@ export const IMAGE_STYLES: ImageStyle[] = [
     label: "Frauen im Bikini",
     kinds: ["avatar"],
     prompt:
-      "fictional adult woman (clearly over 21) in a stylish bikini on a sunny beach, tasteful glamour photo look, friendly smile, not a real person",
+      "fictional adult woman (clearly over 21) in a stylish bikini on a sunny beach, tasteful glamour photo look, friendly smile, not a real person, always clearly an adult whatever the description says",
   },
   {
     id: "men",
@@ -86,11 +86,41 @@ export function cleanSubject(raw: unknown): string {
     .slice(0, 120);
 }
 
+const HAIR_COLOURS = ["black", "dark brown", "chestnut", "copper red", "strawberry blonde", "golden blonde", "platinum blonde", "auburn"];
+const HAIR_STYLES = ["short and tousled", "straight and shoulder-length", "long and wavy", "curly and full", "a sleek bob", "braided", "tied back", "a pixie cut"];
+const MEN_HAIR_STYLES = ["short and tousled", "a neat side parting", "curly on top with short sides", "a buzz cut", "slicked back", "chin-length and wavy", "tied back in a bun", "short and straight"];
+const SKIN = ["fair freckled", "fair", "light olive", "golden tan", "warm brown", "deep brown", "very dark"];
+const EYES = ["brown", "green", "blue", "grey", "hazel", "amber"];
+const FACES = ["round with soft cheeks", "oval with high cheekbones", "heart-shaped with dimples", "angular with a strong jaw", "long and narrow", "square with full lips"];
+const AGES = ["mid twenties", "early thirties", "late thirties", "mid forties", "early fifties"];
+const BEARDS = ["clean-shaven", "light stubble", "a short full beard", "a moustache"];
+
+/**
+ * `count` different looks, thrown anew every time. Without them an image model keeps painting the same average person.
+ * Within one round no hair colour, face or age comes twice (up to five).
+ */
+export function randomLooks(styleId: string, count: number, random: () => number = Math.random): string[] {
+  const deal = (list: string[]) => {
+    const cards = [...list];
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [cards[i], cards[j]] = [cards[j], cards[i]];
+    }
+    return (i: number) => cards[i % cards.length];
+  };
+  const men = styleId === "men";
+  const colour = deal(HAIR_COLOURS), hair = deal(men ? MEN_HAIR_STYLES : HAIR_STYLES), skin = deal(SKIN);
+  const eyes = deal(EYES), face = deal(FACES), age = deal(AGES), beard = deal(BEARDS);
+  return Array.from({ length: count }, (_, i) =>
+    `${colour(i)} hair (${hair(i)}), ${skin(i)} skin, ${eyes(i)} eyes, face ${face(i)}, age ${age(i)}${men ? `, ${beard(i)}` : ""}`
+  );
+}
+
 /**
  * The instruction a bot gets. It names the tool, the format and the exact reply we parse, so the
  * answer is a single `MEDIA:<path>` line.
  */
-export function buildImagePrompt(kind: ImageKind, styleId: string, subject: string, variant: number): string | null {
+export function buildImagePrompt(kind: ImageKind, styleId: string, subject: string, variant: number, look = ""): string | null {
   const style = IMAGE_STYLES.find((s) => s.id === styleId && s.kinds.includes(kind));
   if (!style) return null;
   const s = cleanSubject(subject);
@@ -106,8 +136,15 @@ export function buildImagePrompt(kind: ImageKind, styleId: string, subject: stri
   const variation = ["", "Use a different colour palette.", "Use a different composition and pose.", "Use a different mood."][
     variant % 4
   ];
+  // Only profile pictures show one person; the user's own words come first.
+  const person =
+    kind === "avatar" && look
+      ? `If it shows a person, give them exactly this look and pass it on to the tool: ${look}.${
+          s ? " Where the character description says something else, the description wins." : ""
+        } Do not reuse a face from earlier pictures. `
+      : "";
   return (
-    `Use the image_generate tool exactly once with aspect_ratio="${aspect}" to create ${what}. Style: ${style.prompt}. ${variation} ` +
+    `Use the image_generate tool exactly once with aspect_ratio="${aspect}" to create ${what}. Style: ${style.prompt}. ${person}${variation} ` +
     `Reply with nothing but the line MEDIA:<absolute path of the created file>. If the tool refuses, reply with one short sentence why.`
   );
 }

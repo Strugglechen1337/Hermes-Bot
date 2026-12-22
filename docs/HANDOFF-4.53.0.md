@@ -1,5 +1,11 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.70.1 (Claude, 22.12.2026)
+
+**Profilbilder zeigen jedes Mal eine andere Person.** Der Auftrag an das Bildmodell beschrieb die Person kaum, deshalb kam immer derselbe Durchschnittstyp heraus. `randomLooks()` (`shared/imageStyles.ts`) würfelt jetzt je Vorschlag Haare, Haut, Augen, Gesicht und Alter aus (bei „Männer“ auch den Bart); innerhalb einer Runde wiederholen sich Haarfarbe, Gesicht und Alter nicht. Der eingetippte Text hat Vorrang. Gruppenbilder und Hintergründe sind unverändert.
+
+**Geprüft:** Tests für Würfeln, Vorrang des Textes und drei verschiedene Personen je Auftrag. **Nicht geprüft:** echte Bilder; wie genau sich das Bildmodell an die Vorgaben hält, zeigt erst der Alltag.
+
 ## Nachtrag v4.70.0 (Claude, 22.12.2026)
 
 **Mitteilung, sobald die KI-Bilder fertig sind.** Ist das Fenster zu oder das Handy gesperrt, meldet sich der Server per Push. Ein Tipp öffnet genau das Bildfenster mit den Vorschlägen, auch auf einem anderen Gerät.

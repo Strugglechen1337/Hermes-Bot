@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.70.0**
+Current Status: **v4.70.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.70.1** Profile pictures no longer show the same average person. `randomLooks()` in `shared/imageStyles.ts` deals hair, skin, eyes, face and age (men: beard) anew for every job, without repeating a hair colour, face or age within one round; `startImageJob` puts one look into each prompt. The typed description wins over it. Group pictures and backgrounds are unchanged; "women-bikini" is always an adult, whatever is typed.
 
 - **v4.70.0** A push when AI pictures are finished and nobody is looking. `server/imageGen.ts`: the POST carries `owner` and `name` (never for private bots). Every `GET ?job=` counts as someone watching; when a job ends and its final state is not fetched within 8 s of the last question, exactly one push goes out (tag `hermes-images-<owner>`, link `/?image=<owner>&job=<id>&style=<style>`), also after a failure, and without the typed description or the bot's answer. A hidden app must therefore never poll (`followImageJob`). `DELETE ?job=` mutes a job; the app sends it when a picture is taken while others are still being made. The push has no `bot` field on purpose: that would mark the bot unread and open its chat. `lib/appLink.ts` is now the only parser for links into the app (start address, pending navigation of the service worker, `hp:open-link` message), so `/?tab=feed` and `/?tab=routines`, which the server had always sent, finally open their page. `usePictureWindow(owner)` in `lib/resumePoint.ts` lets a picture window be opened from outside (`setWantedImage`).
 

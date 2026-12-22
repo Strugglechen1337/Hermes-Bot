@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildImagePrompt, cleanSubject, stylesFor } from "../shared/imageStyles.js";
+import { buildImagePrompt, cleanSubject, randomLooks, stylesFor } from "../shared/imageStyles.js";
 import { findImageFile, isInsideHermesHome, parseMediaPath } from "./imageGen.js";
 
 describe("image generation helpers", () => {
@@ -88,5 +88,33 @@ describe("config backup redaction", () => {
     expect(out).toContain("max_tokens: 4096");
     expect(out).toContain("api: http://127.0.0.1:11434/v1");
     expect(out).toContain('api_key: "<redacted>"');
+  });
+});
+
+describe("the people in profile pictures", () => {
+  const part = (look: string, i: number) => look.split(", ")[i];
+
+  it("differ within one round and from round to round", () => {
+    for (let round = 0; round < 50; round++) {
+      const looks = randomLooks("women-bikini", 4);
+      const colours = looks.map((l) => l.split(" hair (")[0]);
+      const ages = looks.map((l) => l.match(/age (.+)$/)![1]);
+      expect(new Set(colours).size).toBe(4);
+      expect(new Set(ages).size).toBe(4);
+      expect(new Set(looks.map((l) => part(l, 1))).size).toBe(4);
+      expect(looks.join()).not.toMatch(/beard|moustache|teen/);
+    }
+    expect(new Set(Array.from({ length: 50 }, () => randomLooks("anime", 1)[0])).size).toBeGreaterThan(40);
+    expect(randomLooks("men", 1)[0]).toMatch(/shaven|stubble|beard|moustache/);
+  });
+
+  it("follow what the user typed, and only profile pictures get one", () => {
+    const look = "copper red hair";
+    expect(buildImagePrompt("avatar", "women-bikini", "", 0, look)).toContain(look);
+    expect(buildImagePrompt("avatar", "women-bikini", "", 0, look)).not.toContain("the description wins");
+    expect(buildImagePrompt("avatar", "women-bikini", "schwarze Haare", 0, look)).toMatch(/schwarze Haare.*the description wins/);
+    expect(buildImagePrompt("avatar", "women-bikini", "x", 0, look)).toContain("always clearly an adult");
+    expect(buildImagePrompt("group", "anime", "Team", 0, look)).not.toContain(look);
+    expect(buildImagePrompt("background", "space", "", 0, look)).not.toContain(look);
   });
 });

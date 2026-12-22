@@ -4,7 +4,7 @@ import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { type ImageKind, buildImagePrompt, isImageOwner } from "../shared/imageStyles.js";
+import { type ImageKind, buildImagePrompt, isImageOwner, randomLooks } from "../shared/imageStyles.js";
 import type { ServerConfig } from "./config.js";
 import {
   dispatchPushNotification,
@@ -178,8 +178,9 @@ export function startImageJob(
 ): ImageJob | null {
   const n = Math.max(1, Math.min(MAX_IMAGES, Math.round(count) || 3));
   const prompts: string[] = [];
+  const looks = randomLooks(style, n);
   for (let i = 0; i < n; i++) {
-    const p = buildImagePrompt(kind, style, subject, i);
+    const p = buildImagePrompt(kind, style, subject, i, looks[i]);
     if (!p) return null;
     prompts.push(p);
   }

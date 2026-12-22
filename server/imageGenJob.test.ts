@@ -87,6 +87,15 @@ it("hands over every picture as soon as it is done, in a fixed order", async () 
   expect(job.error).toBeUndefined();
 });
 
+it("asks for a different person in every picture", async () => {
+  startImageJob("avatar", "women-bikini", "", 3);
+  await vi.waitFor(() => expect(runs).toHaveLength(3));
+  const looks = runs.map((run) => run.args.join(" ").match(/exactly this look[^:]*: ([^.]+)\./)?.[1]);
+  expect(looks.every(Boolean)).toBe(true);
+  expect(new Set(looks).size).toBe(3);
+  for (const run of runs) run.done(null, "Das geht leider nicht.");
+});
+
 it("reports the refusal when no picture was made at all", async () => {
   const job = startImageJob("avatar", "anime", "", 3)!;
   await vi.waitFor(() => expect(runs).toHaveLength(3));
