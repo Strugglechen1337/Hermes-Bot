@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.70.1**
+Current Status: **v4.70.2**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.70.2** Women in profile pictures are always in their mid twenties (`randomLooks()`); men keep a random age. Styles that leave open who is shown name both cases in the prompt.
 
 - **v4.70.1** Profile pictures no longer show the same average person. `randomLooks()` in `shared/imageStyles.ts` deals hair, skin, eyes, face and age (men: beard) anew for every job, without repeating a hair colour, face or age within one round; `startImageJob` puts one look into each prompt. The typed description wins over it. Group pictures and backgrounds are unchanged; "women-bikini" is always an adult, whatever is typed.
 

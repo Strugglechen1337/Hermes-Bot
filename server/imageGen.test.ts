@@ -98,14 +98,16 @@ describe("the people in profile pictures", () => {
     for (let round = 0; round < 50; round++) {
       const looks = randomLooks("women-bikini", 4);
       const colours = looks.map((l) => l.split(" hair (")[0]);
-      const ages = looks.map((l) => l.match(/age (.+)$/)![1]);
       expect(new Set(colours).size).toBe(4);
-      expect(new Set(ages).size).toBe(4);
+      expect(looks.every((l) => l.endsWith("age mid twenties"))).toBe(true);
       expect(new Set(looks.map((l) => part(l, 1))).size).toBe(4);
       expect(looks.join()).not.toMatch(/beard|moustache|teen/);
     }
     expect(new Set(Array.from({ length: 50 }, () => randomLooks("anime", 1)[0])).size).toBeGreaterThan(40);
-    expect(randomLooks("men", 1)[0]).toMatch(/shaven|stubble|beard|moustache/);
+    expect(randomLooks("anime", 1)[0]).toContain("or mid twenties for a woman");
+    const men = randomLooks("men", 4);
+    expect(new Set(men.map((l) => l.match(/age ([^,]+),/)![1])).size).toBe(4);
+    expect(men[0]).toMatch(/shaven|stubble|beard|moustache/);
   });
 
   it("follow what the user typed, and only profile pictures get one", () => {

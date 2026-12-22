@@ -97,7 +97,8 @@ const BEARDS = ["clean-shaven", "light stubble", "a short full beard", "a mousta
 
 /**
  * `count` different looks, thrown anew every time. Without them an image model keeps painting the same average person.
- * Within one round no hair colour, face or age comes twice (up to five).
+ * Within one round no hair colour or face comes twice. Women are always in their mid twenties (the user's wish);
+ * where the style leaves open who is shown, the thrown age is for men.
  */
 export function randomLooks(styleId: string, count: number, random: () => number = Math.random): string[] {
   const deal = (list: string[]) => {
@@ -109,10 +110,12 @@ export function randomLooks(styleId: string, count: number, random: () => number
     return (i: number) => cards[i % cards.length];
   };
   const men = styleId === "men";
+  const women = styleId === "women-bikini";
   const colour = deal(HAIR_COLOURS), hair = deal(men ? MEN_HAIR_STYLES : HAIR_STYLES), skin = deal(SKIN);
   const eyes = deal(EYES), face = deal(FACES), age = deal(AGES), beard = deal(BEARDS);
+  const years = (i: number) => (women ? "mid twenties" : men ? age(i) : `${age(i)} for a man or mid twenties for a woman`);
   return Array.from({ length: count }, (_, i) =>
-    `${colour(i)} hair (${hair(i)}), ${skin(i)} skin, ${eyes(i)} eyes, face ${face(i)}, age ${age(i)}${men ? `, ${beard(i)}` : ""}`
+    `${colour(i)} hair (${hair(i)}), ${skin(i)} skin, ${eyes(i)} eyes, face ${face(i)}, age ${years(i)}${men ? `, ${beard(i)}` : ""}`
   );
 }
 

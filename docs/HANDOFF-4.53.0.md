@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.70.2 (Claude, 22.12.2026)
+
+**Frauen auf Profilbildern sind immer Mitte 20** (Wunsch des Nutzers), in jedem Stil; bei Männern bleibt das Alter zufällig. Legt der Stil nicht fest, wer zu sehen ist, nennt der Auftrag beide Fälle (`randomLooks()`). Ein eingetipptes Alter hat weiter Vorrang. **Geprüft:** Tests. **Nicht geprüft:** echte Bilder.
+
 ## Nachtrag v4.70.1 (Claude, 22.12.2026)
 
 **Profilbilder zeigen jedes Mal eine andere Person.** Der Auftrag an das Bildmodell beschrieb die Person kaum, deshalb kam immer derselbe Durchschnittstyp heraus. `randomLooks()` (`shared/imageStyles.ts`) würfelt jetzt je Vorschlag Haare, Haut, Augen, Gesicht und Alter aus (bei „Männer“ auch den Bart); innerhalb einer Runde wiederholen sich Haarfarbe, Gesicht und Alter nicht. Der eingetippte Text hat Vorrang. Gruppenbilder und Hintergründe sind unverändert.
