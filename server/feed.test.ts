@@ -73,4 +73,46 @@ describe("feed store", () => {
     const res = publishFeedItem({ title: "", body: "Hallo" }, dir);
     expect(res.ok).toBe(false);
   });
+
+  it("keeps dismissed feed titles suppressed for 7 days so ×-ed cards do not return", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-dismiss-"));
+    dirs.push(dir);
+    const now = 1_797_700_000_000;
+
+    const created = publishFeedItem(
+      { bot: "alpha", category: "idea", title: "Wochenendtipp Beispiel", body: "Erster Vorschlag." },
+      dir,
+      now
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const store = loadFeedStore(dir);
+    store.items[0].dismissed = true;
+    saveFeedStore(store, dir);
+
+    // 3 days later (> 24h normal dedup window, < 7d retention): still suppressed
+    const retryWithinWeek = publishFeedItem(
+      { bot: "alpha", category: "idea", title: "Wochenendtipp Beispiel!", body: "Erneut vorgeschlagen." },
+      dir,
+      now + 3 * 24 * 3600_000
+    );
+    expect(retryWithinWeek.ok).toBe(true);
+    if (retryWithinWeek.ok) {
+      expect(retryWithinWeek.deduplicated).toBe(true);
+      expect(retryWithinWeek.item.dismissed).toBe(true);
+    }
+
+    // 8 days later (> 7d retention): allowed again
+    const retryAfterWeek = publishFeedItem(
+      { bot: "alpha", category: "idea", title: "Wochenendtipp Beispiel", body: "Frische Woche." },
+      dir,
+      now + 8 * 24 * 3600_000
+    );
+    expect(retryAfterWeek.ok).toBe(true);
+    if (retryAfterWeek.ok) {
+      expect(retryAfterWeek.deduplicated).toBeUndefined();
+      expect(retryAfterWeek.item.dismissed).toBe(false);
+    }
+  });
 });

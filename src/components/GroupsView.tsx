@@ -8,8 +8,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  FileText,
   Mic,
   MoreHorizontal,
+  Paperclip,
   Plus,
   RefreshCw,
   Reply,
@@ -42,7 +44,8 @@ function memberNames(members: HermesRoomMember[], profiles: HermesProfile[]): st
     .join(" · ");
 }
 import { formatRelativeTime, formatShortTime, randomClientId, toTimestampMs } from "../lib/format";
-import { transcribeAudioBlob } from "../lib/hermesApi";
+import { transcribeAudioBlob, uploadChatFile } from "../lib/hermesApi";
+import { pruneUnusedBlobUrls } from "../lib/mediaLifecycle";
 import {
   clearGroupAvatar,
   groupAvatarUrl,
@@ -70,7 +73,7 @@ import { ConfirmSheet } from "./ConfirmSheet";
 import { ImageGenSheet } from "./ImageGenSheet";
 import { PackageTrackingCard } from "./PackageTrackingCard";
 import { PocketPageCard, PocketPageViewer } from "./InChatPromptCards";
-import { shouldSubmitComposerOnKeyDown } from "../lib/composerKeys";
+import { extractPastedImages, shouldSubmitComposerOnKeyDown } from "../lib/composerKeys";
 import { SafeMarkdown } from "./SafeMarkdown";
 import { isTtsSupported, stopSpeaking, subscribeTtsState, toggleSpeakText } from "../lib/tts";
 import { Sheet } from "./Sheet";
@@ -544,7 +547,13 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [input, setInput] = useState(() => loadGroupDraft(room.room_id));
+  const [attachments, setAttachments] = useState<
+    Array<{ id: string; file: File; isImage: boolean; previewUrl?: string }>
+  >([]);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const [sending, setSending] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const createdBlobUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     saveGroupDraft(room.room_id, input);
@@ -635,8 +644,57 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
         window.clearTimeout(longPressTimerRef.current);
         longPressTimerRef.current = null;
       }
+      for (const url of createdBlobUrlsRef.current) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      }
+      createdBlobUrlsRef.current.clear();
     };
   }, [stopDictation]);
+
+  useEffect(() => {
+    pruneUnusedBlobUrls(createdBlobUrlsRef.current, attachments, []);
+  }, [attachments]);
+
+  function handleAddFiles(fileList: FileList | File[] | null) {
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList);
+    const added = incoming.slice(0, 8).map((file) => {
+      const isImage = file.type.startsWith("image/");
+      const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
+      if (previewUrl) createdBlobUrlsRef.current.add(previewUrl);
+      return { id: randomClientId("gatt"), file, isImage, previewUrl };
+    });
+    setAttachments((prev) => {
+      const combined = [...prev, ...added];
+      const kept = combined.slice(0, 8);
+      const dropped = combined.slice(8);
+      for (const d of dropped) {
+        if (d.previewUrl) {
+          URL.revokeObjectURL(d.previewUrl);
+          createdBlobUrlsRef.current.delete(d.previewUrl);
+        }
+      }
+      if (dropped.length > 0 || incoming.length > 8) {
+        setError("Maximal 8 Anhänge pro Nachricht.");
+      }
+      return kept;
+    });
+  }
+
+  function removeAttachment(id: string) {
+    setAttachments((prev) => {
+      const target = prev.find((a) => a.id === id);
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+        createdBlobUrlsRef.current.delete(target.previewUrl);
+      }
+      return prev.filter((a) => a.id !== id);
+    });
+  }
 
   const cancelLongPress = useCallback(() => {
     if (longPressTimerRef.current !== null) {
@@ -997,13 +1055,14 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   async function handleSend() {
     stopDictation();
     const rawText = (textareaRef.current?.value ?? input).trim();
-    if (!rawText || wsState !== "connected") return;
-    const text = replyTo ? `> ${replyTo.author}: ${replyTo.excerpt}\n\n${rawText}` : rawText;
+    const pendingFiles = attachments;
+    if ((!rawText && pendingFiles.length === 0) || wsState !== "connected") return;
     const previousReply = replyTo;
     setSending(true);
     setError(null);
     setInput("");
     saveGroupDraft(room.room_id, "");
+    setAttachments([]);
     setReplyTo(null);
     if (textareaRef.current) {
       textareaRef.current.value = "";
@@ -1012,6 +1071,22 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
       setInput((cur) => (cur.trim() === rawText ? "" : cur));
     }, 90);
     try {
+      const mediaLines: string[] = [];
+      if (pendingFiles.length > 0) {
+        setUploadingAttachments(true);
+        for (const item of pendingFiles) {
+          const uploaded = await uploadChatFile(item.file);
+          if (uploaded?.path) {
+            mediaLines.push(`MEDIA:${uploaded.path}`);
+          }
+        }
+        setUploadingAttachments(false);
+      }
+      const baseText = [rawText, ...mediaLines].filter(Boolean).join("\n");
+      if (!baseText) {
+        throw new Error("Anhang konnte nicht hochgeladen werden.");
+      }
+      const text = previousReply ? `> ${previousReply.author}: ${previousReply.excerpt}\n\n${baseText}` : baseText;
       await hermesWs.call("groups.send", {
         room_id: room.room_id,
         event_id: randomClientId("msg"),
@@ -1022,8 +1097,10 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
       });
       await syncRoom(true);
     } catch (err) {
+      setUploadingAttachments(false);
       const unconfirmed = err instanceof UnconfirmedSubmission;
       setInput(rawText);
+      if (pendingFiles.length > 0) setAttachments(pendingFiles);
       if (previousReply) setReplyTo(previousReply);
       setError(
         unconfirmed
@@ -1508,6 +1585,32 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
       </div>
 
       <div className="composer-wrap">
+        {attachments.length > 0 && (
+          <div className="attachment-tray">
+            {attachments.map((att) => (
+              <div key={att.id} className="attachment-chip">
+                {att.isImage && att.previewUrl ? (
+                  <img
+                    src={att.previewUrl}
+                    alt={att.file.name}
+                    className="attachment-chip-thumb"
+                  />
+                ) : (
+                  <FileText size={16} style={{ flexShrink: 0, color: "var(--accent-indigo)" }} />
+                )}
+                <span className="attachment-chip-name">{att.file.name}</span>
+                <button
+                  type="button"
+                  className="attachment-chip-remove"
+                  aria-label="Anhang entfernen"
+                  onClick={() => removeAttachment(att.id)}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {replyTo && (
           <div className="reply-preview-bar" role="status">
             <Reply size={14} style={{ color: "var(--accent)", flexShrink: 0 }} />
@@ -1525,7 +1628,27 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
             </button>
           </div>
         )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,.pdf,.txt,.md,.csv,.json,.zip,.mp3,.m4a,.wav,.mp4"
+          hidden
+          onChange={(e) => {
+            handleAddFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
         <div className="composer-box">
+          <button
+            type="button"
+            className="composer-plus-btn"
+            aria-label="Foto oder Datei anhängen"
+            disabled={sending || uploadingAttachments || wsState !== "connected"}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Paperclip size={18} />
+          </button>
           <textarea
             ref={textareaRef}
             className="composer-input"
@@ -1534,6 +1657,13 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
             value={input}
             onFocus={() => scrollToBottomWithSettle(true)}
             onChange={(e) => setInput(e.target.value)}
+            onPaste={(e) => {
+              const images = extractPastedImages(e.clipboardData);
+              if (images.length > 0) {
+                e.preventDefault();
+                handleAddFiles(images);
+              }
+            }}
             onKeyDown={(e) => {
               if (shouldSubmitComposerOnKeyDown(e)) {
                 e.preventDefault();
@@ -1541,11 +1671,13 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
               }
             }}
             placeholder={
-              voiceState === "recording"
-                ? "Sprich jetzt… (Mikrofon zum Beenden tippen)"
-                : voiceState === "transcribing"
-                  ? "Transkribiere…"
-                  : "Nachricht an die Gruppe…"
+              uploadingAttachments
+                ? "Lade Anhang hoch…"
+                : voiceState === "recording"
+                  ? "Sprich jetzt… (Mikrofon zum Beenden tippen)"
+                  : voiceState === "transcribing"
+                    ? "Transkribiere…"
+                    : "Nachricht an die Gruppe…"
             }
           />
           <button
@@ -1557,7 +1689,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           >
             <Mic size={17} />
           </button>
-          {anyBotBusy && !input.trim() ? (
+          {anyBotBusy && !input.trim() && attachments.length === 0 ? (
             <button
               type="button"
               className="send-btn stop"
@@ -1571,7 +1703,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
               type="button"
               className="send-btn"
               aria-label="In Gruppe senden"
-              disabled={!input.trim() || sending || wsState !== "connected"}
+              disabled={(!input.trim() && attachments.length === 0) || sending || wsState !== "connected"}
               onClick={() => void handleSend()}
             >
               <ArrowUp size={19} />

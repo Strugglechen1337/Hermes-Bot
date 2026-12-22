@@ -14,13 +14,24 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.59.2-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.60.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Recommended" src="https://img.shields.io/badge/Tailscale-Recommended-6366f1?style=flat-square" />
   </p>
 </div>
+
+## What's new in 4.60.0
+
+- **Photos & files in group chats:** Group rooms now support attaching up to 8 photos or files (picker or clipboard paste) via Hermes `/api/chat/file-upload`, rendering them inline as `MEDIA:` previews for every bot in the room and freeing local preview blobs automatically.
+- **Dismissed Feed cards stay hidden:** Dismissing a Feed card (`×`) now suppresses duplicate re-creation of that title for the full 7-day retention window instead of returning on the next refresh.
+
+## Highlights from 4.55.0 – 4.59.2
+
+- **Faster & calmer chats (`4.55`–`4.56`, `4.59.2`):** Batched 32 ms streaming, lazy-loaded `DirectChatView` (smaller main bundle), paused background polls when hidden, raw routine handovers stay hidden while the bot composes its reply, and unfinished card tags stay out of streaming text.
+- **Today search & desktop polish (`4.58`–`4.59`):** Synonym search on Today with direct `Browser · <bot>` launch, desktop Quick Bots card, centred desktop Routines column, full keyboard dialog support (`useModalDialog`), and higher contrast for small labels & paused routines.
+- **Verified backups & route auth (`4.57`, `4.58.4`, `4.59.1`):** Backups are verified readable via `tar -tzf`, the media route blocks credential/token filenames, and an automated test suite verifies login & Same-Origin enforcement across every `/api/pocket/*` route.
 
 ## What's new in 4.54.0
 

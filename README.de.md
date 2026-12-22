@@ -14,13 +14,24 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.59.2-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.60.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
     <img alt="Tailscale Empfohlen" src="https://img.shields.io/badge/Tailscale-Empfohlen-6366f1?style=flat-square" />
   </p>
 </div>
+
+## Neu in 4.60.0
+
+- **Fotos & Dateien im Gruppenchat:** Gruppenräume unterstützen jetzt bis zu 8 Foto- oder Datei-Anhänge (Dateiauswahl oder Einfügen aus der Zwischenablage) über `/api/chat/file-upload`, zeigen sie direkt als `MEDIA:`-Vorschau für alle Bots im Raum an und geben lokale Vorschaubilder sofort wieder frei.
+- **Ausgeblendete Feed-Karten bleiben weg:** Mit `×` ausgeblendete Feed-Karten werden jetzt die vollen 7 Tage vor erneutem Anlegen mit demselben Titel geschützt, statt beim nächsten Feed-Lauf wieder aufzutauchen.
+
+## Highlights aus 4.55.0 – 4.59.2
+
+- **Schneller & ruhiger chatten (`4.55`–`4.56`, `4.59.2`):** Gebündeltes 32-ms-Streaming, nachgeladener Direktchat (kleineres Start-Bundle), pausierte Hintergrund-Polls im Hintergrund, Routine-Rohdaten blitzen nicht mehr vor der Bot-Antwort auf, und unfertige Karten-Tags bleiben beim Streaming unsichtbar.
+- **Heute-Suche & Desktop-Feinschliff (`4.58`–`4.59`):** Synonym-Suche auf Heute inkl. direktem `Browser · <Bot>`-Start, „Deine Bots“-Karte und zentrierte Routinen-Spalte auf dem PC, vollständige Tastaturbedienung für alle Dialoge (`useModalDialog`) sowie besser lesbare kleine Texte & pausierte Routinen.
+- **Geprüfte Backups & Routen-Schutz (`4.57`, `4.58.4`, `4.59.1`):** Backups werden nach dem Schreiben per `tar -tzf` auf Lesbarkeit geprüft, die Medien-Route blockt Login-/Token-Dateinamen und ein automatischer Test prüft Login- und Same-Origin-Schutz für jede einzelne `/api/pocket/*`-Route.
 
 ## Neu in 4.54.0
 

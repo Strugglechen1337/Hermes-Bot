@@ -264,9 +264,12 @@ export function publishFeedItem(
 
   const store = loadFeedStore(dataDir);
   const titleKey = normalizeTitleKey(title);
-  const existing = store.items.find(
-    (it) => !it.dismissed && normalizeTitleKey(it.title) === titleKey && nowMs - it.createdAt < DEDUP_WINDOW_MS
-  );
+  const existing = store.items.find((it) => {
+    if (normalizeTitleKey(it.title) !== titleKey) return false;
+    // Keep dismissed titles suppressed for the full 7-day retention window so ×-ed cards do not return on the next run
+    const windowMs = it.dismissed ? RETENTION_MS : DEDUP_WINDOW_MS;
+    return nowMs - it.createdAt < windowMs;
+  });
   if (existing) {
     return { ok: true, item: existing, deduplicated: true };
   }
