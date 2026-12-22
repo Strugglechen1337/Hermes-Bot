@@ -102,6 +102,8 @@ export const FeedDeck: React.FC<FeedDeckProps> = ({ items, botLabel, onVerdict, 
   const frontEl = useRef<HTMLElement | null>(null);
   const busy = useRef(false);
   const exitTimer = useRef<number | null>(null);
+  /** The decision whose card is still flying out. */
+  const pending = useRef<(() => void) | null>(null);
   const drag = useRef<{ pointer: number; x: number; y: number; dx: number; at: number; moving: boolean } | null>(null);
   /** A mouse click follows every drag: that one must not open the card. */
   const justDragged = useRef(false);
@@ -109,6 +111,9 @@ export const FeedDeck: React.FC<FeedDeckProps> = ({ items, botLabel, onVerdict, 
 
   useEffect(() => () => {
     if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
+    // Leaving the feed right after a swipe must not lose it.
+    pending.current?.();
+    pending.current = null;
   }, []);
 
   const front = items[0];
@@ -118,6 +123,7 @@ export const FeedDeck: React.FC<FeedDeckProps> = ({ items, botLabel, onVerdict, 
       if (!front || !el || busy.current) return;
       const finish = () => {
         exitTimer.current = null;
+        pending.current = null;
         busy.current = false;
         // The new front card has to be there before this one is put back in place, or it would flash up again.
         flushSync(() => {
@@ -128,6 +134,7 @@ export const FeedDeck: React.FC<FeedDeckProps> = ({ items, botLabel, onVerdict, 
       };
       if (prefersStill()) return finish();
       busy.current = true;
+      pending.current = () => onVerdict(front, verdict);
       if (verdict === "keep") {
         place(el, 0, true);
         el.style.transform = "translateY(-48px) scale(0.92)";
@@ -143,7 +150,9 @@ export const FeedDeck: React.FC<FeedDeckProps> = ({ items, botLabel, onVerdict, 
 
   const onPointerDown = (e: React.PointerEvent) => {
     justDragged.current = false;
-    if (busy.current || drag.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    // A second finger is ignored; the same pointer pressing again means its release was never seen.
+    if (busy.current || (drag.current && drag.current.pointer !== e.pointerId)) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (!frontEl.current?.contains(target) || target.closest("button, a")) return;
     drag.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, at: e.timeStamp, moving: false };
@@ -153,6 +162,11 @@ export const FeedDeck: React.FC<FeedDeckProps> = ({ items, botLabel, onVerdict, 
     const d = drag.current;
     const el = frontEl.current;
     if (!d || !el || d.pointer !== e.pointerId) return;
+    if (e.pointerType === "mouse" && e.buttons === 0) {
+      // The mouse was released outside the card.
+      endDrag(e, true);
+      return;
+    }
     d.dx = e.clientX - d.x;
     if (!d.moving) {
       if (Math.abs(d.dx) < 8 || Math.abs(d.dx) < Math.abs(e.clientY - d.y)) return;

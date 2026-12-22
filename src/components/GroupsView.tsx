@@ -1646,6 +1646,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
           connected={wsState === "connected"}
           session={room.room_id}
           busy=""
+          onTheWay={new Set(onTheWay.map((i) => i.id))}
           volatile={outbox.volatile}
           onRetry={(item) => void outbox.retry(item)}
           onRemove={outbox.remove}

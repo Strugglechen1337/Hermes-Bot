@@ -278,7 +278,7 @@ export function saveFeedStore(store: FeedStoreFile, dataDir = getPushDataDir()):
   const liked = store.items.filter((item) => item.liked);
   const nonLiked = store.items
     .filter((item) => !item.liked && now - item.createdAt < RETENTION_MS)
-    .slice(0, Math.max(0, MAX_FEED_ITEMS - liked.length));
+    .slice(0, MAX_FEED_ITEMS); // favourites do not count: many of them must not crowd out new cards
   const pruned = [...liked, ...nonLiked].sort((a, b) => b.createdAt - a.createdAt);
   fs.writeFileSync(
     tmp,

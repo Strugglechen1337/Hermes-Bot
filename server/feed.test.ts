@@ -17,6 +17,24 @@ describe("feed store", () => {
     }
   });
 
+  it("still takes in new cards when there are more favourites than the feed holds", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-"));
+    dirs.push(dir);
+    const now = Date.now();
+    const old = (n: number, liked: boolean) => ({
+      id: `${liked ? "l" : "o"}${n}`, title: `Karte ${n}`, body: "x", category: "idea" as const, bot: "koch", liked, createdAt: now - 1000 - n,
+    });
+    const liked = Array.from({ length: 70 }, (_, n) => old(n, true));
+    const open = Array.from({ length: 70 }, (_, n) => old(n, false));
+    saveFeedStore({ items: [...liked, ...open], preferences: [], lastVisitedAt: 0 }, dir);
+    const made = publishFeedItem({ title: "Ganz neu", body: "x" }, dir);
+    expect(made.ok).toBe(true);
+    const { items } = loadFeedStore(dir);
+    expect(items[0].title).toBe("Ganz neu");
+    expect(items.filter((it) => it.liked)).toHaveLength(70);
+    expect(items.filter((it) => !it.liked)).toHaveLength(60);
+  });
+
   it("publishes, deduplicates within 24h, sanitizes URLs, and persists likes/preferences", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-"));
     dirs.push(dir);
@@ -130,7 +148,8 @@ describe("feed store", () => {
     const items = Array.from({ length: 80 }, (_, n) => item(n, n >= 75)) as never[];
     saveFeedStore({ items, preferences: [], lastVisitedAt: 0 }, dir);
     const saved = loadFeedStore(dir).items;
-    expect(saved).toHaveLength(60);
+    // The favourites come on top of the 60 other cards.
+    expect(saved.filter((it) => !it.liked)).toHaveLength(60);
     expect(saved.filter((it) => it.liked)).toHaveLength(5);
   });
 

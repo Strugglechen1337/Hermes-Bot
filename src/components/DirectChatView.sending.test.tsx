@@ -149,6 +149,33 @@ describe("sending like a messenger", () => {
     expect(bubbles()).toEqual(["Alt", "Unterwegs"]);
   });
 
+  it("does not hammer the server when the stored chat cannot be loaded, and catches up by itself", async () => {
+    let broken = true;
+    let asked = 0;
+    const working = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (!String(input).includes("/messages")) return working(input);
+      asked++;
+      return broken ? new Response("{}", { status: 500 }) : working(input);
+    }));
+    render(view("connected"));
+    await until(() => expect(screen.getByText(/Verlauf lässt sich gerade nicht laden/)).toBeInTheDocument());
+    await settle(600);
+    expect(asked).toBeLessThanOrEqual(2);
+    expect(ws.of("session.resume")).toHaveLength(1);
+    broken = false;
+    await until(() => expect(bubbles()).toEqual(["Alt"]));
+    expect(screen.queryByText(/Verlauf lässt sich gerade nicht laden/)).toBeNull();
+  }, 12_000);
+
+  it("waits before it tries again when Hermes refuses to open the chat", async () => {
+    ws.answers.set("session.resume", () => { throw new Error("runtime_retired"); });
+    render(view("connected"));
+    await until(() => expect(bubbles()).toEqual(["Alt"]));
+    await settle(600);
+    expect(ws.of("session.resume")).toHaveLength(1);
+  });
+
   it("stops the answer that is running now, even if the chat knew an older turn", async () => {
     render(view("connected"));
     await opened();

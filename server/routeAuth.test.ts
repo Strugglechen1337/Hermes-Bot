@@ -125,16 +125,16 @@ describe("login on every server route", () => {
     accepted = [];
     const problems: string[] = [];
     const headers = { Cookie: "hermes_access=valid", Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" };
-    for (const route of routes) {
-      if (PUBLIC_ROUTES.has(route)) continue;
+    // Hundreds of requests: the routes are asked side by side, or a busy computer runs into the time limit.
+    await Promise.all([...routes].filter((route) => !PUBLIC_ROUTES.has(route)).map(async (route) => {
       for (const method of METHODS.slice(1)) {
         const status = await call(method, route, headers);
         if (![401, 403, 404, 405].includes(status)) problems.push(`${method} ${route} -> ${status}`);
       }
-    }
+    }));
     expect(problems).toEqual([]);
     expect(accepted.filter((line) => !line.startsWith("GET "))).toEqual([]);
-  });
+  }, 15_000);
 
   it("passes the gateway's refusal through and hides gateway paths that are not allowed", async () => {
     expect(await call("GET", "/api/profiles", {})).toBe(401);

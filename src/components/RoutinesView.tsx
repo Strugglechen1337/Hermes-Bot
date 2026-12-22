@@ -395,7 +395,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
 
       <div className="section-header">
         <h2 className="sr-only">Routinen ({filteredJobs.length})</h2>
-        {availableFilterProfiles.length > 1 && (
+        {(availableFilterProfiles.length > 1 || profileFilter !== "all") && (
           <details className="routine-filter">
             <summary>Bot filtern · {profileFilter === "all" ? "Alle" : getProfileAvatarByName(profileFilter, profiles).label}</summary>
             <div className="chip-row">

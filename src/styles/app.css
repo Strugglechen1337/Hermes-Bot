@@ -5816,6 +5816,7 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
 
 /* One calm row: how many cards are left, undo, and one button for everything else */
 .feed-toolbar-row { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.feed-back { margin-left: -10px; }
 .feed-summary { flex: 1; min-width: 0; font-size: 0.86rem; color: var(--text-secondary); }
 .feed-unwanted summary { cursor: pointer; font-size: 0.84rem; color: var(--text-secondary); padding: 4px 0; }
 .feed-unwanted .feed-wish-chips { margin-top: 8px; }

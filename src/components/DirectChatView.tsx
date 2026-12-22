@@ -289,6 +289,8 @@ interface SessionSnapshot {
 const LIVE_REPLAY_EVENTS = 480;
 /** No sign of life for this long while the bot is "writing": ask Hermes whether it still is. */
 const SILENT_TURN_MS = 30_000;
+/** Opening a chat failed although the connection is up: wait this long before the next try. */
+const ATTACH_RETRY_MS = 5_000;
 
 interface QueuedAttachment {
   id: string;
@@ -561,6 +563,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const sendingRef = useRef<Set<string>>(new Set());
   const lastEventAtRef = useRef(0);
   const flushDeltasRef = useRef<() => void>(() => undefined);
+  /** The stored messages could not be loaded; the regular sync fetches them as soon as that works again. */
+  const historyFailedRef = useRef(false);
+  const attachFailedAtRef = useRef(0);
+  const attachRef = useRef<() => void>(() => undefined);
   const sessionLoadGenRef = useRef<number>(0);
   const loadingChatRef = useRef<boolean>(true);
   const cachedShownSidRef = useRef<string | null>(initialCachedRef.current?.sessionId ?? null);
@@ -1338,6 +1344,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         })
         .then((fresh) => {
           if (!fresh || activeSessionRef.current !== sid) return;
+          if (historyFailedRef.current) {
+            historyFailedRef.current = false;
+            setChatError(null);
+          }
           if (fresh.length === 0) return;
           applyLoadedHistory((prev) => {
             // messages loaded further back ("Ältere laden") are not in the newest page: keep them in front
@@ -1544,6 +1554,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       execGenerationRef.current = snapshot.execution_generation;
     }
     attachedOnWsRef.current = Boolean(sid);
+    attachFailedAtRef.current = 0;
     lastEventAtRef.current = Date.now();
     const running = Boolean(snapshot?.running || snapshot?.inflight?.streaming);
     setIsStreaming(running);
@@ -1632,6 +1643,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
       }
       setUsageLimitError(null);
       attachedOnWsRef.current = false;
+      historyFailedRef.current = false;
 
       try {
         if (wsState === "connected") {
@@ -1662,7 +1674,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           if (!prefetchedHistory) {
             void fetchChatStamp(profile.name, sessionId)
               .then((snapStamp) => {
-                if (snapStamp && activeSessionRef.current === sessionId) {
+                if (snapStamp && !historyFailedRef.current && activeSessionRef.current === sessionId) {
                   lastChatStampRef.current = { sid: sessionId, stamp: snapStamp };
                 }
               })
@@ -1681,7 +1693,14 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               ? await restHistoryPromise
               : await fetchSessionMessages(resolvedSid, profile.name).catch(() => null);
           if (historyLoadSeqRef.current !== seq) return;
-          if (!loaded) throw new Error("Chatverlauf konnte nicht geladen werden.");
+          if (!loaded) {
+            // Only the stored messages are missing. The chat counts as open, or it would start loading again at once.
+            historyFailedRef.current = true;
+            lastChatStampRef.current = null;
+            applySnapshotState(snapshot, resolvedSid);
+            setChatError("Der Verlauf lässt sich gerade nicht laden. Die App versucht es von selbst weiter.");
+            return;
+          }
           const inflight = snapshot?.inflight?.assistant;
           const live = inflight ? { text: inflight, done: false } : await fetchLiveAnswer(snapshot ?? {}, resolvedSid);
           if (historyLoadSeqRef.current !== seq) return;
@@ -1710,6 +1729,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         scrollToBottom();
       } catch (err) {
         if (historyLoadSeqRef.current !== seq) return;
+        if (hermesWs.getState() === "connected") attachFailedAtRef.current = Date.now();
         setIsStreaming(false);
         try {
           const loaded = await fetchSessionMessages(sessionId, profile.name);
@@ -1806,6 +1826,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           scrollToBottom();
         }
       } catch (err) {
+        if (hermesWs.getState() === "connected") attachFailedAtRef.current = Date.now();
         setChatError(
           err instanceof Error ? err.message : "Bot-Chat konnte nicht geöffnet werden."
         );
@@ -2121,21 +2142,32 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [isPrivateBot, loadingChat, isStreaming, activeSessionId, activeTitle, messages, profile.name]);
 
+  attachRef.current = () => {
+    if (attachedOnWsRef.current || loadingChatRef.current) return;
+    if (activeSessionId && (activeTitle !== canonicalTitle || !mainChatId || activeSessionId === mainChatId)) {
+      // Resume exactly the chat that is shown (never let a create call pick another one).
+      void reattachSession(activeSessionId, activeTitle);
+    } else {
+      void openCanonicalBotChat(undefined, messages.length > 0);
+    }
+  };
+
   useEffect(() => {
     if (wsState !== "connected") {
       // Gateway drops WS subscriptions on disconnect/restart — force clean re-attach on reconnect
       attachedOnWsRef.current = false;
+      attachFailedAtRef.current = 0;
       liveRequestIdsRef.current.clear();
       return;
     }
     if (loadingChat || loadingChatRef.current) return;
     if (!attachedOnWsRef.current) {
-      if (activeSessionId && (activeTitle !== canonicalTitle || !mainChatId || activeSessionId === mainChatId)) {
-        // Resume exactly the chat that is shown (never let a create call pick another one).
-        void reattachSession(activeSessionId, activeTitle);
-      } else {
-        void openCanonicalBotChat(undefined, messages.length > 0);
+      const wait = attachFailedAtRef.current + ATTACH_RETRY_MS - Date.now();
+      if (wait > 0) {
+        const timer = window.setTimeout(() => attachRef.current(), wait);
+        return () => window.clearTimeout(timer);
       }
+      attachRef.current();
     } else {
       void refreshAccountUsage(activeSessionId);
     }

@@ -1544,10 +1544,14 @@ export async function triggerFeedRefresh(): Promise<{ ok: boolean; refreshing: b
 /** like = favourite, less = never again, keep = leave it in, none = undecided again, remove = away without a conclusion. */
 export type FeedVerdictDto = "like" | "less" | "keep" | "none" | "remove";
 
+const FEED_SAVE_TIMEOUT_MS = 15_000;
+
 export async function sendFeedVerdict(id: string, verdict: FeedVerdictDto): Promise<string[]> {
   const data = await requestJson<{ preferences?: string[] }>("/api/pocket/feed", {
     method: "PATCH",
     body: JSON.stringify({ id, verdict }),
+    keepalive: true, // still arrives when the app is closed right after the swipe
+    signal: AbortSignal.timeout?.(FEED_SAVE_TIMEOUT_MS),
   });
   return Array.isArray(data.preferences) ? data.preferences : [];
 }

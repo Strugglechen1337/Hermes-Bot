@@ -1,5 +1,19 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.65.2 (Claude, 22.12.2026)
+
+**Zurück im Feed:** Aus Favoriten, „Drin gelassen“ oder einer Kategorie führt ein Pfeil oben links zurück zu allen Karten, ebenso ein weiterer Tipp auf den Feed-Reiter (`homeSignal` von `App.tsx` an `FeedView`).
+
+**Fehlerdurchsicht 4.61.0–4.65.0, neun Punkte behoben, jeder mit Test:**
+- Chat: Lädt der gespeicherte Verlauf nicht, obwohl die Live-Verbindung steht, fragt die App nicht mehr pausenlos nach. Der Chat gilt als geöffnet, ein Hinweis erscheint, und der normale Abgleich holt den Verlauf nach (`historyFailedRef`). Lehnt Hermes das Öffnen ab, wartet die App 5 s (`ATTACH_RETRY_MS`).
+- Chat: Nachgelieferte Antwortteile bekommen eindeutige Schlüssel (`freshKey` in `liveTurn.ts`) und erscheinen nicht mehr doppelt.
+- Feed-Server: 60 offene Karten zusätzlich zu den Favoriten; viele Favoriten verdrängen keine neuen Karten mehr.
+- Feed: Bewertungen werden je Karte gespeichert (`keepalive`, höchstens 15 s), auch beim sofortigen Verlassen. Ein fehlgeschlagenes Laden zeigt „Feed nicht geladen“ mit „Erneut laden“. Die Karte klebt nicht mehr an der Maus.
+- Gruppen: Kein „Löschen“ an Nachrichten, die schon unterwegs sind.
+- Routinen: Der Filter bleibt sichtbar, solange er aktiv ist.
+
+**Geprüft:** Tests, Typprüfung und Ansicht mit Beispieldaten (Handy- und PC-Breite). **Nicht geprüft:** echtes Telefon.
+
 ## Nachtrag v4.65.1 (Claude, 22.12.2026)
 
 Kompaktmodus repariert (nur CSS, `today.css`): Der alte Abstand an `.msg-row` kam zum Zeilenabstand dazu, der Chat wurde dadurch lockerer statt enger. Jetzt 4 px zwischen Nachrichten (vorher 14 px am Handy, normal 8 px) und etwas flachere Blasen. Die Bot-Liste reagiert erstmals auf den Schalter (53 statt 75 px je Zeile, Tippfläche weiter 44 px), „Heute“ auch am großen PC. Mit Beispieldaten bei 375 und 1280 px gemessen; ohne Kompaktmodus sind alle Werte gleich geblieben.

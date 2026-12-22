@@ -51,6 +51,8 @@ export const ChatLiveStatusBar: React.FC<ChatLiveStatusBarProps> = ({
 };
 
 export interface OfflineQueueStackProps {
+  /** Already being sent: these can no longer be taken back. */
+  onTheWay?: ReadonlySet<string>;
   items: QueuedOfflineMessage[];
   connected: boolean;
   busy: string;
@@ -66,6 +68,7 @@ export const OfflineQueueStack: React.FC<OfflineQueueStackProps> = ({
   busy, session, volatile,
   onRetry,
   onRemove,
+  onTheWay,
 }) => {
   // While one is being sent, the chat already shows it as a normal bubble.
   const waiting = items.filter((item) => item.id !== busy);
@@ -95,9 +98,11 @@ export const OfflineQueueStack: React.FC<OfflineQueueStackProps> = ({
                   Erneut senden
                 </button>
               )}
-              <button type="button" className="queued-msg-btn" onClick={() => onRemove(item.id)}>
-                Löschen
-              </button>
+              {!onTheWay?.has(item.id) && (
+                <button type="button" className="queued-msg-btn" onClick={() => onRemove(item.id)}>
+                  Löschen
+                </button>
+              )}
             </div>
           </div>
         );

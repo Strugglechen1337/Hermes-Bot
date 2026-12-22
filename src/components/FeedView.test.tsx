@@ -118,6 +118,27 @@ describe("FeedView", () => {
     expect(screen.getByRole("heading", { name: "Suppe" })).toBeTruthy();
   });
 
+  it("leads back from favourites with the arrow and with a tap on the Feed tab", async () => {
+    api.fetchFeed.mockResolvedValue(answer([card("1", "Suppe", { liked: true }), card("2", "Markt")]));
+    const view = (homeSignal: number) => (
+      <FeedView profiles={profiles} onStartBotWithPrompt={vi.fn()} homeSignal={homeSignal} />
+    );
+    const { rerender } = render(view(1));
+    await waitFor(() => expect(frontTitle()).toBe("Markt"));
+    expect(screen.queryByRole("button", { name: "Zurück zu allen Karten" })).toBeNull();
+    const openFavourites = () => {
+      press("Auswahl, Wünsche und Füllen");
+      press("Favoriten");
+      expect(screen.getByRole("heading", { name: "Suppe" })).toBeTruthy();
+    };
+    openFavourites();
+    press("Zurück zu allen Karten");
+    expect(frontTitle()).toBe("Markt");
+    openFavourites();
+    rerender(view(2));
+    expect(frontTitle()).toBe("Markt");
+  });
+
   it("opens on a tap and offers to talk about the card", async () => {
     const onStart = await open([card("1", "Suppe", { actionPrompt: "Koch das", actionLabel: "Rezept holen" })]);
     expect(screen.queryByText("Diskutieren")).toBeNull();
@@ -143,6 +164,66 @@ describe("FeedView", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Karte ist wieder da"));
     expect(screen.getByText("noch 2 Karten")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+  });
+
+  it("says that the feed could not be loaded instead of calling it finished", async () => {
+    api.fetchFeed.mockRejectedValueOnce(new Error("offline"));
+    render(<FeedView profiles={profiles} onStartBotWithPrompt={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText("Feed nicht geladen")).toBeTruthy());
+    expect(screen.queryByText("Alles gesehen")).toBeNull();
+    api.fetchFeed.mockResolvedValue(answer([card("1", "Suppe")]));
+    press("Erneut laden");
+    await waitFor(() => expect(frontTitle()).toBe("Suppe"));
+  });
+
+  it("saves a swipe although the feed is left at once", async () => {
+    api.fetchFeed.mockResolvedValue(answer([card("1", "Suppe"), card("2", "Markt")]));
+    const { unmount } = render(<FeedView profiles={profiles} onStartBotWithPrompt={vi.fn()} />);
+    await waitFor(() => expect(frontTitle()).toBe("Suppe"));
+    swipe(-140);
+    unmount();
+    await waitFor(() => expect(api.sendFeedVerdict.mock.calls).toEqual([["1", "less"]]));
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(api.sendFeedVerdict).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the next cards although one request hangs, but keeps the order for one card", async () => {
+    await open([card("1", "Suppe"), card("2", "Markt"), card("3", "Kino")]);
+    let release: (prefs: string[]) => void = () => undefined;
+    api.sendFeedVerdict.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    press("Nicht mehr");
+    await waitFor(() => expect(frontTitle()).toBe("Markt"));
+    press("Rückgängig");
+    expect(frontTitle()).toBe("Suppe");
+    press("Finde ich gut");
+    await waitFor(() => expect(frontTitle()).toBe("Markt"));
+    press("Finde ich gut");
+    await waitFor(() => expect(api.sendFeedVerdict.mock.calls).toEqual([["1", "less"], ["2", "like"]]));
+    await act(async () => release([]));
+    await waitFor(() =>
+      expect(api.sendFeedVerdict.mock.calls).toEqual([["1", "less"], ["2", "like"], ["1", "none"], ["1", "like"]])
+    );
+  });
+
+  it("lets go of the card when the mouse was released outside of it", async () => {
+    await open([card("1", "Suppe"), card("2", "Markt")]);
+    const mouse = (type: string, x: number, buttons: number) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 300, button: 0, buttons });
+      Object.defineProperties(ev, { pointerId: { value: 1 }, pointerType: { value: "mouse" } });
+      fireEvent(front()!, ev);
+    };
+    mouse("pointerdown", 200, 1); // the release happens outside and is never seen
+    mouse("pointermove", 340, 0);
+    expect(front()!.style.transform).toBe("");
+    mouse("pointerup", 340, 0);
+    // The next press works as usual.
+    mouse("pointerdown", 200, 1);
+    mouse("pointermove", 260, 1);
+    mouse("pointermove", 340, 1);
+    expect(front()!.style.transform).toContain("translateX(140px)");
+    mouse("pointerup", 340, 0);
+    await waitFor(() => expect(frontTitle()).toBe("Markt"));
+    expect(api.sendFeedVerdict.mock.calls).toEqual([["1", "like"]]);
   });
 
   it("lists rejected topics apart from wishes and lets them be removed", async () => {

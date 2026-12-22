@@ -50,10 +50,17 @@ function insertAt(messages: HermesChatMessage[], index: number, message: HermesC
   return [...messages.slice(0, index), message, ...messages.slice(index)];
 }
 
+/** Missed events are applied all at once, so the time alone does not tell two bubbles apart. */
+function freshKey(messages: HermesChatMessage[], base: string): string {
+  let key = base;
+  for (let n = 2; messages.some((m) => m.ui_key === key); n++) key = `${base}-${n}`;
+  return key;
+}
+
 /** An empty answer bubble for a turn that begins (none if one is already being written). */
 export function startAnswer(messages: HermesChatMessage[], submissionId?: string | null, now = Date.now()): HermesChatMessage[] {
   if (streamingIndex(messages) >= 0) return messages;
-  const id = `stream-${now}`;
+  const id = freshKey(messages, `stream-${now}`);
   return insertAt(messages, answerSlot(messages, submissionId), {
     id, ui_key: id, role: "assistant", content: "", reasoning: "", streaming: true, timestamp: now,
   });
@@ -80,7 +87,7 @@ export function sealSegment(
   const slot = answerSlot(messages, segment.submissionId);
   const before = messages[slot - 1];
   if (before?.role === "assistant" && before.content.trim() === segment.text.trim()) return messages;
-  const id = `seg-${now}`;
+  const id = freshKey(messages, `seg-${now}`);
   return insertAt(messages, slot, { id, ui_key: id, role: "assistant", content: segment.text, timestamp: now, settled_at: now });
 }
 
@@ -109,7 +116,7 @@ export function completeAnswer(
   const before = messages[slot - 1];
   // Already shown as the turn's last piece of text.
   if (!answer.error && before?.role === "assistant" && before.content.trim() === answer.text.trim()) return messages;
-  const id = `done-${now}`;
+  const id = freshKey(messages, `done-${now}`);
   return insertAt(messages, slot, {
     id, ui_key: id, role: "assistant", content: answer.text, reasoning: answer.reasoning,
     streaming: false, error: answer.error ?? null, timestamp: now, settled_at: now,

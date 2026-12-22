@@ -226,6 +226,7 @@ export const App: React.FC = () => {
 
   const [tab, setTab] = useState<TabKey>(()=>readPref("landing")==="bots"?"bots":"today");
   const [feedUnreadCount, setFeedUnreadCount] = useState(0);
+  const [feedHome, setFeedHome] = useState(0);
   const [requestedBotName, setSelectedBotName] = useState<string | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [createBotTrigger, setCreateBotTrigger] = useState(0);
@@ -1962,6 +1963,7 @@ export const App: React.FC = () => {
         aria-label={feedUnreadCount > 0 ? `Feed (${feedUnreadCount} neue Tipps)` : "Feed"}
         onClick={() => {
           setTab("feed");
+          setFeedHome((n) => n + 1);
           setFeedUnreadCount(0);
         }}
       >
@@ -2324,6 +2326,7 @@ export const App: React.FC = () => {
                     profiles={publicProfiles}
                     onStartBotWithPrompt={handleForwardToBot}
                     onFeedUnreadChange={setFeedUnreadCount}
+                    homeSignal={feedHome}
                   />
                 </Suspense>
               )}

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RoutinesView } from "./RoutinesView";
 import * as api from "../lib/hermesApi";
+import type { HermesProfile } from "../../shared/types";
 
 vi.mock("../lib/hermesApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/hermesApi")>();
@@ -29,6 +30,23 @@ describe("RoutinesView safety guardrails", () => {
         deliver: "local",
       },
     ]);
+  });
+
+  it("keeps the filter within reach when the chosen bot has no routine left", async () => {
+    const job = (profile: string, name: string) => ({
+      id: `job-${profile}`, profile, name, schedule_display: "09:00", enabled: true, state: "scheduled", deliver: "local",
+    });
+    vi.mocked(api.fetchCronJobs).mockResolvedValue([job("anna", "Annas Routine"), job("ben", "Bens Routine")]);
+    const profiles = ["anna", "ben"].map((name) => ({ name, display_name: name })) as unknown as HermesProfile[];
+    render(<RoutinesView profiles={profiles} />);
+    await screen.findByText("Annas Routine");
+    fireEvent.click(screen.getByRole("button", { name: /^anna$/i }));
+    expect(screen.queryByText("Bens Routine")).not.toBeInTheDocument();
+    vi.mocked(api.fetchCronJobs).mockResolvedValue([job("ben", "Bens Routine")]);
+    fireEvent.click(screen.getByLabelText("Routinen aktualisieren"));
+    await screen.findByText("Keine Routinen vorhanden");
+    fireEvent.click(screen.getByRole("button", { name: /^Alle/ }));
+    expect(screen.getByText("Bens Routine")).toBeInTheDocument();
   });
 
   it("displays paused routines honestly and requires explicit confirmation before resuming", async () => {

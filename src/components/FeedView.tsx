@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, Heart, MessageCircle, RefreshCw, SlidersHorizontal, Sparkles, Undo2, Wand2, X } from "lucide-react";
+import { ChevronLeft, ExternalLink, Heart, MessageCircle, RefreshCw, SlidersHorizontal, Sparkles, Undo2, Wand2, WifiOff, X } from "lucide-react";
 import type { HermesProfile } from "../../shared/types";
 import { getBotVisual } from "../lib/botTheme";
 import { feedCategoryIcon, feedCategoryLabel } from "../lib/feedCategories";
@@ -20,6 +20,8 @@ interface FeedViewProps {
   profiles: HermesProfile[];
   onStartBotWithPrompt: (botName: string, prompt: string) => void;
   onFeedUnreadChange?: (count: number) => void;
+  /** Goes up with every tap on the Feed tab: leads back from favourites or a category to all cards. */
+  homeSignal?: number;
 }
 
 type FeedFilter = "all" | "weekend" | "local" | "calendar" | "idea" | "kept" | "liked";
@@ -56,11 +58,12 @@ function withVerdict(items: FeedItemDto[], item: FeedItemDto, verdict: FeedVerdi
   return [...rest, next].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithPrompt, onFeedUnreadChange }) => {
+export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithPrompt, onFeedUnreadChange, homeSignal = 0 }) => {
   const [items, setItems] = useState<FeedItemDto[]>([]);
   const [preferences, setPreferences] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [curating, setCurating] = useState(false);
   const [filter, setFilter] = useState<FeedFilter>("all");
   const [wishInput, setWishInput] = useState("");
@@ -74,7 +77,10 @@ export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithProm
   const prevIdsRef = useRef<Set<string> | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
   const decisions = useRef(new Map<string, { item: FeedItemDto; verdict: FeedVerdictDto; settledAt: number | null }>());
-  const sendQueue = useRef<Promise<unknown>>(Promise.resolve());
+  /** One line per card: its verdicts arrive in order, and a stuck request holds back no other card. */
+  const sendQueues = useRef(new Map<string, Promise<void>>());
+  const sendNo = useRef(0);
+  const prefsNo = useRef(0);
 
   const showBanner = useCallback((text: string, tone: "ok" | "warn", durationMs = 4000) => {
     if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
@@ -115,6 +121,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithProm
     }
     setFrontId(frontRef.current);
     setItems(next);
+    setLoadFailed(false);
   }, []);
 
   const loadFeed = useCallback(
@@ -132,18 +139,31 @@ export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithProm
         onFeedUnreadChange?.(0);
         void markFeedSeen().catch(() => undefined);
       } catch {
-        // ignore transient network errors
+        setLoadFailed(true);
+        if (silent) showBanner("Konnte den Feed gerade nicht laden.", "warn");
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [onFeedUnreadChange, takeOver]
+    [onFeedUnreadChange, showBanner, takeOver]
   );
 
   useEffect(() => {
     void loadFeed(false);
   }, [loadFeed]);
+
+  const showFilter = useCallback((next: FeedFilter) => {
+    setFilter(next);
+    setFrontId(null);
+    setShowOptions(false);
+  }, []);
+  const lastHomeSignal = useRef(homeSignal);
+  useEffect(() => {
+    if (lastHomeSignal.current === homeSignal) return;
+    lastHomeSignal.current = homeSignal;
+    showFilter("all");
+  }, [homeSignal, showFilter]);
 
   // While new cards are being collected in the background, poll every 4s until finished
   useEffect(() => {
@@ -170,16 +190,21 @@ export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithProm
     return () => window.clearInterval(timer);
   }, [curating, showBanner, takeOver]);
 
-  /** Shows the verdict at once and saves it in order; a failed save puts the card back. */
+  /** Shows the verdict at once and saves it; a failed save puts the card back. */
   const judge = useCallback(
     (item: FeedItemDto, verdict: FeedVerdictDto, before: FeedVerdictDto) => {
       const entry = { item, verdict, settledAt: null as number | null };
       decisions.current.set(item.id, entry);
       setItems((prev) => withVerdict(prev, item, verdict));
-      sendQueue.current = sendQueue.current.then(() =>
-        sendFeedVerdict(item.id, verdict)
+      const queues = sendQueues.current;
+      const save = (queues.get(item.id) ?? Promise.resolve()).then(() => {
+        const no = ++sendNo.current;
+        return sendFeedVerdict(item.id, verdict)
           .then((prefs) => {
             entry.settledAt = Date.now();
+            // Answers can overtake each other: an older list of wishes must not replace a newer one.
+            if (no < prefsNo.current) return;
+            prefsNo.current = no;
             setPreferences(prefs);
           })
           .catch(() => {
@@ -188,8 +213,12 @@ export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithProm
             setItems((prev) => withVerdict(prev, item, before));
             setHistory((prev) => prev.filter((h) => h.item.id !== item.id));
             showBanner("Konnte das gerade nicht speichern. Die Karte ist wieder da.", "warn");
-          })
-      );
+          });
+      });
+      queues.set(item.id, save);
+      void save.then(() => {
+        if (queues.get(item.id) === save) queues.delete(item.id);
+      });
     },
     [showBanner]
   );
@@ -324,6 +353,17 @@ export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithProm
   return (
     <div className={`feed-view${filter === "liked" ? "" : " is-deck"}`}>
       <div className="feed-toolbar-row">
+        {filter !== "all" && (
+          <button
+            type="button"
+            className="icon-btn ghost feed-back"
+            aria-label="Zurück zu allen Karten"
+            title="Zurück zu allen Karten"
+            onClick={() => showFilter("all")}
+          >
+            <ChevronLeft size={22} />
+          </button>
+        )}
         <span className="feed-summary" aria-live="polite">{summary}</span>
         {history.length > 0 && (
           <button type="button" className="icon-btn ghost" aria-label="Rückgängig" title="Rückgängig" onClick={handleUndo}>
@@ -351,11 +391,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithProm
                 type="button"
                 aria-pressed={filter === f.id}
                 className={`chip${filter === f.id ? " selected" : ""}`}
-                onClick={() => {
-                  setFilter(f.id);
-                  setFrontId(null);
-                  setShowOptions(false);
-                }}
+                onClick={() => showFilter(f.id)}
               >
                 {f.label}
               </button>
@@ -441,6 +477,17 @@ export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithProm
             </article>
           ))}
         </div>
+      ) : loadFailed && items.length === 0 ? (
+        <div className="empty-state feed-empty">
+          <WifiOff size={30} style={{ color: "var(--text-muted)", marginBottom: 8 }} />
+          <h3>Feed nicht geladen</h3>
+          <p className="muted">Gerade gibt es keine Verbindung. Deine Karten sind noch da.</p>
+          <div className="feed-empty-actions">
+            <button type="button" className="btn sm primary" onClick={() => void loadFeed(false)}>
+              <RefreshCw size={14} /> Erneut laden
+            </button>
+          </div>
+        </div>
       ) : (
         <div className="empty-state feed-empty">
           <Sparkles size={30} style={{ color: "var(--accent-send)", marginBottom: 8 }} />
@@ -455,17 +502,17 @@ export const FeedView: React.FC<FeedViewProps> = ({ profiles, onStartBotWithProm
           <div className="feed-empty-actions">
             {filter !== "liked" && fillButton}
             {filter !== "all" && (
-              <button type="button" className="btn sm" onClick={() => setFilter("all")}>
+              <button type="button" className="btn sm" onClick={() => showFilter("all")}>
                 Alle Karten
               </button>
             )}
             {filter !== "kept" && keptCount > 0 && (
-              <button type="button" className="btn sm" onClick={() => setFilter("kept")}>
+              <button type="button" className="btn sm" onClick={() => showFilter("kept")}>
                 Drin gelassen ({keptCount})
               </button>
             )}
             {filter !== "liked" && likedItems.length > 0 && (
-              <button type="button" className="btn sm" onClick={() => setFilter("liked")}>
+              <button type="button" className="btn sm" onClick={() => showFilter("liked")}>
                 <Heart size={14} /> Favoriten ({likedItems.length})
               </button>
             )}

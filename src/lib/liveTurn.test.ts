@@ -35,6 +35,21 @@ describe("a second message while the answer is still being written", () => {
 });
 
 describe("text before a tool", () => {
+  it("gives every piece its own identity, even when missed events are applied all at once", () => {
+    let m: HermesChatMessage[] = [sent("a", "?")];
+    for (const piece of ["Eins", "Zwei", "Drei"]) {
+      m = applyStreamDeltas(m, { text: piece, reasoning: "" }, "a", T);
+      m = sealSegment(m, { text: piece, submissionId: "a" }, T);
+    }
+    m = applyStreamDeltas(m, { text: "Ende", reasoning: "" }, "a", T);
+    m = completeAnswer(m, { text: "Ende", submissionId: "a" }, T);
+    expect(texts(m)).toEqual(["?", "Eins", "Zwei", "Drei", "Ende"]);
+    const keys = m.slice(1).map((x) => x.ui_key);
+    expect(new Set(keys).size).toBe(4);
+    const saved = [stored(1, "user", "?", "a"), ...["Eins", "Zwei", "Drei", "Ende"].map((t, i) => stored(2 + i, "assistant", t))];
+    expect(carryUiKeys(m, merge(m, saved)).slice(1).map((x) => x.ui_key)).toEqual(keys);
+  });
+
   it("becomes its own message instead of being glued to the next text", () => {
     let m: HermesChatMessage[] = applyStreamDeltas([sent("a", "?")], { text: "Ich schaue nach.", reasoning: "" }, "a");
     m = sealSegment(m, { text: "", submissionId: "a" });
