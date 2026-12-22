@@ -1,5 +1,11 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.68.0 (Claude, 22.12.2026)
+
+**Leiste auch im Chat (zugeklapptes iPhone Duo):** Die Hauptleiste liegt jetzt in `src/components/MainTabbar.tsx` statt in `App.tsx` und wird auch neben einem offenen Chat gerendert (Klasse `in-chat`). Sichtbar ist sie dort nur bei `side-rail` und geschlossener Tastatur, sonst blendet `app.css` sie aus. Ein Tipp schließt zuerst den Chat (`onLeaveChat`: `handleSelectBot(null)` und `handleSelectRoom(null)`), damit Verlaufseintrag und Push-Ziel wie beim Zurück-Pfeil aufgeräumt werden. Entwürfe bleiben erhalten. Damit ist der rechte Streifen auf Hauptseiten, in Fenstern und im Chat genutzt.
+
+**Geprüft:** neuer Test `MainTabbar.test.tsx`; im Browser mit Beispieldaten Bot-Chat und Gruppenchat (466 × 678), Wechsel auf andere Seiten, Zurück-Taste, Entwurf, Fenster über der Leiste, Gegenprobe 375 × 812 und 1280 × 800. **Nicht geprüft:** echtes Gerät.
+
 ## Nachtrag v4.67.0 (Claude, 22.12.2026)
 
 **Leiste unter der Uhr (zugeklapptes iPhone Duo, Hochformat):** Heute, Bots, Feed, Gruppen und Routinen stehen bei `side-rail` senkrecht im rechten Streifen, ab 168 px von oben (`RAIL_CLOCK_BOTTOM_PX` plus etwas Abstand), statt unten zu schweben. Die Seiten bekommen dafür den Platz unten. Nur CSS am Ende von `app.css`; andere Bildschirme sind unverändert.

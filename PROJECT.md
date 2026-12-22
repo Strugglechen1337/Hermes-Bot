@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.67.0**
+Current Status: **v4.68.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.68.0** The main navigation moved from `App.tsx` into `components/MainTabbar.tsx` and is also rendered beside a full-screen chat (`in-chat`). CSS shows it there only on a folded iPhone Duo (`side-rail`, keyboard closed). Leaving through it closes the chat first, exactly like the back arrow (history entry and push target are cleaned up); drafts are kept.
 
 - **v4.67.0** Folded iPhone Duo in portrait (`side-rail`): the main navigation stands vertically in the free part of the right strip, below the clock (from 168 px), instead of floating at the bottom; `.main-scroll` gets the room at the bottom. CSS only, other screens unchanged. The chat has no navigation bar and still leaves the strip empty.
 

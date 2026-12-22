@@ -3,7 +3,6 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import {
   Bell,
   BellOff,
-  CalendarClock,
   Check,
   ChevronLeft,
   Copy,
@@ -118,7 +117,7 @@ import { getPocketUiMeta } from "./lib/botPinStore";
 import { startFreshSessionsForAll } from "./lib/freshSessions";
 import { fetchSelfCheck, type SelfCheckItem } from "./lib/hermesApi";
 import { SettingsSection } from "./components/SettingsSection";
-import { BotsLogoIcon } from "./components/BotsLogoIcon";
+import { MainTabbar } from "./components/MainTabbar";
 import { UiGroup, UiRow, UiRowExtra } from "./components/UiList";
 import { CHAT_BG_ID } from "./components/ChatBackground";
 import { useGroupAvatars } from "./lib/groupAvatars";
@@ -177,7 +176,6 @@ import {
   detectGroupUnread,
   detectUnreadAssistantMessages,
   extractSessionMetrics,
-  formatBadgeCount,
   formatUnreadPreview,
   hasSessionNewActivity,
   isContextCompactionMessage,
@@ -194,7 +192,6 @@ import {
 } from "./lib/unreadStore";
 import { useVisualViewport } from "./lib/useVisualViewport";
 
-import { Sun as TodayIcon } from "lucide-react";
 import {configureBoard,watchBoard} from "./lib/boardSync";
 import {finishTask} from "./lib/taskBoard";
 import {setBrowserOpenFor} from "./lib/browserOpenRequest";
@@ -1929,88 +1926,27 @@ export const App: React.FC = () => {
   );
 
   const renderTabbar = (inline = false) => (
-    <nav className={`tabbar ${inline ? "inline" : ""}`} aria-label="Hauptnavigation">
-      <button type="button" className={`tabbar-item ${tab==="today"?"active":""}`} aria-current={tab==="today"?"page":undefined} onClick={()=>setTab("today")}>
-        <span className="tabbar-icon-wrap"><TodayIcon size={21}/></span><span>Heute</span>
-      </button>
-      <button
-        type="button"
-        className={`tabbar-item ${tab === "bots" ? "active" : ""}`}
-        aria-label={
-          publicUnreadBotTotal > 0
-            ? `Bots (${publicUnreadBotTotal} ungelesene ${publicUnreadBotTotal === 1 ? "Nachricht" : "Nachrichten"})`
-            : "Bots"
-        }
-        onClick={() => {
-          setTab("bots");
-          if (!isWideLayout) setSelectedBotName(null);
-        }}
-      >
-        <span className="tabbar-icon-wrap">
-          <BotsLogoIcon size={22} />
-          {publicUnreadBotTotal > 0 && (
-            <span className="tabbar-badge" aria-hidden="true">
-              {formatBadgeCount(publicUnreadBotTotal)}
-            </span>
-          )}
-        </span>
-        <span>Bots</span>
-      </button>
-
-      <button
-        type="button"
-        className={`tabbar-item ${tab === "feed" ? "active" : ""}`}
-        aria-label={feedUnreadCount > 0 ? `Feed (${feedUnreadCount} neue Tipps)` : "Feed"}
-        onClick={() => {
-          setTab("feed");
+    <MainTabbar
+      tab={tab}
+      unreadBots={publicUnreadBotTotal}
+      unreadFeed={feedUnreadCount}
+      unreadGroups={groupUnreadRoomCount}
+      inline={inline}
+      inChat={inFullscreenChat}
+      onLeaveChat={() => {
+        handleSelectBot(null);
+        handleSelectRoom(null);
+      }}
+      onSelect={(next) => {
+        setTab(next);
+        if (next === "bots" && !isWideLayout) setSelectedBotName(null);
+        if (next === "groups" && !isWideLayout) setSelectedRoomId(null);
+        if (next === "feed") {
           setFeedHome((n) => n + 1);
           setFeedUnreadCount(0);
-        }}
-      >
-        <span className="tabbar-icon-wrap">
-          <Sparkles size={20} />
-          {feedUnreadCount > 0 && (
-            <span className="tabbar-badge" aria-hidden="true">
-              {formatBadgeCount(feedUnreadCount)}
-            </span>
-          )}
-        </span>
-        <span>Feed</span>
-      </button>
-
-      <button
-        type="button"
-        className={`tabbar-item ${tab === "groups" ? "active" : ""}`}
-        aria-label={
-          groupUnreadRoomCount > 0
-            ? `Gruppen (${groupUnreadRoomCount} mit neuen Nachrichten)`
-            : "Gruppen"
         }
-        onClick={() => {
-          setTab("groups");
-          if (!isWideLayout) setSelectedRoomId(null);
-        }}
-      >
-        <span className="tabbar-icon-wrap">
-          <Users size={20} />
-          {groupUnreadRoomCount > 0 && (
-            <span className="tabbar-badge" aria-hidden="true">
-              {formatBadgeCount(groupUnreadRoomCount)}
-            </span>
-          )}
-        </span>
-        <span>Gruppen</span>
-      </button>
-
-      <button
-        type="button"
-        className={`tabbar-item ${tab === "routines" ? "active" : ""}`}
-        onClick={() => setTab("routines")}
-      >
-        <CalendarClock size={20} />
-        <span>Routinen</span>
-      </button>
-    </nav>
+      }}
+    />
   );
 
   return (
@@ -2364,7 +2300,7 @@ export const App: React.FC = () => {
             </main>
           )}
 
-          {!inFullscreenChat && renderTabbar(false)}
+          {renderTabbar(false)}
         </>
       )}
 

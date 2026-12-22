@@ -232,6 +232,7 @@ a {
   user-select: none;
 }
 
+.tabbar.in-chat, /* only a folded iPhone Duo shows it there, see the end of this file */
 .kb-open .tabbar,
 .kb-open .desktop-sidebar-dock {
   display: none;
@@ -6586,5 +6587,6 @@ button.ui-row:active:not(:disabled) { background: var(--bg-surface-hover); }
     margin: 0;
   }
   .side-rail .tabbar:not(.inline) .tabbar-item { min-height: 0; padding-inline: 0; }
+  .side-rail:not(.kb-open) .tabbar.in-chat { display: grid; }
   .side-rail .main-scroll { padding-bottom: calc(var(--safe-bottom) + 20px); }
 }
