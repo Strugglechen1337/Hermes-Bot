@@ -11,6 +11,7 @@ import {
   MessageCircle,
   RefreshCw,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
@@ -99,6 +100,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [curating, setCurating] = useState(false);
   const [filter, setFilter] = useState<FeedFilter>("all");
   const [wishInput, setWishInput] = useState("");
+  const [showOptions, setShowOptions] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [justLikedId, setJustLikedId] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ text: string; tone: "ok" | "warn" } | null>(null);
@@ -303,76 +305,81 @@ export const FeedView: React.FC<FeedViewProps> = ({
   return (
     <div className="feed-view">
       <div className="feed-toolbar-row">
-        <form className="feed-wish-form" onSubmit={handleAddWish}>
-          <input
-            type="text"
-            className="feed-wish-input"
-            value={wishInput}
-            onChange={(e) => setWishInput(e.target.value)}
-            placeholder="Feed-Thema wünschen …"
-            title="Thema für deinen Feed wünschen, z. B. Wochenendtipps"
-            aria-label="Thema für deinen Feed wünschen"
-            maxLength={140}
-          />
-          {wishInput.trim() && (
-            <button type="submit" className="btn sm primary">
-              Merken
+        <div className="feed-filters" role="tablist" aria-label="Feed-Kategorien">
+          {FILTER_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === t.id}
+              className={`chip${filter === t.id ? " selected" : ""}`}
+              onClick={() => setFilter(t.id)}
+            >
+              {t.label}
             </button>
-          )}
-        </form>
-        <div className="feed-header-actions">
-          <button
-            type="button"
-            className="btn ghost sm"
-            onClick={() => void loadFeed(true)}
-            disabled={refreshing}
-            aria-label="Feed neu laden"
-            title="Feed neu laden"
-          >
-            <RefreshCw size={15} className={refreshing ? "spin" : ""} />
-          </button>
-          <button
-            type="button"
-            className="btn sm primary"
-            disabled={curating}
-            onClick={() => void handleRequestFreshFeed()}
-          >
-            <Wand2 size={14} className={curating ? "spin" : ""} /> {curating ? "Fülle Feed…" : "Neu füllen"}
-          </button>
-        </div>
-      </div>
-
-      {preferences.length > 0 && (
-        <div className="feed-wish-chips">
-          {preferences.map((pref) => (
-            <span key={pref} className="feed-wish-chip">
-              <span>{pref}</span>
-              <button
-                type="button"
-                aria-label={`Wunsch ${pref} entfernen`}
-                onClick={() => void handleRemoveWish(pref)}
-              >
-                <X size={12} />
-              </button>
-            </span>
           ))}
         </div>
-      )}
-
-      <div className="feed-filters" role="tablist" aria-label="Feed-Kategorien">
-        {FILTER_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={filter === t.id}
-            className={`chip${filter === t.id ? " selected" : ""}`}
-            onClick={() => setFilter(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
+        <button
+          type="button"
+          className="icon-btn ghost"
+          aria-label="Themen wünschen und Feed füllen"
+          title="Themen wünschen und Feed füllen"
+          aria-expanded={showOptions}
+          onClick={() => setShowOptions((v) => !v)}
+        >
+          {curating || refreshing ? <RefreshCw size={18} className="spin" /> : <SlidersHorizontal size={18} />}
+        </button>
       </div>
+
+      {showOptions && (
+        <div className="feed-options">
+          <form className="feed-wish-form" onSubmit={handleAddWish}>
+            <input
+              type="text"
+              className="feed-wish-input"
+              value={wishInput}
+              onChange={(e) => setWishInput(e.target.value)}
+              placeholder="Thema wünschen, z. B. Wochenendtipps"
+              aria-label="Thema für deinen Feed wünschen"
+              maxLength={140}
+            />
+            {wishInput.trim() && (
+              <button type="submit" className="btn sm primary">
+                Merken
+              </button>
+            )}
+          </form>
+          {preferences.length > 0 && (
+            <div className="feed-wish-chips">
+              {preferences.map((pref) => (
+                <span key={pref} className="feed-wish-chip">
+                  <span>{pref}</span>
+                  <button
+                    type="button"
+                    aria-label={`Wunsch ${pref} entfernen`}
+                    onClick={() => void handleRemoveWish(pref)}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="feed-header-actions">
+            <button
+              type="button"
+              className="btn sm primary"
+              disabled={curating}
+              onClick={() => void handleRequestFreshFeed()}
+            >
+              <Wand2 size={14} className={curating ? "spin" : ""} /> {curating ? "Fülle Feed…" : "Neu füllen"}
+            </button>
+            <button type="button" className="btn ghost sm" onClick={() => void loadFeed(true)} disabled={refreshing}>
+              <RefreshCw size={15} className={refreshing ? "spin" : ""} /> Neu laden
+            </button>
+          </div>
+        </div>
+      )}
 
       {statusBanner && (
         <div className={`feed-status-banner tone-${statusBanner.tone}`} role="status">

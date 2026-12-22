@@ -26,7 +26,6 @@ import {
   Sparkles,
   User,
   Users,
-  Volume2,
   WifiOff,
   X,
 } from "lucide-react";
@@ -71,7 +70,8 @@ const PackagesSheet = lazy(() =>
   import("./components/PackagesSheet").then((m) => ({ default: m.PackagesSheet }))
 );
 const WorkBoard = lazy(() => import("./components/WorkBoard").then(m=>({default:m.WorkBoard})));
-const TodayOptions = lazy(() => import("./components/TodayOptions").then(m=>({default:m.TodayOptions})));
+const ModelOptions = lazy(() => import("./components/TodayOptions").then(m=>({default:m.ModelOptions})));
+const ViewOptions = lazy(() => import("./components/TodayOptions").then(m=>({default:m.ViewOptions})));
 const AlertOptions = lazy(() => import("./components/TodayOptions").then(m=>({default:m.AlertOptions})));
 const SharedFilesSheet = lazy(() =>
   import("./components/SharedFilesSheet").then((m) => ({ default: m.SharedFilesSheet }))
@@ -2498,164 +2498,24 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        <UiGroup title="Einstellungen">
-        {showAccountSheet && <Suspense fallback={null}><TodayOptions providers={cachedModelProviders} profiles={visibleProfiles}/></Suspense>}
-        <SettingsSection
-          icon={<ShieldCheck size={17} />}
-          title="System & Gesundheit"
-          status={
-            checkResult
-              ? checkResult.some((c) => c.status === "fail")
-                ? `${checkResult.filter((c) => c.status === "fail").length} Fehler`
-                : checkResult.some((c) => c.status === "warn")
-                  ? `${checkResult.filter((c) => c.status === "warn").length} Hinweis${checkResult.filter((c) => c.status === "warn").length === 1 ? "" : "e"}`
-                  : "Alles ok"
-              : checkBusy
-                ? "Prüfe…"
-                : undefined
-          }
-          statusTone={
-            checkResult
-              ? checkResult.some((c) => c.status === "fail")
-                ? "warn"
-                : checkResult.every((c) => c.status === "ok")
-                  ? "ok"
-                  : "warn"
-              : ""
-          }
-        >
-          <button
-            type="button"
-            className="btn sm"
-            disabled={checkBusy}
-            onClick={() => {
-              setCheckBusy(true);
-              void fetchSelfCheck()
-                .then((r) => setCheckResult(r.checks))
-                .catch(() => setCheckResult([{ name: "Systemcheck", status: "fail", detail: "konnte nicht ausgeführt werden" }]))
-                .finally(() => setCheckBusy(false));
-            }}
-          >
-            {checkBusy ? "Prüfe…" : "Jetzt prüfen"}
-          </button>
-          <button
-            type="button"
-            className="btn sm"
-            style={{ marginLeft: 8 }}
-            disabled={backupBusy}
-            onClick={() => {
-              setBackupBusy(true);
-              void runBackupNow()
-                .then(setBackupInfo)
-                .catch(() => setBackupInfo({ at: Date.now(), file: null, bytes: null, ok: false, error: "nicht erreichbar", count: 0 }))
-                .finally(() => setBackupBusy(false));
-            }}
-          >
-            {backupBusy ? "Sichere…" : "Backup jetzt"}
-          </button>
-          {backupInfo && (
-            <p className="settings-hint" style={{ marginTop: 8, marginBottom: 0 }}>
-              {backupInfo.ok
-                ? `Backup fertig${backupInfo.entries ? " und lesbar geprüft" : ""} (${backupInfo.bytes ? Math.max(1, Math.round(backupInfo.bytes / 1024)) : 0} KB${backupInfo.entries ? `, ${backupInfo.entries} Einträge` : ""}, ${backupInfo.count} Stände aufbewahrt).`
-                : `Backup fehlgeschlagen: ${backupInfo.error || "unbekannt"}`}
-            </p>
-          )}
-          {checkResult && (
-            <ul style={{ listStyle: "none", margin: "10px 0 0", padding: 0, display: "grid", gap: 4, fontSize: "0.78rem" }}>
-              {checkResult.map((c) => (
-                <li key={c.name}>
-                  {c.status === "ok" ? "✅" : c.status === "warn" ? "⚠️" : "❌"} <strong>{c.name}</strong>
-                  <span style={{ color: "var(--text-secondary)" }}> · {c.detail}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </SettingsSection>
-
-        <SettingsSection icon={<RefreshCw size={17} />} title="Neuer Chat für alle Bots">
-          <p className="settings-hint">Übernimmt die aktuell eingestellten Modelle. Alte Chats bleiben im Verlauf.</p>
-          <button
-            type="button"
-            className="btn sm primary"
-            disabled={freshBusy || wsState !== "connected"}
-            onClick={() => {
-              if (!window.confirm(`Für alle ${publicProfiles.length} Bots einen neuen Chat starten?`)) return;
-              setFreshBusy(true);
-              setFreshFeedback(null);
-              void startFreshSessionsForAll(publicProfiles, () => false)
-                .then((r) => {
-                  const parts = [`${r.started.length} Bots haben einen neuen Chat.`];
-                  if (r.skippedBusy.length) parts.push(`Übersprungen (arbeiten gerade): ${r.skippedBusy.join(", ")}.`);
-                  if (r.failed.length) parts.push(`Fehlgeschlagen: ${r.failed.join(", ")}.`);
-                  setFreshFeedback(parts.join(" "));
-                  setSelectedBotName(null);
-                })
-                .catch((e) => setFreshFeedback(e instanceof Error ? e.message : "Fehlgeschlagen."))
-                .finally(() => setFreshBusy(false));
-            }}
-          >
-            <RefreshCw size={14} />
-            {freshBusy ? "Bitte warten…" : "Alle Bots: neuer Chat"}
-          </button>
-          {freshFeedback && (
-            <div style={{ marginTop: 8, fontSize: "0.76rem", color: "var(--accent-indigo)" }}>{freshFeedback}</div>
-          )}
-        </SettingsSection>
-
-        <SettingsSection
-          icon={<Volume2 size={17} />}
-          title="Töne"
-          status={soundPrefs.enabled ? (soundPrefs.volume === "soft" ? "Leise" : "Normal") : "Aus"}
-          statusTone={soundPrefs.enabled ? "ok" : ""}
-        >
-          <p className="settings-hint">Ein sanfter Ton bei neuen Antworten, solange die App offen ist. Folgt dem Stumm-Schalter.</p>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
-            <span style={{ fontWeight: 600, fontSize: "0.88rem" }}>Töne</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={soundPrefs.enabled}
-              aria-label="Töne umschalten"
-              className={`push-toggle-switch ${soundPrefs.enabled ? "on" : ""}`}
-              onClick={() => {
-                const next = { ...soundPrefs, enabled: !soundPrefs.enabled };
-                setSoundPrefs(next);
-                saveSoundPrefs(next);
+        <UiGroup title="Allgemein">
+        {showAccountSheet && (
+          <Suspense fallback={null}>
+            <ViewOptions
+              background={chatBgVersion ? "Eigenes Bild" : "Standard"}
+              onBackground={() => {
+                setShowAccountSheet(false);
+                setShowBgGen(true);
               }}
-            >
-              <span className="push-toggle-knob" />
-            </button>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-            <div className="sound-seg" role="group" aria-label="Lautstärke">
-              {(["soft", "normal"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className={soundPrefs.volume === v ? "on" : ""}
-                  onClick={() => {
-                    const next = { ...soundPrefs, volume: v };
-                    setSoundPrefs(next);
-                    saveSoundPrefs(next);
-                    playReceiveSound(true);
-                  }}
-                >
-                  {v === "soft" ? "Leise" : "Normal"}
-                </button>
-              ))}
-            </div>
-            <button type="button" className="btn sm" onClick={() => playReceiveSound(true)}>
-              Anhören
-            </button>
-          </div>
-        </SettingsSection>
-
+            />
+          </Suspense>
+        )}
         <SettingsSection
           icon={pushStatus?.subscribed ? <Bell size={17} /> : <BellOff size={17} />}
-          title="Benachrichtigungen"
-          status={pushStatus?.subscribed ? "Aktiv" : "Aus"}
-          statusTone={pushStatus?.subscribed ? "ok" : ""}
+          title="Töne & Mitteilungen"
+          status={pushStatus?.subscribed ? "Push an" : "Push aus"}
         >
+          <h3 className="settings-subtitle">Mitteilungen</h3>
           {showAccountSheet && <Suspense fallback={null}><AlertOptions/></Suspense>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button
@@ -2761,12 +2621,149 @@ export const App: React.FC = () => {
               </div>
             )}
           </div>
+          <h3 className="settings-subtitle">Töne in der App</h3>
+          <p className="settings-hint">Ein sanfter Ton bei neuen Antworten, solange die App offen ist. Folgt dem Stumm-Schalter.</p>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
+            <span style={{ fontWeight: 600, fontSize: "0.88rem" }}>Töne</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={soundPrefs.enabled}
+              aria-label="Töne umschalten"
+              className={`push-toggle-switch ${soundPrefs.enabled ? "on" : ""}`}
+              onClick={() => {
+                const next = { ...soundPrefs, enabled: !soundPrefs.enabled };
+                setSoundPrefs(next);
+                saveSoundPrefs(next);
+              }}
+            >
+              <span className="push-toggle-knob" />
+            </button>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <div className="sound-seg" role="group" aria-label="Lautstärke">
+              {(["soft", "normal"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={soundPrefs.volume === v ? "on" : ""}
+                  onClick={() => {
+                    const next = { ...soundPrefs, volume: v };
+                    setSoundPrefs(next);
+                    saveSoundPrefs(next);
+                    playReceiveSound(true);
+                  }}
+                >
+                  {v === "soft" ? "Leise" : "Normal"}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn sm" onClick={() => playReceiveSound(true)}>
+              Anhören
+            </button>
+          </div>
         </SettingsSection>
+        </UiGroup>
 
+        <UiGroup title="Bots">
+        {showAccountSheet && (
+          <Suspense fallback={null}>
+            <ModelOptions
+              providers={cachedModelProviders}
+              profiles={visibleProfiles}
+              status={smartOptimizationDiff.length > 0 ? `${smartOptimizationDiff.length} ${smartOptimizationDiff.length === 1 ? "Vorschlag" : "Vorschläge"}` : undefined}
+              statusTone={smartOptimizationDiff.length > 0 ? "warn" : ""}
+            >
+              <h3 className="settings-subtitle">Automatisch zuweisen</h3>
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
+              Strategie für Bot-Modelle
+            </div>
+            <div className="chip-row" style={{ marginBottom: 6 }} role="radiogroup" aria-label="Strategie für Bot-Modelle">
+              {SMART_MODEL_STRATEGIES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={smartModelStrategy === s.id}
+                  className={`chip ${smartModelStrategy === s.id ? "selected" : ""}`}
+                  onClick={() => {
+                    setSmartModelStrategy(s.id);
+                    saveSmartModelStrategy(s.id);
+                    setModelUpgradeNote(null);
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <p className="muted" style={{ margin: "0 0 8px", fontSize: "0.76rem", lineHeight: 1.4 }}>
+              {(SMART_MODEL_STRATEGIES.find((s) => s.id === smartModelStrategy) || SMART_MODEL_STRATEGIES[0]).description}
+            </p>
+            {smartOptimizationDiff.length > 0 ? (
+              <div style={{ marginTop: 6, padding: "8px 10px", borderRadius: 10, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)" }}>
+                <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", marginBottom: 8 }}>
+                  {smartOptimizationDiff.map((u) => (
+                    <div key={u.profileName} style={{ marginBottom: 3 }}>
+                      <strong>{u.displayName}</strong>: {u.currentModel} →{" "}
+                      <span style={{ color: "var(--accent-send)" }}>{u.recommendation.model}</span>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  disabled={applyingModelUpgrades}
+                  onClick={() => void applyDetectedModelUpgrades(smartOptimizationDiff)}
+                >
+                  {applyingModelUpgrades
+                    ? "Optimiere Bots…"
+                    : `${smartOptimizationDiff.length} Bot${smartOptimizationDiff.length === 1 ? "" : "s"} nach „${(SMART_MODEL_STRATEGIES.find((s) => s.id === smartModelStrategy) || SMART_MODEL_STRATEGIES[0]).label}“ umstellen`}
+                </button>
+              </div>
+            ) : cachedModelProviders.length > 0 ? (
+              <p className="muted" style={{ margin: 0, fontSize: "0.76rem", color: "var(--status-ok)" }}>
+                ✅ Alle Bots sind bereits optimal nach „{(SMART_MODEL_STRATEGIES.find((s) => s.id === smartModelStrategy) || SMART_MODEL_STRATEGIES[0]).label}“ eingestellt.
+              </p>
+            ) : null}
+          </div>
+
+          <label className="push-toggle-row" style={{ marginBottom: 8 }}>
+            <div>
+              <strong>Neue Modelle automatisch verteilen</strong>
+              <p className="muted" style={{ margin: "2px 0 0", fontSize: "0.78rem" }}>
+                Erkennt neuere Modell-Versionen im Live-Katalog und verteilt sie automatisch passend zu deiner gewählten Strategie.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={autoUpgradeModels}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setAutoUpgradeModels(next);
+                try {
+                  localStorage.setItem("hp.autoUpgradeModels", next ? "1" : "0");
+                } catch {
+                  // ignore
+                }
+                if (next && modelUpgrades.length > 0) {
+                  void applyDetectedModelUpgrades(modelUpgrades);
+                }
+              }}
+            />
+          </label>
+          {modelUpgradeNote && (
+            <p className="muted" style={{ margin: "8px 0 0", fontSize: "0.78rem", color: "var(--status-ok)" }}>
+              ✅ {modelUpgradeNote}
+            </p>
+          )}
+            </ModelOptions>
+          </Suspense>
+        )}
         <SettingsSection
           icon={<ShieldCheck size={17} style={{ color: autoApproveSafe ? "var(--status-ok)" : undefined }} />}
-          title="Sicherheitsfreigaben"
-          status={autoApproveSafe ? "Auto (sicher)" : "Manuell"}
+          title="Freigaben"
+          status={autoApproveSafe ? "Automatisch" : "Manuell"}
           statusTone={autoApproveSafe ? "ok" : ""}
         >
           <p className="settings-hint">
@@ -2893,13 +2890,12 @@ export const App: React.FC = () => {
         </SettingsSection>
         <SettingsSection
           icon={<RefreshCw size={17} />}
-          title="Auto-Übergabe (Nachts)"
+          title="Chats erneuern"
           status={
             autoHandoverStatus?.enabled === false
               ? "Aus"
-              : `Aktiv · ${String(autoHandoverStatus?.hour ?? 4).padStart(2, "0")}:00`
+              : `Nachts · ${String(autoHandoverStatus?.hour ?? 4).padStart(2, "0")}:00`
           }
-          statusTone={autoHandoverStatus?.enabled === false ? "" : "ok"}
         >
           <label className="push-toggle-row" style={{ marginBottom: 8 }}>
             <div>
@@ -2952,105 +2948,38 @@ export const App: React.FC = () => {
               ))}
             </div>
           )}
-        </SettingsSection>
-        <SettingsSection
-          icon={<Sparkles size={17} />}
-          title="Smarte Modell-Zuweisung"
-          status={
-            smartOptimizationDiff.length > 0
-              ? `${smartOptimizationDiff.length} offen`
-              : autoUpgradeModels
-                ? "Auto"
-                : "Aktuell"
-          }
-          statusTone={smartOptimizationDiff.length > 0 ? "warn" : autoUpgradeModels ? "ok" : ""}
-        >
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
-              Strategie für Bot-Modelle
-            </div>
-            <div className="chip-row" style={{ marginBottom: 6 }} role="radiogroup" aria-label="Strategie für Bot-Modelle">
-              {SMART_MODEL_STRATEGIES.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={smartModelStrategy === s.id}
-                  className={`chip ${smartModelStrategy === s.id ? "selected" : ""}`}
-                  onClick={() => {
-                    setSmartModelStrategy(s.id);
-                    saveSmartModelStrategy(s.id);
-                    setModelUpgradeNote(null);
-                  }}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <p className="muted" style={{ margin: "0 0 8px", fontSize: "0.76rem", lineHeight: 1.4 }}>
-              {(SMART_MODEL_STRATEGIES.find((s) => s.id === smartModelStrategy) || SMART_MODEL_STRATEGIES[0]).description}
-            </p>
-            {smartOptimizationDiff.length > 0 ? (
-              <div style={{ marginTop: 6, padding: "8px 10px", borderRadius: 10, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)" }}>
-                <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", marginBottom: 8 }}>
-                  {smartOptimizationDiff.map((u) => (
-                    <div key={u.profileName} style={{ marginBottom: 3 }}>
-                      <strong>{u.displayName}</strong>: {u.currentModel} →{" "}
-                      <span style={{ color: "var(--accent-send)" }}>{u.recommendation.model}</span>
-                    </div>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="btn sm primary"
-                  disabled={applyingModelUpgrades}
-                  onClick={() => void applyDetectedModelUpgrades(smartOptimizationDiff)}
-                >
-                  {applyingModelUpgrades
-                    ? "Optimiere Bots…"
-                    : `${smartOptimizationDiff.length} Bot${smartOptimizationDiff.length === 1 ? "" : "s"} nach „${(SMART_MODEL_STRATEGIES.find((s) => s.id === smartModelStrategy) || SMART_MODEL_STRATEGIES[0]).label}“ umstellen`}
-                </button>
-              </div>
-            ) : cachedModelProviders.length > 0 ? (
-              <p className="muted" style={{ margin: 0, fontSize: "0.76rem", color: "var(--status-ok)" }}>
-                ✅ Alle Bots sind bereits optimal nach „{(SMART_MODEL_STRATEGIES.find((s) => s.id === smartModelStrategy) || SMART_MODEL_STRATEGIES[0]).label}“ eingestellt.
-              </p>
-            ) : null}
-          </div>
-
-          <label className="push-toggle-row" style={{ marginBottom: 8 }}>
-            <div>
-              <strong>Neue Modelle automatisch verteilen</strong>
-              <p className="muted" style={{ margin: "2px 0 0", fontSize: "0.78rem" }}>
-                Erkennt neuere Modell-Versionen im Live-Katalog und verteilt sie automatisch passend zu deiner gewählten Strategie.
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={autoUpgradeModels}
-              onChange={(e) => {
-                const next = e.target.checked;
-                setAutoUpgradeModels(next);
-                try {
-                  localStorage.setItem("hp.autoUpgradeModels", next ? "1" : "0");
-                } catch {
-                  // ignore
-                }
-                if (next && modelUpgrades.length > 0) {
-                  void applyDetectedModelUpgrades(modelUpgrades);
-                }
-              }}
-            />
-          </label>
-          {modelUpgradeNote && (
-            <p className="muted" style={{ margin: "8px 0 0", fontSize: "0.78rem", color: "var(--status-ok)" }}>
-              ✅ {modelUpgradeNote}
-            </p>
+          <h3 className="settings-subtitle">Jetzt für alle Bots</h3>
+          <p className="settings-hint">Übernimmt die aktuell eingestellten Modelle. Alte Chats bleiben im Verlauf.</p>
+          <button
+            type="button"
+            className="btn sm primary"
+            disabled={freshBusy || wsState !== "connected"}
+            onClick={() => {
+              if (!window.confirm(`Für alle ${publicProfiles.length} Bots einen neuen Chat starten?`)) return;
+              setFreshBusy(true);
+              setFreshFeedback(null);
+              void startFreshSessionsForAll(publicProfiles, () => false)
+                .then((r) => {
+                  const parts = [`${r.started.length} Bots haben einen neuen Chat.`];
+                  if (r.skippedBusy.length) parts.push(`Übersprungen (arbeiten gerade): ${r.skippedBusy.join(", ")}.`);
+                  if (r.failed.length) parts.push(`Fehlgeschlagen: ${r.failed.join(", ")}.`);
+                  setFreshFeedback(parts.join(" "));
+                  setSelectedBotName(null);
+                })
+                .catch((e) => setFreshFeedback(e instanceof Error ? e.message : "Fehlgeschlagen."))
+                .finally(() => setFreshBusy(false));
+            }}
+          >
+            <RefreshCw size={14} />
+            {freshBusy ? "Bitte warten…" : "Alle Bots: neuer Chat"}
+          </button>
+          {freshFeedback && (
+            <div style={{ marginTop: 8, fontSize: "0.76rem", color: "var(--accent-indigo)" }}>{freshFeedback}</div>
           )}
         </SettingsSection>
         </UiGroup>
 
-        <UiGroup title="Verbindungen">
+        <UiGroup title="Zugänge">
           <UiRow
             icon={<Cpu size={18} />}
             label="KI-Anbieter & API-Keys"
@@ -3079,6 +3008,77 @@ export const App: React.FC = () => {
         </UiGroup>
 
         <UiGroup title="App">
+        <SettingsSection
+          icon={<ShieldCheck size={17} />}
+          title="System & Gesundheit"
+          status={
+            checkResult
+              ? checkResult.some((c) => c.status === "fail")
+                ? `${checkResult.filter((c) => c.status === "fail").length} Fehler`
+                : checkResult.some((c) => c.status === "warn")
+                  ? `${checkResult.filter((c) => c.status === "warn").length} Hinweis${checkResult.filter((c) => c.status === "warn").length === 1 ? "" : "e"}`
+                  : "Alles ok"
+              : checkBusy
+                ? "Prüfe…"
+                : undefined
+          }
+          statusTone={
+            checkResult
+              ? checkResult.some((c) => c.status === "fail")
+                ? "warn"
+                : checkResult.every((c) => c.status === "ok")
+                  ? "ok"
+                  : "warn"
+              : ""
+          }
+        >
+          <button
+            type="button"
+            className="btn sm"
+            disabled={checkBusy}
+            onClick={() => {
+              setCheckBusy(true);
+              void fetchSelfCheck()
+                .then((r) => setCheckResult(r.checks))
+                .catch(() => setCheckResult([{ name: "Systemcheck", status: "fail", detail: "konnte nicht ausgeführt werden" }]))
+                .finally(() => setCheckBusy(false));
+            }}
+          >
+            {checkBusy ? "Prüfe…" : "Jetzt prüfen"}
+          </button>
+          <button
+            type="button"
+            className="btn sm"
+            style={{ marginLeft: 8 }}
+            disabled={backupBusy}
+            onClick={() => {
+              setBackupBusy(true);
+              void runBackupNow()
+                .then(setBackupInfo)
+                .catch(() => setBackupInfo({ at: Date.now(), file: null, bytes: null, ok: false, error: "nicht erreichbar", count: 0 }))
+                .finally(() => setBackupBusy(false));
+            }}
+          >
+            {backupBusy ? "Sichere…" : "Backup jetzt"}
+          </button>
+          {backupInfo && (
+            <p className="settings-hint" style={{ marginTop: 8, marginBottom: 0 }}>
+              {backupInfo.ok
+                ? `Backup fertig${backupInfo.entries ? " und lesbar geprüft" : ""} (${backupInfo.bytes ? Math.max(1, Math.round(backupInfo.bytes / 1024)) : 0} KB${backupInfo.entries ? `, ${backupInfo.entries} Einträge` : ""}, ${backupInfo.count} Stände aufbewahrt).`
+                : `Backup fehlgeschlagen: ${backupInfo.error || "unbekannt"}`}
+            </p>
+          )}
+          {checkResult && (
+            <ul style={{ listStyle: "none", margin: "10px 0 0", padding: 0, display: "grid", gap: 4, fontSize: "0.78rem" }}>
+              {checkResult.map((c) => (
+                <li key={c.name}>
+                  {c.status === "ok" ? "✅" : c.status === "warn" ? "⚠️" : "❌"} <strong>{c.name}</strong>
+                  <span style={{ color: "var(--text-secondary)" }}> · {c.detail}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SettingsSection>
           <UiRow
             icon={<Sparkles size={18} />}
             label="iOS Kurzbefehle & Siri"
@@ -3129,15 +3129,6 @@ export const App: React.FC = () => {
               </div>
             </UiRowExtra>
           )}
-          <UiRow
-            icon={<Sparkles size={18} />}
-            label="Chat-Hintergründe"
-            value={chatBgVersion ? "Eigenes Bild" : "Standard"}
-            onClick={() => {
-              setShowAccountSheet(false);
-              setShowBgGen(true);
-            }}
-          />
           <UiRow
             icon={<BarChart3 size={18} />}
             label="Verbrauch"

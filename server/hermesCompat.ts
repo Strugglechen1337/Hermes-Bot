@@ -135,7 +135,7 @@ export async function checkAndNotify(
       title: "Hermes Pocket",
       body: `Hermes${result.version ? ` (v${result.version})` : ""} weicht ab: ${result.failures.slice(0, 2).join("; ")}${
         result.failures.length > 2 ? " …" : ""
-      }. Details: Konto → Systemcheck.`,
+      }. Details: Konto → System & Gesundheit.`,
       tag: "hermes-compat",
       url: "/",
     }).catch(() => undefined);

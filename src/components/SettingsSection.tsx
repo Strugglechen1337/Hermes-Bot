@@ -11,7 +11,7 @@ interface SettingsSectionProps {
   children: React.ReactNode;
 }
 
-/** A settings row that unfolds smoothly: icon, title and one status chip while closed. */
+/** A settings row that unfolds smoothly: icon, title and one short state while closed. */
 export const SettingsSection: React.FC<SettingsSectionProps> = ({
   icon,
   title,
@@ -31,7 +31,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       >
         <span className="settings-section-icon">{icon}</span>
         <span className="settings-section-title">{title}</span>
-        {status && <span className={`pill ${statusTone}`}>{status}</span>}
+        {status && <span className={`settings-section-status ${statusTone}`}>{status}</span>}
         <ChevronDown className="settings-section-chevron" size={18} />
       </button>
       <div className="settings-section-body" inert={!open}>

@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  ArrowRight,
   CalendarClock,
   CheckCircle2,
+  ChevronRight,
   Pause,
   Play,
   Plus,
   RefreshCw,
-  ShieldAlert,
   Sparkles,
   X,
   Zap,
@@ -379,9 +378,6 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
   return (
     <div className="routines-view">
       {(term || jobs.length > 3) && <input className="input work-search" type="search" aria-label="Routinen durchsuchen" placeholder="Routine oder Bot suchen" value={term} onChange={e => setTerm(e.target.value)} />}
-      <p className="routine-hint">
-        <ShieldAlert size={14} /> Neue und importierte Routinen bleiben pausiert, bis du sie einschaltest.
-      </p>
 
       {feedback && (
         <div className="notice ok" style={{ marginBottom: 12 }}>
@@ -397,60 +393,33 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
         </div>
       )}
 
-      {availableFilterProfiles.length > 0 && (
-        <details className="routine-filter">
-          <summary>Bot filtern · {profileFilter === "all" ? "Alle" : getProfileAvatarByName(profileFilter, profiles).label}</summary>
-          <div className="chip-row">
-          <button
-            type="button"
-            className={`chip ${profileFilter === "all" ? "selected" : ""}`}
-            onClick={() => setProfileFilter("all")}
-          >
-            Alle ({jobs.length})
-          </button>
-          {availableFilterProfiles.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className={`chip ${profileFilter === name ? "selected" : ""}`}
-              onClick={() => setProfileFilter(name)}
-            >
-              {getProfileAvatarByName(name, profiles).label}
-            </button>
-          ))}
-          </div>
-        </details>
-      )}
-
-      {weekTokens > 0 && (
-        <p className="routine-week-total">
-          Letzte 7 Tage: <strong>{formatTokens(weekTokens)} Token</strong> durch Routinen
-        </p>
-      )}
-
-      {!term.trim() && recommendations.length > 0 && (
-        <button
-          type="button"
-          className="routine-analysis-banner"
-          onClick={() => setShowRecSheet(true)}
-        >
-          <span className="routine-analysis-icon" aria-hidden="true">
-            <Sparkles size={16} />
-          </span>
-          <span className="routine-analysis-text">
-            <strong>
-              {recommendations.length}{" "}
-              {recommendations.length === 1 ? "Modell-Empfehlung" : "Modell-Empfehlungen"}
-            </strong>
-            <span>Routinen analysiert – Empfehlung übernehmen oder selbst wählen</span>
-          </span>
-          <ArrowRight size={15} style={{ flexShrink: 0, color: "var(--text-muted)" }} />
-        </button>
-      )}
-
       <div className="section-header">
-        <h2 className="section-title">Routinen ({filteredJobs.length})</h2>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <h2 className="sr-only">Routinen ({filteredJobs.length})</h2>
+        {availableFilterProfiles.length > 1 && (
+          <details className="routine-filter">
+            <summary>Bot filtern · {profileFilter === "all" ? "Alle" : getProfileAvatarByName(profileFilter, profiles).label}</summary>
+            <div className="chip-row">
+            <button
+              type="button"
+              className={`chip ${profileFilter === "all" ? "selected" : ""}`}
+              onClick={() => setProfileFilter("all")}
+            >
+              Alle ({jobs.length})
+            </button>
+            {availableFilterProfiles.map((name) => (
+              <button
+                key={name}
+                type="button"
+                className={`chip ${profileFilter === name ? "selected" : ""}`}
+                onClick={() => setProfileFilter(name)}
+              >
+                {getProfileAvatarByName(name, profiles).label}
+              </button>
+            ))}
+            </div>
+          </details>
+        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
           <button
             type="button"
             className="btn sm primary"
@@ -501,7 +470,10 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
                   <span className="routine-row-text">
                     <span className="routine-row-head">
                       <span className="routine-row-name">{job.name?.trim() || `Routine ${job.id.slice(0, 8)}`}</span>
-                      <span className={`routine-model-badge tier-${modelMeta.tier}`}>{modelMeta.badge}</span>
+                      {/* Only worth a word when it is not simply the bot's own model. */}
+                      {modelMeta.tier !== "bot" && (
+                        <span className={`routine-model-badge tier-${modelMeta.tier}`}>{modelMeta.badge}</span>
+                      )}
                     </span>
                     <span className="routine-row-sub">
                       {formatSchedule(job)}
@@ -536,6 +508,21 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
             );
           })}
         </div>
+      )}
+
+      {!term.trim() && recommendations.length > 0 && (
+        <button type="button" className="routine-tip" onClick={() => setShowRecSheet(true)}>
+          <Sparkles size={15} aria-hidden="true" />
+          <span>
+            {recommendations.length} {recommendations.length === 1 ? "Modell-Empfehlung" : "Modell-Empfehlungen"} ansehen
+          </span>
+          <ChevronRight size={15} aria-hidden="true" />
+        </button>
+      )}
+      {weekTokens > 0 && (
+        <p className="routine-week-total">
+          Letzte 7 Tage: <strong>{formatTokens(weekTokens)} Token</strong> durch Routinen
+        </p>
       )}
 
       <Sheet open={Boolean(detailJob)} onClose={() => setDetailJob(null)}>
@@ -723,6 +710,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({ profiles, avatars = 
             </div>
           )}
 
+          <p className="settings-hint">Neue Routinen bleiben pausiert, bis du sie einschaltest.</p>
           <label className="routine-field">
             <span className="routine-field-label">Bot</span>
             <select

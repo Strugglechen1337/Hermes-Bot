@@ -39,6 +39,7 @@ import {
   ShieldCheck,
   Square,
   Volume2,
+  Zap,
   X,
 } from "lucide-react";
 import type {
@@ -78,7 +79,7 @@ const scrollBehavior = (): ScrollBehavior =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 import { SummaryCard } from "./SummaryCard";
 import { archiveKey, forgetSession } from "./ChatHistory";
-import { attachmentSuggestions, toolActivityLabel } from "../lib/liveActivity";
+import { attachmentSuggestions } from "../lib/liveActivity";
 import { useBotActivity } from "../lib/useBotActivity";
 import { playReceiveSound, playSendSound } from "../lib/sounds";
 import { loadBotDraft, saveBotDraft } from "../lib/draftStore";
@@ -3685,28 +3686,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                   data-msg-idx={i}
                   className={`msg-row ${effectiveRole}${activeMatchMsgIndex === i ? " chat-msg-match-highlight" : ""}`}
                 >
-                  {msg.role === "assistant" && msg.streaming && (
-                    <div className="msg-author">
-                      <span className="pulse-dot" />
-                      <span>
-                        {visual.label}{" "}
-                        {activeTool
-                          ? (() => {
-                              const t = activeTool.toLowerCase();
-                              if (t.includes("search") || t.includes("web") || t.includes("fetch")) return "sucht im Web…";
-                              if (t.includes("browser") || t.includes("page")) return "liest Webseite…";
-                              if (t.includes("image") || t.includes("codex") || t.includes("draw")) return "erstellt Bild…";
-                              if (t.includes("mail") || t.includes("gmail") || t.includes("imap")) return "prüft E-Mails…";
-                              if (t.includes("message_agent") || t.includes("dm")) return "fragt Teamkollegen…";
-                              if (t.includes("cron")) return "prüft Routine…";
-                              if (t.includes("write") || t.includes("patch") || t.includes("edit")) return "bearbeitet Datei…";
-                              if (t.includes("terminal") || t.includes("exec") || t.includes("bash")) return "führt Befehl aus…";
-                              return "arbeitet…";
-                            })()
-                          : liveStatus || "schreibt…"}
-                      </span>
-                    </div>
-                  )}
                   <div
                     className={`msg-bubble${swipeReplyState?.msgKey === msgKey ? " is-swiping" : ""}`}
                     style={
@@ -4048,22 +4027,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           />
         ))}
 
-        {(activeTool || liveStatus) && (
-          <div className="live-strip" role="status" aria-live="polite">
-            <span className="pulse-dot" />
-            <span className="live-strip-main">
-              {toolSteps > 0 && <strong>Schritt {toolSteps}</strong>}
-              <span>{activeTool ? toolActivityLabel(activeTool) : liveStatus}</span>
-            </span>
-            {livePage && (
-              <span className="live-strip-page" title={livePage.title}>
-                {livePage.host}
-                {livePage.title ? ` · ${livePage.title}` : ""}
-              </span>
-            )}
-          </div>
-        )}
-
         {pendingConnection && activeSessionId && pendingConnection.targets.length > 0 && (
           <InChatConnectionCard
             profileName={profile.name}
@@ -4365,16 +4328,19 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               </button>
             </div>
           )}
+        {/* One row above the text field: what the bot is doing, or model and quick actions while it rests.
+            Both have the same height, so nothing jumps when an answer starts or ends. */}
         <ChatLiveStatusBar
           botLabel={visual.label}
           isStreaming={isStreaming}
           activeTool={activeTool}
           liveStatus={liveStatus}
           toolSteps={toolSteps}
-          canInterrupt={wsState === "connected"}
+          page={livePage}
+          canInterrupt={wsState === "connected" && (hasText || attachments.length > 0)}
           onInterrupt={() => void handleInterrupt()}
         />
-        {/* Model/limit and quick actions share one row: two rows cost the chat a lot of height on a phone. */}
+        {!isStreaming && (
         <div className="composer-meta-row">
           {(() => {
             // Used up but the fallback keeps the chat running: a note, not an alarm.
@@ -4425,7 +4391,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           </button>
             );
           })()}
-          {!isStreaming && (botQuickPrompts.length > 0 || !hasText) && (
+          {botQuickPrompts.length > 0 && (
             <div className="quick-prompts-bar" aria-label="Schnell-Aktionen">
               {botQuickPrompts.map((qp, idx) => (
                 <button
@@ -4451,11 +4417,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
                 aria-label="Schnell-Aktion hinzufügen"
                 onClick={() => setShowQuickPromptEditor(true)}
               >
-                <Plus size={12} /> {botQuickPrompts.length === 0 ? "Schnell-Aktion" : ""}
+                <Plus size={12} />
               </button>
             </div>
           )}
         </div>
+        )}
 
         {attachments.length > 0 && !hasText && (
           <div className="quick-prompts-bar" aria-label="Vorschläge für den Anhang">
@@ -4959,6 +4926,9 @@ Bitte lege daraus einen wiederverwendbaren Skill an: kurze Schritt-für-Schritt-
                 scrollToBottomWithSettle(true);
               },
             },
+            ...(botQuickPrompts.length === 0
+              ? [{ key: "quick", icon: <Zap size={20} />, label: "Schnell-Aktion", sub: "anlegen", run: () => setShowQuickPromptEditor(true) }]
+              : []),
           ];
           const chatTiles: Tile[] = [
             { key: "reload", icon: <RefreshCw size={20} />, label: "Verlauf neu laden", run: () => { window.dispatchEvent(new Event("hp:chat-sync-force")); } },

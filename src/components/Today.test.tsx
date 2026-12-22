@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import type { HermesProfile } from "../../shared/types";
 import { Today } from "./Today";
-import { TodayOptions } from "./TodayOptions";
+import { ViewOptions } from "./TodayOptions";
 const browserCall = vi.hoisted(() => vi.fn(async (_names: string[]) => ["alpha", "beta"]));
 vi.mock("../lib/useBotActivity", () => ({ useBotActivity: () => ({}) }));
 vi.mock("../lib/hermesApi", () => ({
@@ -68,8 +68,11 @@ it("keeps details off the landing page and puts older failures first in the repo
   expect(within(sheet).getByText("Run 9")).toBeVisible();
 });
 it("stores a per-device start page", () => {
-  render(<TodayOptions providers={[]} profiles={[]} />);
-  fireEvent.click(screen.getByText("Startseite & Ansicht"));
+  const background = vi.fn();
+  render(<ViewOptions background="Standard" onBackground={background} />);
+  fireEvent.click(screen.getByText("Ansicht"));
+  fireEvent.click(screen.getByText("Chat-Hintergrund"));
+  expect(background).toHaveBeenCalledOnce();
   fireEvent.change(screen.getByLabelText(/Beim Öffnen anzeigen/), {
     target: { value: "bots" },
   });

@@ -201,12 +201,6 @@
 .bot-preferences .sound-seg {
   flex-wrap: wrap;
 }
-.bot-preferences .settings-section-head .pill {
-  max-width: 34%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 @media (max-width: 365px) {
   .bot-preferences .ui-group .settings-section-head,
   .bot-preferences .ui-row {

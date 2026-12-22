@@ -1,5 +1,13 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.63.0 (Claude, 22.12.2026)
+
+Oberfläche entschlackt, ohne dass eine Funktion wegfällt. Konto-Blatt: aus neun aufklappbaren Abschnitten plus Hintergrund-Zeile wurden sechs in den Gruppen Allgemein, Bots, Zugänge, App. `TodayOptions` ist aufgeteilt in `ViewOptions` (Ansicht inkl. Chat-Hintergrund) und `ModelOptions` (Modelle & Gedächtnis inkl. automatischer Zuweisung). „Chats erneuern“ vereint Auto-Übergabe und „Neuer Chat für alle Bots“, „Töne & Mitteilungen“ die beiden alten Abschnitte. Feed: eine Zeile Kategorien, Wünsche/Neu füllen/Neu laden hinter dem Regler-Knopf. Routinen: Liste zuerst, Modell-Marke nur bei Abweichung vom Bot-Modell, Empfehlungen als eine Zeile darunter; der Pausen-Hinweis steht jetzt im Blatt „Neue Routine“. Direktchat: `ChatLiveStatusBar` ist die einzige Aktivitätsanzeige und ersetzt beim Antworten die Zeile mit Modell und Schnell-Aktionen (gleiche Höhe, nichts springt); ihr Stopp-Knopf erscheint nur, wenn schon Text im Feld steht. Ohne Schnell-Aktionen liegt „Schnell-Aktion anlegen“ im Plus-Menü.
+
+Geprüft mit Beispieldaten bei 320, 375 und 1280 px, nicht mit echten Bots und nicht auf einem Telefon.
+
+Offen, Entscheidung beim Nutzer: „Gemerkt“ und die abhakbaren Listen wurden auf dem Server noch nie benutzt, der Bildgenerator zuletzt am 29.11.2026. Vor dem Entfernen fragen.
+
 ## Nachtrag v4.62.0 (Claude, 22.12.2026)
 
 **Chat wie ein Messenger (Senden, Mitlesen, Verbindung).** Grundlage war das Verhalten im Hermes-Quellcode: `prompt.submit` und `groups.send` sind über `submission_id`/`event_id` wiederholbar, `session.attach` gibt es nicht, und `execution_generation`/`admission_id` stehen neben dem Payload.

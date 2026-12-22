@@ -1,20 +1,7 @@
 import React from "react";
 import { AlertCircle, Clock, Square } from "lucide-react";
 import type { QueuedOfflineMessage } from "../lib/chatEnhancements";
-
-function formatActiveToolStatus(activeTool: string | null, liveStatus: string | null): string {
-  if (activeTool) {
-    const t = activeTool.toLowerCase();
-    if (t.includes("web") || t.includes("search") || t.includes("fetch")) return "sucht im Web…";
-    if (t.includes("browser")) return "nutzt den Browser…";
-    if (t.includes("read") || t.includes("view") || t.includes("file")) return "liest Dateien…";
-    if (t.includes("write") || t.includes("patch") || t.includes("edit")) return "bearbeitet Datei…";
-    if (t.includes("terminal") || t.includes("exec") || t.includes("bash")) return "führt Befehl aus…";
-    if (t.includes("message_agent")) return "fragt einen Team-Bot…";
-    return `nutzt ${activeTool}…`;
-  }
-  return liveStatus || "schreibt…";
-}
+import { toolActivityLabel } from "../lib/liveActivity";
 
 export interface ChatLiveStatusBarProps {
   botLabel: string;
@@ -22,28 +9,32 @@ export interface ChatLiveStatusBarProps {
   activeTool: string | null;
   liveStatus: string | null;
   toolSteps: number;
+  /** The web page the bot has open right now. */
+  page: { host: string; title: string } | null;
   canInterrupt: boolean;
   onInterrupt: () => void;
 }
 
-/** Compact single-line live activity strip right above the composer so users see tool progress at a glance. */
+/** The one place that says what the bot is doing: a single quiet line right above the text field. */
 export const ChatLiveStatusBar: React.FC<ChatLiveStatusBarProps> = ({
   botLabel,
   isStreaming,
   activeTool,
   liveStatus,
   toolSteps,
+  page,
   canInterrupt,
   onInterrupt,
 }) => {
-  if (!isStreaming) return null;
-  const action = formatActiveToolStatus(activeTool, liveStatus);
+  if (!isStreaming && !activeTool && !liveStatus) return null;
+  const action = activeTool ? toolActivityLabel(activeTool) : liveStatus || "schreibt…";
   return (
     <div className="composer-live-status" role="status" aria-live="polite">
       <span className="composer-live-dot" aria-hidden="true" />
       <span className="composer-live-text">
         <strong>{botLabel}</strong> {action}
         {toolSteps > 0 ? ` · Schritt ${toolSteps}` : ""}
+        {page ? <span title={page.title}>{` · ${page.host}`}</span> : null}
       </span>
       {canInterrupt && (
         <button

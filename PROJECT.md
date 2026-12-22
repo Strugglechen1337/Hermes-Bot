@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.62.0**
+Current Status: **v4.63.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.63.0** Calmer interface without losing a function. Account sheet: nine unfolding sections plus the background row became six in the groups General, Bots, Access and App (View incl. chat background; Sounds & notifications; Models & memory incl. automatic assignment; Approvals; Renew chats = nightly handover + new chat for all bots; System & health). `TodayOptions` was split into `ViewOptions` and `ModelOptions`. Feed: one category row, wishes/refill/reload behind one button. Routines: list first, model badge only when it differs from the bot's own model, recommendations as one line below. Direct chat: `ChatLiveStatusBar` is the only activity indicator (replaces the label above the bubble and the live strip), takes the place of the model/quick-action row while streaming at the same height, and shows its stop button only while a message is being typed.
 
 - **v4.62.0** messenger-grade chat: messages can be written offline and are sent on their own, a lost confirmation is repeated under the same id (Hermes de-duplicates), a running answer continues without gaps after a reconnect or when a chat is opened mid-answer, several quick messages keep their own answers, Stop works for every turn, groups use the same outbox, dead phone connections are noticed by the bridge, and typing no longer redraws the whole chat.
 

@@ -8,6 +8,7 @@ export function toolActivityLabel(tool: string): string {
   if (t.includes("mail") || t.includes("gmail") || t.includes("imap")) return "prüft E-Mails…";
   if (t.includes("cron")) return "prüft Routinen…";
   if (t.includes("write") || t.includes("patch") || t.includes("edit")) return "bearbeitet eine Datei…";
+  if (t.includes("read") || t.includes("view") || t.includes("file")) return "liest Dateien…";
   if (t.includes("terminal") || t.includes("exec") || t.includes("bash")) return "führt einen Befehl aus…";
   return "arbeitet…";
 }

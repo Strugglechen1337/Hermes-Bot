@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowUpRight, Brain, LayoutPanelTop } from "lucide-react";
 import type {
   HermesModelOptionProvider,
@@ -35,28 +35,91 @@ export function AlertOptions() {
   );
 }
 
-export function TodayOptions({
+/** Which model each bot uses and what it remembers. */
+export function ModelOptions({
   providers,
   profiles,
+  status,
+  statusTone,
+  children,
 }: {
   providers: HermesModelOptionProvider[];
   profiles: HermesProfile[];
+  status?: string;
+  statusTone?: "ok" | "warn" | "err" | "";
+  children?: ReactNode;
 }) {
+  const [memory, setMemory] = useState("");
+  const target = profiles.find((p) => p.name === memory);
+  return (
+    <>
+      <SettingsSection title="Modelle & Gedächtnis" icon={<Brain size={17} />} status={status} statusTone={statusTone}>
+        <div className="day-options">
+          {providers.length > 0 && (
+            <details>
+              <summary>Modellverfügbarkeit</summary>
+              {providers.map((v) => (
+                <p key={v.slug}>
+                  {v.name || v.slug}
+                  <small>
+                    {v.authenticated === false
+                      ? "Anmeldung fehlt"
+                      : (v.total_models ?? v.models?.length ?? 0) +
+                        " Modelle im Katalog"}
+                    {!!v.unavailable_models?.length &&
+                      " · nicht verfügbar: " + v.unavailable_models.join(", ")}
+                  </small>
+                </p>
+              ))}
+            </details>
+          )}
+          {profiles.map((p) => (
+            <button
+              key={p.name}
+              className="task-row"
+              onClick={() => setMemory(p.name)}
+            >
+              <span className="task-row-main">
+                <strong>{getBotVisual(p).label}</strong>
+                <small>
+                  {(typeof p.model === "string" && p.model) || "Standardmodell"}
+                </small>
+              </span>
+              <ArrowUpRight size={16} />
+            </button>
+          ))}
+        </div>
+        {children}
+      </SettingsSection>
+      {target && (
+        <MemorySheet
+          key={target.name}
+          open
+          profile={target.name}
+          label={getBotVisual(target).label}
+          onClose={() => setMemory("")}
+          peers={profiles
+            .filter((p) => p.name !== target.name)
+            .map((p) => p.name)}
+        />
+      )}
+    </>
+  );
+}
+
+/** How the app looks and which page it opens with. */
+export function ViewOptions({ background, onBackground }: { background: string; onBackground: () => void }) {
   const [size, setSize] = useState(() => readPref("reading", "normal"));
   const [accent, setAccent] = useState(() => readPref("accent", "amber"));
   const [fold, setFold] = useState(() => readPref("fold") === "1");
-  const [memory, setMemory] = useState("");
-  const target = profiles.find((p) => p.name === memory);
   const [first, setFirst] = useState(() => readPref("landing", "today"));
   const [compact, setCompact] = useState(
     () => readPref("compact", "0") === "1",
   );
   return (
-    <>
       <SettingsSection
-        title="Startseite & Ansicht"
+        title="Ansicht"
         icon={<LayoutPanelTop size={17} />}
-        status={first === "bots" ? "Bots" : "Heute"}
       >
         <div className="day-options">
           <label>
@@ -115,57 +178,11 @@ export function TodayOptions({
             setFold(e.target.checked);
             savePref("fold", e.target.checked ? "1" : "0");
           }}/> Lange Antworten einklappen</label>
+          <button type="button" className="task-row" onClick={onBackground}>
+            <span className="task-row-main"><strong>Chat-Hintergrund</strong><small>{background}</small></span>
+            <ArrowUpRight size={16} />
+          </button>
         </div>
       </SettingsSection>
-      <SettingsSection title="Modelle & Gedächtnis" icon={<Brain size={17} />}>
-        <div className="day-options">
-          {providers.length > 0 && (
-            <details>
-              <summary>Modellverfügbarkeit</summary>
-              {providers.map((v) => (
-                <p key={v.slug}>
-                  {v.name || v.slug}
-                  <small>
-                    {v.authenticated === false
-                      ? "Anmeldung fehlt"
-                      : (v.total_models ?? v.models?.length ?? 0) +
-                        " Modelle im Katalog"}
-                    {!!v.unavailable_models?.length &&
-                      " · nicht verfügbar: " + v.unavailable_models.join(", ")}
-                  </small>
-                </p>
-              ))}
-            </details>
-          )}
-          {profiles.map((p) => (
-            <button
-              key={p.name}
-              className="task-row"
-              onClick={() => setMemory(p.name)}
-            >
-              <span className="task-row-main">
-                <strong>{getBotVisual(p).label}</strong>
-                <small>
-                  {(typeof p.model === "string" && p.model) || "Standardmodell"}
-                </small>
-              </span>
-              <ArrowUpRight size={16} />
-            </button>
-          ))}
-        </div>
-      </SettingsSection>
-      {target && (
-        <MemorySheet
-          key={target.name}
-          open
-          profile={target.name}
-          label={getBotVisual(target).label}
-          onClose={() => setMemory("")}
-          peers={profiles
-            .filter((p) => p.name !== target.name)
-            .map((p) => p.name)}
-        />
-      )}
-    </>
   );
 }

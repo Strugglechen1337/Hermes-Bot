@@ -161,7 +161,13 @@ describe("sending like a messenger", () => {
       if (p.execution_generation !== 9) throw new Error("stale_generation");
       return {};
     });
-    fireEvent.click(screen.getAllByLabelText("Antwort stoppen")[0]);
+    // One line says what the bot does, and there is one stop button: also while the next message is being typed.
+    expect(screen.getAllByText(/schreibt…/)).toHaveLength(1);
+    expect(screen.getAllByLabelText("Antwort stoppen")).toHaveLength(1);
+    fireEvent.change(document.querySelector("textarea.composer-input")!, { target: { value: "Und noch" } });
+    expect(screen.getAllByLabelText("Antwort stoppen")).toHaveLength(1);
+    expect(screen.getByLabelText("Nachricht senden")).toBeEnabled();
+    fireEvent.click(screen.getByLabelText("Antwort stoppen"));
     await until(() => expect(screen.queryAllByLabelText("Antwort stoppen")).toHaveLength(0));
     expect(ws.of("session.interrupt").map((p) => p.execution_generation)).toEqual([4, 9]);
   });

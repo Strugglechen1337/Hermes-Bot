@@ -7,6 +7,7 @@ describe("live activity", () => {
     expect(toolActivityLabel("browser_exec")).toBe("bedient den Browser…");
     expect(toolActivityLabel("message_agent")).toBe("fragt Teamkollegen…");
     expect(toolActivityLabel("web_search")).toBe("sucht im Web…");
+    expect(toolActivityLabel("read_file")).toBe("liest Dateien…");
     expect(toolActivityLabel("irgendwas")).toBe("arbeitet…");
   });
   it("offers different one-tap actions for photos and files", () => {
