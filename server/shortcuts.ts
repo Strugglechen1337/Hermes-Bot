@@ -7,6 +7,7 @@ import path from "node:path";
 import type { ServerConfig } from "./config.js";
 import { getPushDataDir, isBotPrivateOnServer, verifyHermesSession } from "./push.js";
 import { isSameOriginRequest } from "./security.js";
+import { shareTargets } from "./share.js";
 
 /**
  * iOS Shortcuts / Siri Integration (`/api/pocket/shortcut`):
@@ -67,7 +68,7 @@ function sendJson(res: ServerResponse, status: number, payload: Record<string, u
   res.end(JSON.stringify(payload));
 }
 
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+export async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
@@ -84,7 +85,7 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   return parsed as Record<string, unknown>;
 }
 
-function resolveHermesBinary(): string {
+export function resolveHermesBinary(): string {
   const candidates = [
     process.env.HERMES_BIN?.trim(),
     path.join(os.homedir(), ".local", "bin", "hermes"),
@@ -156,6 +157,7 @@ export async function handlePocketShortcutRoute(
       ok: true,
       token: getOrCreateShortcutToken(),
       endpoint: "/api/pocket/shortcut",
+      bots: shareTargets().map((t) => t.name),
     });
     return true;
   }

@@ -121,6 +121,7 @@ import { startFreshSessionsForAll } from "./lib/freshSessions";
 import { fetchSelfCheck, type SelfCheckItem } from "./lib/hermesApi";
 import { SettingsSection } from "./components/SettingsSection";
 import { MainTabbar } from "./components/MainTabbar";
+import { ShareGuide } from "./components/ShareGuide";
 import { UiGroup, UiRow, UiRowExtra } from "./components/UiList";
 import { CHAT_BG_ID } from "./components/ChatBackground";
 import { useGroupAvatars } from "./lib/groupAvatars";
@@ -298,7 +299,9 @@ export const App: React.FC = () => {
   const [backupInfo, setBackupInfo] = useState<BackupStatusDto | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [showAiProviders, setShowAiProviders] = useState(false);
-  const [shortcutConfig, setShortcutConfig] = useState<{ token: string; endpoint: string } | null>(null);
+  const [shortcutConfig, setShortcutConfig] = useState<{ token: string; endpoint: string; bots: string[] } | null>(
+    null
+  );
   const [shortcutCopied, setShortcutCopied] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -3030,7 +3033,7 @@ export const App: React.FC = () => {
         </SettingsSection>
           <UiRow
             icon={<Sparkles size={18} />}
-            label="iOS Kurzbefehle & Siri"
+            label="Teilen, Kurzbefehle & Siri"
             value={shortcutConfig ? "Verbergen" : "Einrichten"}
             onClick={() => {
               if (shortcutConfig) {
@@ -3043,6 +3046,7 @@ export const App: React.FC = () => {
           {shortcutConfig && (
             <UiRowExtra>
               <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: "0.76rem" }}>
+                <ShareGuide token={shortcutConfig.token} bots={shortcutConfig.bots} />
                 <div style={{ color: "var(--text-muted)" }}>
                   POST-URL: <code>{`${window.location.origin}${shortcutConfig.endpoint}`}</code>
                 </div>

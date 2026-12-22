@@ -32,6 +32,7 @@ import { handlePocketPagesRoute } from "./pages.js";
 import { handleBoard } from "./taskBoard.js";
 import { handlePocketPreferencesRoute } from "./preferences.js";
 import { handlePocketReactionsRoute } from "./reactions.js";
+import { handlePocketShareRoute } from "./share.js";
 import { handlePocketShortcutRoute } from "./shortcuts.js";
 import { handlePocketTranscribeRoute } from "./transcribe.js";
 import { handlePocketUpdateRoute } from "./updater.js";
@@ -853,6 +854,10 @@ export async function handleHermesHttpProxy(
 
   if (pathname.startsWith("/api/pocket/checklists/")) {
     return handlePocketChecklistsRoute(req, res, config, pathname);
+  }
+
+  if (pathname === "/api/pocket/share") {
+    return handlePocketShareRoute(req, res);
   }
 
   if (

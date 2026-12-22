@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.70.3**
+Current Status: **v4.71.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.71.0** Sharing from other apps: `POST /api/pocket/share` (`server/share.ts`, Shortcut Bearer token) takes `{bot, note, text}`, accepts the shown bot name, answers 202 in plain text and runs `hermes chat -Q --query-file - --resume <main chat>` in a per-bot queue. It retries only when Hermes refused before sending (`hermes-refusal-reason:`), and a push reports failures. Private bots answer like unknown ones. The guide is `ShareGuide.tsx` in the account sheet. A BFF restart drops waiting shares.
 
 - **v4.70.3** Women in profile pictures are always slim, and faces vary more: `randomLooks()` also deals nose, lips, brows and one distinctive feature, and the prompt demands a clearly different person.
 
@@ -138,6 +140,7 @@ Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `f
   - `server/preferences.ts` — Multi-device sync for `hiddenProfiles`, hashed `vaultPinHash`, and per-bot `quickPrompts`.
   - `server/checklists.ts` — Persisted interactive checklists (`/api/pocket/checklists/:id`).
   - `server/shortcuts.ts` — Dedicated Bearer-token iOS Siri Shortcuts endpoint (`/api/pocket/shortcut`, private bots hard-blocked).
+  - `server/share.ts` — Share-sheet endpoint (`POST /api/pocket/share`, same token): queues content per bot into its normal chat through the Hermes CLI, answers 202 at once in plain text.
   - `server/updater.ts` — GitHub Releases version check (`/api/pocket/update-check`).
 - **Install & Update Scripts:** `scripts/install.sh` (1-line installer with systemd auto-start & Tailscale guide) and `scripts/update.sh` (safe zero-data-loss updater).
 

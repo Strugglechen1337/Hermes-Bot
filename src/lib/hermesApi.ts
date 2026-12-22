@@ -933,9 +933,11 @@ export async function saveChecklist(
   return data.checklist;
 }
 
-export async function fetchShortcutConfig(): Promise<{ token: string; endpoint: string }> {
-  const data = await requestJson<{ token: string; endpoint: string }>("/api/pocket/shortcut/config");
-  return { token: data.token, endpoint: data.endpoint };
+export async function fetchShortcutConfig(): Promise<{ token: string; endpoint: string; bots: string[] }> {
+  const data = await requestJson<{ token: string; endpoint: string; bots?: string[] }>(
+    "/api/pocket/shortcut/config"
+  );
+  return { token: data.token, endpoint: data.endpoint, bots: data.bots ?? [] };
 }
 
 export async function rotateShortcutTokenApi(): Promise<{ token: string }> {

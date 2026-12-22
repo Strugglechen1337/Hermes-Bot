@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.71.0 (Claude, 22.12.2026)
+
+**Aus Instagram & Co. an einen Bot teilen** (Wunsch des Nutzers). Ein iOS-Kurzbefehl im Teilen-Menü schickt Link und optionalen Satz an `POST /api/pocket/share` (`server/share.ts`, gleicher Schlüssel wie der Siri-Kurzbefehl). Der Text landet im normalen Chat des Bots, die Anfrage ist sofort fertig (202, Klartext), die Antwort meldet der vorhandene Push-Watcher. Je Bot eine Warteschlange (höchstens 10). Neuer Versuch nur, wenn Hermes vor dem Senden ablehnt (`hermes-refusal-reason:`), sonst nie, damit nichts doppelt ankommt; Fehler kommen als Push. Private Bots antworten wie unbekannte. Anleitung: `ShareGuide.tsx` unter Konto → „Teilen, Kurzbefehle & Siri“. **Geprüft:** Tests, Oberfläche mit Beispieldaten (466×678, 375×812), Aufruf auf dem Server mit leerem Text (bricht vor dem Senden ab). **Nicht geprüft:** echter Kurzbefehl auf dem iPhone, echte Zustellung an einen Bot. **Grenzen:** Der Bot bekommt nur den Link, nicht das Video; ein Neustart des Dienstes verwirft Wartendes.
+
 ## Nachtrag v4.70.3 (Claude, 22.12.2026)
 
 **Frauen auf Profilbildern sind immer schlank, und die Gesichter unterscheiden sich stärker** (Wunsch des Nutzers). `randomLooks()` würfelt zusätzlich Nase, Lippen, Augenbrauen und ein besonderes Merkmal; der Auftrag verlangt ausdrücklich eine klar andere Person. Eingetipptes hat weiter Vorrang. **Geprüft:** Tests. **Nicht geprüft:** echte Bilder.
