@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.74.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.75.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,7 @@
   </p>
 </div>
 
-## Neu in 4.62.0 – 4.74.0
+## Neu in 4.62.0 – 4.75.0
 
 - **Chats laufen wie ein Messenger (`4.62.0`):** Deine Nachricht erscheint sofort und bleibt an ihrem Platz, mehrere schnelle Nachrichten behalten ihre Reihenfolge, offline Geschriebenes geht raus, sobald die Verbindung zurück ist, eine verlorene Bestätigung führt nicht mehr zu doppeltem Senden, und eine Antwort läuft nach einem Verbindungsabbruch ohne Lücke weiter. Tippen bleibt auch in langen Chats flüssig. Das gilt auch für Gruppen.
 - **Ruhigere Oberfläche (`4.63.0`):** Statt zehn gibt es in den Konto-Einstellungen noch sechs aufklappbare Zeilen in klaren Gruppen. Der Feed beginnt mit einer Zeile Kategorien; Wünsche und „Neu füllen“ liegen hinter einem Knopf. Routinen zeigen zuerst die Liste. Im Chat sagt eine einzige, immer gleich hohe Zeile, was der Bot gerade tut, und es gibt nur noch einen Stopp-Knopf.
@@ -41,6 +41,7 @@
 - **Eigener Bildstil (4.72.0):** Beim Stil „Eigener“ zählt nur deine Beschreibung, bei Profilbild, Gruppenbild und Hintergrund.
 - **Favoriten räumen sich selbst auf (4.73.0):** Hinweise wie Pakete, Termine und Mails verschwinden zwei Tage nach dem Herz von selbst aus den Favoriten und gelten nicht als Wunsch nach mehr davon. Tipps und Ideen bleiben, bis du sie entfernst.
 - **Vorbei heißt weg (4.74.0):** Steht auf einer Feed-Karte ein Termin oder eine Frist, verschwindet sie nach dem letzten Tag von selbst, auch aus den Favoriten. Karten ohne Datum bleiben.
+- **Weniger Wiederholungen (4.75.0):** Ein Tipp, der einer Karte der letzten 7 Tage sehr ähnelt, kommt nicht noch einmal unter neuem Titel. Hinweise, Termine und Mails kommen immer an.
 
 ## Neu in 4.61.0
 

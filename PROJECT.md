@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.74.0**
+Current Status: **v4.75.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.75.0** `publishFeedItem()` turns down a tip whose title is nearly the same as a tip of the last 7 days (`isSameTopic()`, error `repeated_topic`), whatever became of the first one. The bot gets `skipped: true` with a reason. `alert`, `calendar` and `mail` are never held back.
 
 - **v4.74.0** Feed cards leave by themselves after the last day they are about, also favourites and cards left in. `server/feedExpiry.ts` reads that day from badge, title and box, plus "bis <date>" in the text; without a clear date a card stays. Undecided `alert` and `mail` cards never expire by date. Favourite notices with a later date stay until then.
 

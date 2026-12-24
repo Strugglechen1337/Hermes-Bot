@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.75.0 (Claude, 24.12.2026)
+
+**Keine Wiederholungen unter neuem Titel** (Wunsch des Nutzers). `publishFeedItem()` lehnt einen Tipp ab, dessen Titel einem Tipp der letzten 7 Tage sehr ähnelt (`isSameTopic()`: mindestens zwei gemeinsame Wörter und 75 % des kürzeren Titels), egal was aus der ersten Karte wurde. Der Bot bekommt `skipped: true` mit Begründung und kann ein anderes Thema wählen. Hinweise, Termine und Mails werden nie gesperrt. **Geprüft:** Tests; an 36 echten Tipps hätte die Regel 6 abgefangen, alle zu Recht. **Grenzen:** Verglichen werden nur Titel, ganz andere Worte für dasselbe Thema rutschen durch; eine Erinnerung am Tag selbst zu einem schon gezeigten Ausflug kommt nicht mehr.
+
 ## Nachtrag v4.74.0 (Claude, 24.12.2026)
 
 **Feed-Karten verschwinden nach ihrem Termin** (Wunsch des Nutzers), egal ob Favorit, „Drin gelassen“ oder unentschieden. Die Karten haben kein Datumsfeld; `server/feedExpiry.ts` liest den letzten Tag aus Badge, Titel und Kasten („SO · 27. DEZ“, „2.–10. JAN“, „BIS 4. JAN“, „HEUTE“, „SA + SO“) sowie „bis <Datum>“ im Text. „Ab/seit/startet“ zählt nicht als Ende, ohne Jahr gilt das nächstliegende. Im Zweifel bleibt die Karte. Unentschiedene Hinweise und Mails laufen nie nach Datum ab (Sicherheitswarnungen!), favorisierte bleiben mindestens zwei Tage und bis zu ihrem Datum. „Heute“ ohne Datum gilt nicht für Ideen. Weggewischte Karten bleiben für die Doppelt-Prüfung in der Datei. Der Auftrag zum Füllen bittet die Bots um das Datum im Badge; die Bot-Anleitungen auf dem Server sind unverändert. **Geprüft:** Tests und Erkennung an allen echten Karten.

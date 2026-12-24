@@ -231,6 +231,31 @@ describe("feed store", () => {
     expect(isUnwantedTitle("Lokale Konzerte", ["Weniger: Lokal", "Lokale Konzerte"])).toBe(false);
   });
 
+  it("does not take the same tip twice within a week, but never holds back a notice", () => {
+    const now = Date.now();
+    const day = 24 * 3600_000;
+    for (const verdict of ["none", "like", "keep", "remove"] as const) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-"));
+      dirs.push(dir);
+      const first = publishFeedItem({ category: "idea", title: "Zum Jahreswechsel Zählerstände festhalten", body: "x" }, dir, now);
+      if (!first.ok) throw new Error(first.error);
+      const store = loadFeedStore(dir);
+      applyFeedVerdict(store, first.item.id, verdict);
+      saveFeedStore(store, dir);
+      const again = { title: "Zählerstände am Jahreswechsel sauber festhalten", body: "x" };
+      expect(publishFeedItem({ ...again, category: "local" }, dir, now + day)).toEqual({ ok: false, error: "repeated_topic" });
+      expect(publishFeedItem({ ...again, category: "alert" }, dir, now + day).ok).toBe(true);
+      expect(publishFeedItem({ category: "idea", title: "Vorsätze zum Jahreswechsel notieren", body: "x" }, dir, now + day).ok).toBe(true);
+      expect(publishFeedItem({ ...again, category: "idea" }, dir, now + 8 * day).ok).toBe(true);
+    }
+    // Parcel after parcel, and a tip that only resembles a notice.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-"));
+    dirs.push(dir);
+    expect(publishFeedItem({ category: "alert", title: "Zwei Pakete für heute angekündigt", body: "x" }, dir, now).ok).toBe(true);
+    expect(publishFeedItem({ category: "alert", title: "Drei Pakete für heute angekündigt", body: "x" }, dir, now + day).ok).toBe(true);
+    expect(publishFeedItem({ category: "idea", title: "Pakete angekündigt: Ablageort festlegen", body: "x" }, dir, now + day).ok).toBe(true);
+  });
+
   it("never lets unwanted topics push out wishes", () => {
     const less = Array.from({ length: 30 }, (_, n) => `Weniger: Thema ${n}`);
     const capped = capPreferences([...less, "Garten", "Konzerte"]);
@@ -273,6 +298,11 @@ describe("feed store", () => {
       );
       expect(again).toMatchObject({ status: 200, data: { ok: true, skipped: true } });
       expect((await call("GET")).data.items).toEqual([]);
+
+      const token = { "X-Pocket-Push-Token": fs.readFileSync(path.join(dir, "bot-push-token"), "utf8").trim() };
+      expect((await call("POST", { category: "idea", title: "Garten winterfest machen", body: "x" }, token)).data).not.toHaveProperty("skipped");
+      expect(await call("POST", { category: "idea", title: "Den Garten jetzt winterfest machen", body: "x" }, token)).toMatchObject({ status: 200, data: { skipped: true } });
+      expect((await call("GET")).data.items).toHaveLength(1);
     } finally {
       vi.unstubAllEnvs();
       await new Promise((done) => server.close(done));

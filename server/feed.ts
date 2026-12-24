@@ -98,6 +98,11 @@ export function capPreferences(preferences: string[]): string[] {
   return preferences.filter((p) => (LESS_RE.test(p) ? ++unwanted : ++wishes) <= MAX_PREFERENCES);
 }
 
+const SKIP_REASONS: Record<string, string | undefined> = {
+  unwanted_topic: "Dieses Thema möchte der Nutzer nicht mehr sehen. Bitte ein anderes wählen.",
+  repeated_topic: "Dieses Thema gab es in den letzten 7 Tagen schon. Bitte ein anderes wählen, nicht nur den Titel ändern.",
+};
+
 export type FeedVerdict = "like" | "less" | "keep" | "none" | "remove";
 const VERDICTS = new Set<FeedVerdict>(["like", "less", "keep", "none", "remove"]);
 
@@ -129,18 +134,18 @@ const FILLER_WORDS = new Set(
 const topicWords = (title: string) =>
   new Set(normalizeTitleKey(title).split(" ").filter((w) => w.length > 3 && !FILLER_WORDS.has(w)));
 
+/** True when two titles are nearly the same: at least two words in common and most of the shorter one. */
+export function isSameTopic(a: string, b: string): boolean {
+  if (normalizeTitleKey(a) === normalizeTitleKey(b)) return true;
+  const words = topicWords(a);
+  const other = topicWords(b);
+  const shared = [...other].filter((w) => words.has(w)).length;
+  return shared >= 2 && shared / Math.min(words.size, other.size) >= 0.75;
+}
+
 /** True when the title is nearly the same as a topic that was swiped away for good. */
 export function isUnwantedTitle(title: string, preferences: string[]): boolean {
-  const key = normalizeTitleKey(title);
-  const words = topicWords(title);
-  return preferences.some((p) => {
-    if (!LESS_RE.test(p)) return false;
-    const topic = p.replace(LESS_RE, "");
-    if (normalizeTitleKey(topic) === key) return true;
-    const other = topicWords(topic);
-    const shared = [...other].filter((w) => words.has(w)).length;
-    return shared >= 2 && shared / Math.min(words.size, other.size) >= 0.75;
-  });
+  return preferences.some((p) => LESS_RE.test(p) && isSameTopic(title, p.replace(LESS_RE, "")));
 }
 
 let feedRefreshRunning = false;
@@ -363,6 +368,13 @@ export function publishFeedItem(
   if (!ALWAYS_WANTED.has(category) && isUnwantedTitle(title, store.preferences)) {
     return { ok: false, error: "unwanted_topic" };
   }
+  // Bots like to bring the same tip again under a new title, whatever became of the first one.
+  if (
+    !ALWAYS_WANTED.has(category) &&
+    store.items.some((it) => !ALWAYS_WANTED.has(it.category) && nowMs - it.createdAt < RETENTION_MS && isSameTopic(title, it.title))
+  ) {
+    return { ok: false, error: "repeated_topic" };
+  }
 
   const item: FeedItem = {
     id: `feed-${nowMs.toString(36)}-${crypto.randomBytes(4).toString("hex")}`,
@@ -464,9 +476,10 @@ export async function handlePocketFeedRoute(
     try {
       const body = await readJsonBody(req);
       const result = publishFeedItem(body);
-      if (!result.ok && result.error === "unwanted_topic") {
+      const skipReason = result.ok ? undefined : SKIP_REASONS[result.error];
+      if (skipReason) {
         // Not an error for the bot: it reads the answer and picks another topic.
-        sendJson(res, 200, { ok: true, skipped: true, reason: "Dieses Thema möchte der Nutzer nicht mehr sehen. Bitte ein anderes wählen." });
+        sendJson(res, 200, { ok: true, skipped: true, reason: skipReason });
         return true;
       }
       if (!result.ok) {
