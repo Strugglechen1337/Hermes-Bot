@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.73.0**
+Current Status: **v4.74.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.74.0** Feed cards leave by themselves after the last day they are about, also favourites and cards left in. `server/feedExpiry.ts` reads that day from badge, title and box, plus "bis <date>" in the text; without a clear date a card stays. Undecided `alert` and `mail` cards never expire by date. Favourite notices with a later date stay until then.
 
 - **v4.73.0** Favourite Feed notices (`alert`, `calendar`, `mail`) leave the favourites two days after the swipe (`likedAt`, older cards: `createdAt`); `loadFeedStore()` drops them. They no longer count as taste either (`likedTopics()`). Favourite tips and ideas still stay until the user removes them.
 

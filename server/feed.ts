@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { ServerConfig } from "./config.js";
+import { isFeedItemOver } from "./feedExpiry.js";
 import {
   dispatchPushNotification,
   getPushDataDir,
@@ -70,8 +71,6 @@ const VALID_CATEGORIES = new Set<FeedCategory>([
 const SAFE_BOT_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const MAX_FEED_ITEMS = 60;
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-/** A favourite notice (parcel, appointment, mail) is out of date soon and leaves by itself. */
-const LIKED_NOTICE_MS = 2 * 24 * 60 * 60 * 1000;
 const DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_PREFERENCES = 20;
 const LESS_RE = /^weniger:\s*/i;
@@ -85,10 +84,6 @@ function setLiked(item: FeedItem, liked: boolean, nowMs = Date.now()): void {
   if (!liked) delete item.likedAt;
   else if (!item.liked) item.likedAt = nowMs;
   item.liked = liked;
-}
-
-function isExpiredFavourite(item: FeedItem, nowMs: number): boolean {
-  return Boolean(item.liked) && ALWAYS_WANTED.has(item.category) && nowMs - (item.likedAt ?? item.createdAt) >= LIKED_NOTICE_MS;
 }
 
 /** Favourites that say something about taste. Liking a parcel notice does not ask for more parcels. */
@@ -112,7 +107,7 @@ function lessPreference(title: string): string {
 
 /**
  * Every verdict sets the card's whole state, so the same call also undoes an earlier one.
- * like = favourite (notices only for two days), less = away and avoid the topic, keep = leave it in, none = undecided again,
+ * like = favourite (until its date has passed, see feedExpiry.ts), less = away and avoid the topic, keep = leave it in, none = undecided again,
  * remove = away without any conclusion.
  */
 export function applyFeedVerdict(store: FeedStoreFile, id: string, verdict: FeedVerdict): FeedItem | null {
@@ -203,6 +198,8 @@ function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
     "(Wünsche, Favoriten, bereits vorhandene Karten – KEINE thematischen oder örtlichen Duplikate unter anderem Titel!). " +
     "Favorisierte Hinweise, Termine und Mails sind nur gemerkt, kein Wunsch nach mehr davon. " +
     "Veröffentliche NIEMALS triviale 'nichts los'-Meldungen (z. B. dass am Wochenende/Samstag/Sonntag keine Arbeitstermine anstehen). " +
+    "Hat eine Karte einen Termin oder eine Frist, nenne den letzten Tag als Datum im `--badge` " +
+    "(z. B. „SO · 27. DEZ“ oder „BIS 4. JAN“): Danach verschwindet sie von selbst. " +
     "Nutze vorhandene Bot-Stände (News, Kalender für echte Termine/Überschneidungen, Übergaben) sowie aktuelle " +
     "Wochenend-/Lokal-Tipps für die Umgebung und proaktive Vorschläge mit konkretem `--action` & `--prompt`, " +
     `und veröffentliche jede Karte einzeln mit \`${publishFeedBin}\`.` +
@@ -279,7 +276,7 @@ function normalizeTitleKey(title: string): string {
 export function loadFeedStore(dataDir = getPushDataDir(), nowMs = Date.now()): FeedStoreFile {
   try {
     const raw = JSON.parse(fs.readFileSync(feedFilePath(dataDir), "utf8")) as Partial<FeedStoreFile>;
-    const items = (Array.isArray(raw.items) ? raw.items : []).filter((it) => !isExpiredFavourite(it, nowMs));
+    const items = (Array.isArray(raw.items) ? raw.items : []).filter((it) => !isFeedItemOver(it, nowMs));
     const preferences = Array.isArray(raw.preferences)
       ? capPreferences(raw.preferences.filter((p): p is string => typeof p === "string" && p.trim().length > 0))
       : [];
@@ -352,7 +349,7 @@ export function publishFeedItem(
     }
   }
 
-  const store = loadFeedStore(dataDir);
+  const store = loadFeedStore(dataDir, nowMs);
   const titleKey = normalizeTitleKey(title);
   const existing = store.items.find((it) => {
     if (normalizeTitleKey(it.title) !== titleKey) return false;

@@ -78,13 +78,13 @@ describe("feed store", () => {
       expect(dup.item.id).toBe(first.item.id);
     }
 
-    const store = loadFeedStore(dir);
+    const store = loadFeedStore(dir, now);
     expect(store.items).toHaveLength(1);
     store.preferences.push("Wochenendtipps");
     store.items[0].liked = true;
     saveFeedStore(store, dir);
 
-    const reloaded = loadFeedStore(dir);
+    const reloaded = loadFeedStore(dir, now);
     expect(reloaded.preferences).toEqual(["Wochenendtipps"]);
     expect(reloaded.items[0].liked).toBe(true);
   });

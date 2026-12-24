@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.73.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.74.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,7 @@
   </p>
 </div>
 
-## What's new in 4.62.0 – 4.73.0
+## What's new in 4.62.0 – 4.74.0
 
 - **Chats run like a messenger (`4.62.0`):** Your message appears at once and stays in place, several quick messages keep their order, messages written offline are sent once the connection is back, a lost confirmation no longer leads to a double send, and an answer continues without gaps after a dropped connection. Typing stays fluid in long chats. The same goes for groups.
 - **Calmer interface (`4.63.0`):** Account settings are down from ten entries to six unfolding rows in clear groups. The Feed starts with one row of categories, with wishes and refilling behind one button. Routines show the list first. In a chat, one line of constant height says what the bot is doing, and there is one stop button.
@@ -40,6 +40,7 @@
 - **Share to a bot (4.71.0):** An iOS Shortcut in the share sheet sends a link from Instagram, YouTube, Safari and others into a bot's normal chat, with an optional note. The Shortcut finishes at once, and the answer arrives as a push.
 - **Own picture style (4.72.0):** With the style “Eigener”, only your own description counts, for profile, group and background pictures.
 - **Favourites tidy themselves up (4.73.0):** Notices such as parcels, appointments and mail leave the favourites two days after the heart and do not count as a wish for more of them. Tips and ideas stay until you remove them.
+- **Over means gone (4.74.0):** A Feed card that names an event or a deadline leaves by itself after its last day, favourites included. Cards without a date stay.
 
 ## What's new in 4.61.0
 
