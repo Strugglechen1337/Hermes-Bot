@@ -44,6 +44,8 @@ export interface FeedItem {
   discussPrompt?: string;
   sourceUrl?: string;
   liked?: boolean;
+  /** When it became a favourite; cards from before 4.73.0 have none. */
+  likedAt?: number;
   dismissed?: boolean;
   /** Swiped past with "Drin lassen": stays readable until it expires, says nothing about taste. */
   kept?: boolean;
@@ -68,6 +70,8 @@ const VALID_CATEGORIES = new Set<FeedCategory>([
 const SAFE_BOT_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const MAX_FEED_ITEMS = 60;
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** A favourite notice (parcel, appointment, mail) is out of date soon and leaves by itself. */
+const LIKED_NOTICE_MS = 2 * 24 * 60 * 60 * 1000;
 const DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_PREFERENCES = 20;
 const LESS_RE = /^weniger:\s*/i;
@@ -76,6 +80,21 @@ const LESS_RE = /^weniger:\s*/i;
  * and new ones always get through. Missing one would hurt more than seeing it.
  */
 const ALWAYS_WANTED = new Set<FeedCategory>(["alert", "calendar", "mail"]);
+
+function setLiked(item: FeedItem, liked: boolean, nowMs = Date.now()): void {
+  if (!liked) delete item.likedAt;
+  else if (!item.liked) item.likedAt = nowMs;
+  item.liked = liked;
+}
+
+function isExpiredFavourite(item: FeedItem, nowMs: number): boolean {
+  return Boolean(item.liked) && ALWAYS_WANTED.has(item.category) && nowMs - (item.likedAt ?? item.createdAt) >= LIKED_NOTICE_MS;
+}
+
+/** Favourites that say something about taste. Liking a parcel notice does not ask for more parcels. */
+export function likedTopics(items: FeedItem[]): string[] {
+  return items.filter((it) => it.liked && !ALWAYS_WANTED.has(it.category)).map((it) => it.title);
+}
 
 /** Wishes and unwanted topics are capped separately, so many swipes to the left never push out a wish. */
 export function capPreferences(preferences: string[]): string[] {
@@ -93,13 +112,13 @@ function lessPreference(title: string): string {
 
 /**
  * Every verdict sets the card's whole state, so the same call also undoes an earlier one.
- * like = favourite, less = away and avoid the topic, keep = leave it in, none = undecided again,
+ * like = favourite (notices only for two days), less = away and avoid the topic, keep = leave it in, none = undecided again,
  * remove = away without any conclusion.
  */
 export function applyFeedVerdict(store: FeedStoreFile, id: string, verdict: FeedVerdict): FeedItem | null {
   const item = store.items.find((it) => it.id === id);
   if (!item) return null;
-  item.liked = verdict === "like";
+  setLiked(item, verdict === "like");
   item.kept = verdict === "keep";
   item.dismissed = verdict === "less" || verdict === "remove";
   const less = lessPreference(item.title);
@@ -165,7 +184,7 @@ function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
     .filter((p) => LESS_RE.test(p))
     .map((p) => p.replace(LESS_RE, "").trim())
     .filter(Boolean);
-  const likedTitles = store.items.filter((it) => it.liked).slice(0, 8).map((it) => `„${it.title}“`);
+  const likedTitles = likedTopics(store.items).slice(0, 8).map((title) => `„${title}“`);
   const wishNote =
     (morePrefs.length > 0
       ? ` Berücksichtige besonders diese Nutzer-Wünsche: ${morePrefs.join(", ")}.`
@@ -182,6 +201,7 @@ function triggerSilentFeedRefresh(dataDir = getPushDataDir()): boolean {
     "Kuratiere sparsam 3 bis 5 wirklich nützliche, abwechslungsreiche Karten für den persönlichen Feed " +
     `(komplett still im Hintergrund, kein Push). Lies kurz \`${feedJsonPath}\` ` +
     "(Wünsche, Favoriten, bereits vorhandene Karten – KEINE thematischen oder örtlichen Duplikate unter anderem Titel!). " +
+    "Favorisierte Hinweise, Termine und Mails sind nur gemerkt, kein Wunsch nach mehr davon. " +
     "Veröffentliche NIEMALS triviale 'nichts los'-Meldungen (z. B. dass am Wochenende/Samstag/Sonntag keine Arbeitstermine anstehen). " +
     "Nutze vorhandene Bot-Stände (News, Kalender für echte Termine/Überschneidungen, Übergaben) sowie aktuelle " +
     "Wochenend-/Lokal-Tipps für die Umgebung und proaktive Vorschläge mit konkretem `--action` & `--prompt`, " +
@@ -256,10 +276,10 @@ function normalizeTitleKey(title: string): string {
     .trim();
 }
 
-export function loadFeedStore(dataDir = getPushDataDir()): FeedStoreFile {
+export function loadFeedStore(dataDir = getPushDataDir(), nowMs = Date.now()): FeedStoreFile {
   try {
     const raw = JSON.parse(fs.readFileSync(feedFilePath(dataDir), "utf8")) as Partial<FeedStoreFile>;
-    const items = Array.isArray(raw.items) ? raw.items : [];
+    const items = (Array.isArray(raw.items) ? raw.items : []).filter((it) => !isExpiredFavourite(it, nowMs));
     const preferences = Array.isArray(raw.preferences)
       ? capPreferences(raw.preferences.filter((p): p is string => typeof p === "string" && p.trim().length > 0))
       : [];
@@ -554,7 +574,7 @@ export async function handlePocketFeedRoute(
         sendJson(res, 404, { error: "not_found" });
         return true;
       }
-      if (typeof body.liked === "boolean") item.liked = body.liked;
+      if (typeof body.liked === "boolean") setLiked(item, body.liked);
       if (typeof body.dismissed === "boolean") item.dismissed = body.dismissed;
       saveFeedStore(store);
       sendJson(res, 200, { ok: true, item });

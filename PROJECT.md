@@ -1,9 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.72.0**
+Current Status: **v4.73.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
+
+- **v4.73.0** Favourite Feed notices (`alert`, `calendar`, `mail`) leave the favourites two days after the swipe (`likedAt`, older cards: `createdAt`); `loadFeedStore()` drops them. They no longer count as taste either (`likedTopics()`). Favourite tips and ideas still stay until the user removes them.
 
 - **v4.72.0** New picture style `own` ("Eigener") for all three picture kinds: `buildImagePrompt()` passes on only the typed text (required, up to 500 characters) without style, random look or variation; the one addition is that people in swimwear are clearly adults.
 

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyFeedVerdict, capPreferences, handlePocketFeedRoute, isUnwantedTitle, loadFeedStore, publishFeedItem, saveFeedStore } from "./feed.js";
+import { applyFeedVerdict, capPreferences, handlePocketFeedRoute, isUnwantedTitle, likedTopics, loadFeedStore, publishFeedItem, saveFeedStore } from "./feed.js";
 
 vi.mock("./push.js", async (original) => ({ ...(await original<object>()), verifyHermesSession: async () => true }));
 
@@ -185,6 +185,37 @@ describe("feed store", () => {
     applyFeedVerdict(store, id, "less");
     expect(store.items[0].dismissed).toBe(true);
     expect(store.preferences).toEqual(["Garten im Winter"]);
+  });
+
+  it("lets favourite notices leave after two days, but keeps favourite tips", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-feed-"));
+    dirs.push(dir);
+    const day = 24 * 3600_000;
+    const now = Date.now();
+    const cards = ["alert", "calendar", "mail", "idea", "local", "weekend", "deal"].map((category, n) => ({
+      id: category, title: `Karte ${n}`, body: "x", category, bot: "koch", createdAt: now - 3 * day,
+    }));
+    const store = { items: cards as never[], preferences: [], lastVisitedAt: 0 } as Parameters<typeof saveFeedStore>[0];
+    for (const c of cards) applyFeedVerdict(store, c.id, "like");
+    saveFeedStore(store, dir);
+    const ids = (at: number) => loadFeedStore(dir, at).items.map((it) => it.id).sort();
+
+    // The two days count from the swipe, so an older card does not vanish at once and can be undone.
+    expect(ids(now + day)).toHaveLength(7);
+    expect(ids(now + 2 * day + 60_000)).toEqual(["deal", "idea", "local", "weekend"]);
+    expect(likedTopics(store.items)).toEqual(["Karte 3", "Karte 4", "Karte 5", "Karte 6"]);
+
+    // Liking it again does not extend the time; favourites from older versions count from their own date.
+    const since = store.items[0].likedAt;
+    applyFeedVerdict(store, "alert", "like");
+    expect(store.items[0].likedAt).toBe(since);
+    delete store.items[0].likedAt;
+    applyFeedVerdict(store, "calendar", "none");
+    expect(store.items[1].likedAt).toBeUndefined();
+    saveFeedStore({ ...store, items: [{ ...store.items[0], createdAt: now - 1 * day }, { ...store.items[1], createdAt: now - 3 * day }] }, dir);
+    expect(ids(now)).toEqual(["alert", "calendar"]);
+    // An undecided notice is not touched: nobody has seen it yet.
+    expect(ids(now + day + 60_000)).toEqual(["calendar"]);
   });
 
   it("does not take a topic back in that was swiped away, but always lets appointments and warnings through", () => {

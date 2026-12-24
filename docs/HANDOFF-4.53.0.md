@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.73.0 (Claude, 24.12.2026)
+
+**Zeitlich begrenzte Favoriten verschwinden von selbst** (Wunsch des Nutzers: alles nach rechts wischen können, ohne dass alte Paket-Karten liegen bleiben). Hinweise, Termine und Mails (`ALWAYS_WANTED` in `server/feed.ts`) verlassen die Favoriten zwei Tage nach dem Wischen; gezählt wird ab `likedAt`, bei Favoriten aus älteren Versionen ab `createdAt`. `loadFeedStore()` lässt sie weg, beim nächsten Speichern sind sie auch aus der Datei. Sie zählen beim Füllen nicht mehr als Geschmack (`likedTopics()`). Tipps, Ideen, Angebote, Lokales und Wochenende bleiben, bis der Nutzer sie entfernt. Unentschiedene und „Drin gelassene“ Karten laufen wie bisher nach 7 Tagen ab. **Grenze:** Ob ein Paket wirklich angekommen ist, weiß der Feed nicht; es zählt nur die Zeit.
+
 ## Nachtrag v4.72.0 (Claude, 22.12.2026)
 
 **Eigener Bildstil** (Wunsch des Nutzers). Beim Stil „Eigener“ (`own`) zählt nur der eingetippte Text: kein vorgegebener Stil, kein gewürfeltes Aussehen, keine Variation. Der Text ist dann Pflicht und darf 500 Zeichen lang sein. Einziger fester Zusatz: Personen in Badekleidung sind klar erwachsen. Gilt für Profilbild, Gruppenbild und Hintergrund. **Geprüft:** Tests, Oberfläche mit Beispieldaten (466×678, 375×812). **Nicht geprüft:** echte Bilder.
