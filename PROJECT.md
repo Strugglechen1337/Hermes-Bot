@@ -1,10 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.78.1**
+Current Status: **v4.78.2**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
 
+- **v4.78.2** Review fixes for the cards in chat: the same question asked twice shows twice, unanswered questions stop showing after 7 days (login), 48 hours (browser) or 30 minutes (code/approval), and `VERIFY_REQUEST` is found from the stored messages and answered through the normal send path, so it is neither missed nor lost offline.
 - **v4.78.1** A private bot is told so in its own guidance (first rule: nothing goes to other bots), updated at start and whenever the private switch changes.
 - **v4.78.0** One responsible bot per kind of task in the shared guidance ("Wer macht was"), with one hand-over instead of chains; reading stays open to every bot, private bots hand nothing over. `find-login` honours `pocket-login-owners.json` in the Hermes folder (`{"some portal": "calendar-bot"}`): other bots get exit code 5 and the bot to ask. A guard rail, not a security boundary: all bots run as the same system user.
 - **v4.77.1** The calendar bot has its own browser, so its portal logins are not in the shared research browser. `browser-add-own.sh` takes the pinned images from `compose.yaml`, creates the profile folder with mode 700 and stops the bot's helper that is still connected to the old browser. Guidance: only the calendar bot signs in at patient portals. This separates browsers, it is not a sandbox: all bots run as the same system user.

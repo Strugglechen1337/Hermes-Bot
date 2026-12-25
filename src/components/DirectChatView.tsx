@@ -7,7 +7,7 @@ import {ChatActions,type ChatAction as Tile} from "./ChatActions";
 import { ChatBackground } from "./ChatBackground";
 import { BrowserHelpCard } from "./BrowserHelpCard";
 import { SecretCard } from "./SecretCard";
-import { BROWSER_DONE, LOOK_IN_ONE_PASSWORD, ONE_PASSWORD_KEY, findOpenAsk, findOpenBrowserHelp, secretSavedText } from "../lib/secretAsk";
+import { BROWSER_DONE, LOOK_IN_ONE_PASSWORD, ONE_PASSWORD_KEY, findOpenAsk, findOpenBrowserHelp, findOpenVerify, secretSavedText } from "../lib/secretAsk";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -164,7 +164,6 @@ import {
   detectBotSecretForm,
   detectBotVaultRequest,
   detectBotVerifyRequest,
-  type DetectedVerifyRequest,
   extractBotReactions,
   extractChecklists,
   extractInlineChoiceCard,
@@ -440,7 +439,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [pendingClarify, setPendingClarify] = useState<HermesServerRequest | null>(null);
   const [pendingSecret, setPendingSecret] = useState<HermesServerRequest | null>(null);
   const [pendingVaultForm, setPendingVaultForm] = useState<DetectedVaultRequest | null>(null);
-  const [pendingVerify, setPendingVerify] = useState<DetectedVerifyRequest | null>(null);
+  const [dismissedVerify, setDismissedVerify] = useState("");
   const [dismissedHelp, setDismissedHelp] = useState("");
   const [manualSecret, setManualSecret] = useState<{
     open: boolean;
@@ -464,6 +463,18 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   openAskRef.current = openAsk;
   const dismissedAskRef = useRef("");
   const openAskKey = openAsk?.key ?? "";
+  const openVerify = useMemo(() => findOpenVerify(messages), [messages]);
+  // Once the user has answered, the same question in the same words is a new one (e.g. the PIN was wrong).
+  useEffect(() => {
+    if (!openAskKey) dismissedAskRef.current = "";
+  }, [openAskKey]);
+  const [openHelpKey, openVerifyKey] = [openHelp?.key ?? "", openVerify?.key ?? ""];
+  useEffect(() => {
+    if (!openHelpKey) setDismissedHelp("");
+  }, [openHelpKey]);
+  useEffect(() => {
+    if (!openVerifyKey) setDismissedVerify("");
+  }, [openVerifyKey]);
   useEffect(() => {
     const ask = openAskRef.current;
     if (!ask || isStreaming || dismissedAskRef.current === ask.key) return;
@@ -2450,7 +2461,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           const detectedVault = detectBotVaultRequest(finalText);
           const detectedVerify = detectBotVerifyRequest(finalText);
           if (detectedVerify) {
-            setPendingVerify(detectedVerify);
+            // shown from the stored messages, see findOpenVerify
           } else if (detectedVault) {
             setPendingVaultForm(detectedVault);
           } else {
@@ -4175,30 +4186,17 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           />
         )}
 
-        {pendingVerify && (
+        {openVerify && !isStreaming && openVerify.key !== dismissedVerify && (
           <VerifyCard
-            key={`${pendingVerify.kind}:${pendingVerify.prompt}`}
+            key={openVerify.key}
             botLabel={visual.label}
-            request={pendingVerify}
+            request={openVerify}
             onSubmit={(text) => {
-              setPendingVerify(null);
-              const sid = activeSessionRef.current;
-              if (sid && wsState === "connected") {
-                setIsStreaming(true);
-                void hermesWs
-                  .call("prompt.submit", {
-                    session_id: sid,
-                    profile: profile.name,
-                    submission_id: randomClientId("sub"),
-                    text,
-                    ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
-                  })
-                  .catch(() => {
-                    setIsStreaming(false);
-                  });
-              }
+              setDismissedVerify(openVerify.key);
+              // Through the normal send path: offline it waits in the outbox instead of getting lost.
+              void handleSend(text);
             }}
-            onClose={() => setPendingVerify(null)}
+            onClose={() => setDismissedVerify(openVerify.key)}
           />
         )}
         {pendingVaultForm && (

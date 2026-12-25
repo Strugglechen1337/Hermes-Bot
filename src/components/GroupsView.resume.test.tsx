@@ -91,7 +91,7 @@ it("is found again after a restart only while its bots are working", async () =>
 });
 
 it("shows a bot's question for a login in the group and tells that bot when it is saved", async () => {
-  const event = (seq: number, kind: string, actor: object, text: string) => ({ event_id: `e${seq}`, seq, kind, actor, payload: { text }, created_at: 1_700_000_000 + seq });
+  const event = (seq: number, kind: string, actor: object, text: string) => ({ event_id: `e${seq}`, seq, kind, actor, payload: { text }, created_at: Date.now() / 1000 - 60 + seq });
   gateway.events = [
     event(1, "message.user", { kind: "user", id: "u" }, "Schaut ins Cockpit"),
     event(2, "message.member", { kind: "member", id: "mika", profile: "mika", display_name: "Mika" }, "Mir fehlt die PIN.\n[SECRET_REQUEST: COCKPIT_PIN | PIN für das Cockpit]"),
@@ -109,7 +109,7 @@ it("shows a bot's question for a login in the group and tells that bot when it i
 });
 
 it("hands over a bot's browser in the group and tells that bot when the user is done", async () => {
-  const event = (seq: number, kind: string, actor: object, text: string) => ({ event_id: `h${seq}`, seq, kind, actor, payload: { text }, created_at: 1_700_000_000 + seq });
+  const event = (seq: number, kind: string, actor: object, text: string) => ({ event_id: `h${seq}`, seq, kind, actor, payload: { text }, created_at: Date.now() / 1000 - 60 + seq });
   gateway.events = [
     event(1, "message.user", { kind: "user", id: "u" }, "Such einen Termin"),
     event(2, "message.member", { kind: "member", id: "mika", profile: "mika", display_name: "Mika" }, "Hier ist ein Robotertest.\n[BROWSER_HELP: Bitte den Test lösen]"),

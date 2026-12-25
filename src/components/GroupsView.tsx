@@ -65,7 +65,7 @@ import {
 import { hermesWs, UnconfirmedSubmission, type WsConnectionState } from "../lib/hermesWs";
 import { BrowserHelpCard } from "./BrowserHelpCard";
 import { SecretCard } from "./SecretCard";
-import { BROWSER_DONE, LOOK_IN_ONE_PASSWORD, askInText, secretSavedText } from "../lib/secretAsk";
+import { BROWSER_DONE, BROWSER_HELP_HOURS, LOGIN_HOURS, LOOK_IN_ONE_PASSWORD, askInText, isRecentAsk, secretSavedText } from "../lib/secretAsk";
 import { loadGroupDraft, saveGroupDraft } from "../lib/draftStore";
 import {
   extractBotReactions,
@@ -1299,7 +1299,8 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     for (let k = visibleEvents.length - 1; k >= 0; k--) {
       const ev = visibleEvents[k];
       if (ev.kind === "message.user") return null;
-      if (ev.kind === "message.member" && (askInText(eventText(ev)) || detectBotBrowserHelp(eventText(ev)))) return ev.event_id;
+      if (ev.kind === "message.member" && (askInText(eventText(ev)) || detectBotBrowserHelp(eventText(ev))))
+        return isRecentAsk(ev.created_at, askInText(eventText(ev)) ? LOGIN_HOURS : BROWSER_HELP_HOURS) ? ev.event_id : null;
     }
     return null;
   }, [visibleEvents]);

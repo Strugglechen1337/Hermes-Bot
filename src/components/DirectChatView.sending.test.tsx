@@ -314,7 +314,7 @@ describe("sending like a messenger", () => {
 describe("a login the bot asked for while the chat was closed", () => {
   const ASK = "Mir fehlt noch die PIN.\n[SECRET_REQUEST: COCKPIT_PIN | PIN für das Cockpit]";
   const saved: unknown[] = [];
-  const stored = (ask = ASK) => {
+  const stored = (ask = ASK, at = Date.now() / 1000 - 60) => {
     saved.length = 0;
     const base = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => {
@@ -324,7 +324,7 @@ describe("a login the bot asked for while the chat was closed", () => {
         return json({ ok: true, key: "COCKPIT_PIN", sharedWith: ["default"], shareFailed: [] });
       }
       if (url.includes("/messages")) {
-        return json({ messages: [["user", "Alt"], ["assistant", ask]].map(([role, content], i) => ({ id: i + 1, role, content, timestamp: 1_700_000_000 + i })) });
+        return json({ messages: [["user", "Alt"], ["assistant", ask]].map(([role, content], i) => ({ id: i + 1, role, content, timestamp: at + i })) });
       }
       return base(input, init);
     });
@@ -384,5 +384,51 @@ describe("a login the bot asked for while the chat was closed", () => {
     expect(String(ws.of("prompt.submit")[0].text)).toMatch(/^Ich bin im Browser fertig/);
     await settle();
     expect(card()).toBeNull();
+  });
+
+  it("does not bring back a question from weeks ago", async () => {
+    stored("Hier ist ein Robotertest.\n[BROWSER_HELP: Bitte den Test lösen]", 1_700_000_000);
+    render(view("connected"));
+    await until(() => expect(screen.getByText(/Hier ist ein Robotertest/)).toBeTruthy());
+    await settle();
+    expect(screen.queryByText("Bitte den Test lösen")).toBeNull();
+  });
+
+  it("asks for an approval when the chat opens later and does not lose the answer offline", async () => {
+    stored("Amazon fragt nach.\n[VERIFY_REQUEST: approve | Bitte in der App bestätigen]");
+    const { rerender } = render(view("connected"));
+    const card = () => screen.queryByText(/Bitte in der App bestätigen/);
+    await until(() => expect(card()).toBeTruthy());
+    await until(() => expect(ws.of("session.resume")).toHaveLength(1));
+    rerender(view("disconnected"));
+    fireEvent.click(document.querySelector<HTMLElement>(".prompt-card .btn.primary")!);
+    await settle();
+    expect(card()).toBeNull();
+    expect(ws.of("prompt.submit")).toHaveLength(0);
+    rerender(view("connected"));
+    await until(() => expect(ws.of("prompt.submit")).toHaveLength(1));
+  });
+
+  it("shows the same question again when the bot asks it a second time", async () => {
+    const HELP = "Robotertest.\n[BROWSER_HELP: Bitte den Test lösen]";
+    const rows = [["user", "Alt"], ["assistant", HELP]];
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input).includes("/messages")
+        ? json({ messages: rows.map(([role, content], i) => ({ id: i + 1, role, content, timestamp: Date.now() / 1000 - 60 + i })) })
+        : base(input, init)
+    );
+    const card = () => screen.queryByText("Bitte den Test lösen");
+    const sync = () => window.dispatchEvent(new Event("hp:chat-sync-force"));
+    render(view("connected"));
+    await until(() => expect(card()).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    expect(card()).toBeNull();
+    rows.push(["user", "Fertig"]);
+    sync();
+    await until(() => expect(screen.getByText("Fertig")).toBeTruthy());
+    rows.push(["assistant", HELP]);
+    sync();
+    await until(() => expect(card()).toBeTruthy());
   });
 });

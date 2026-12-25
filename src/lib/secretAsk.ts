@@ -3,9 +3,12 @@ import {
   detectBotBrowserHelp,
   detectBotSecretForm,
   detectBotVaultRequest,
+  detectBotVerifyRequest,
   type DetectedSecretForm,
   type DetectedVaultRequest,
+  type DetectedVerifyRequest,
 } from "./secretDetection";
+import { toTimestampMs } from "./format";
 import { isInternalBotNoiseMessage } from "./unreadStore";
 
 export interface OpenAsk {
@@ -24,32 +27,49 @@ function askIn(text: string): OpenAsk | null {
   return null;
 }
 
+type AskMessage = Pick<HermesChatMessage, "role" | "content" | "streaming" | "timestamp">;
+const HOUR = 3_600_000;
+
+/** An old question nobody answered must not come back as a card weeks later. */
+export function isRecentAsk(at: number | string | null | undefined, hours: number): boolean {
+  const ms = toTimestampMs(at);
+  return ms === null || Date.now() - ms < hours * HOUR;
+}
+
 /**
- * The login a bot asked for and still waits for: everything after the user's last own message counts,
- * so the question is there when the chat is opened later, and routine reports in between do not hide it.
+ * What a bot asked for and still waits for: everything after the user's last own message counts, so the
+ * question is there when the chat is opened later, and routine reports in between do not hide it.
  */
-export function findOpenAsk(messages: Pick<HermesChatMessage, "role" | "content" | "streaming">[]): OpenAsk | null {
+function findOpen<T>(messages: AskMessage[], hours: number, detect: (text: string) => T | null): T | null {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i];
     if (m.role === "user" && !isInternalBotNoiseMessage(m)) return null;
     if (m.role !== "assistant" || m.streaming) continue;
-    const ask = askIn(m.content || "");
-    if (ask) return ask;
+    const found = detect(m.content || "");
+    if (found) return isRecentAsk(m.timestamp, hours) ? found : null;
   }
   return null;
 }
 
-/** The help in the live browser a bot still waits for (robot check, consent); same rules as for a login. */
-export function findOpenBrowserHelp(messages: Pick<HermesChatMessage, "id" | "role" | "content" | "streaming">[]): { key: string; hint: string } | null {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const m = messages[i];
-    if (m.role === "user" && !isInternalBotNoiseMessage(m)) return null;
-    if (m.role !== "assistant" || m.streaming) continue;
-    const help = detectBotBrowserHelp(m.content || "");
-    if (help) return { key: `${help.prompt}:${m.content?.length}`, hint: help.prompt };
-  }
-  return null;
-}
+export const LOGIN_HOURS = 7 * 24;
+export const BROWSER_HELP_HOURS = 48;
+
+/** A login (PIN, password, card for the vault). */
+export const findOpenAsk = (messages: AskMessage[]): OpenAsk | null => findOpen(messages, LOGIN_HOURS, askIn);
+
+/** Help in the live browser (robot check, consent). */
+export const findOpenBrowserHelp = (messages: AskMessage[]): { key: string; hint: string } | null =>
+  findOpen(messages, BROWSER_HELP_HOURS, (text) => {
+    const help = detectBotBrowserHelp(text);
+    return help && { key: `${help.prompt}:${text.length}`, hint: help.prompt };
+  });
+
+/** A code or an approval in another app; those run out quickly. */
+export const findOpenVerify = (messages: AskMessage[]): (DetectedVerifyRequest & { key: string }) | null =>
+  findOpen(messages, 0.5, (text) => {
+    const verify = detectBotVerifyRequest(text);
+    return verify && { ...verify, key: `${verify.kind}:${verify.prompt}:${text.length}` };
+  });
 
 /** What the bot reads once the user is done in its browser. */
 export const BROWSER_DONE =

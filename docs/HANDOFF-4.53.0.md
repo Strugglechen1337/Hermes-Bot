@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.78.2 (Claude, 25.12.2026)
+
+**Durchsicht der Karten im Chat:** Vier Fehler behoben. Dieselbe Frage im selben Wortlaut erscheint jetzt auch beim zweiten Mal, alte unbeantwortete Fragen tauchen nicht nach Wochen wieder auf (`isRecentAsk`), die Karte zu `VERIFY_REQUEST` kommt auch beim späteren Öffnen (`findOpenVerify`), und ihre Antwort geht offline in den Ausgang statt verloren.
+
 ## Nachtrag v4.78.0 (Claude, 25.12.2026)
 
 **Zuständigkeiten:** Die Anleitung aller Bots hat den Abschnitt „Wer macht was“ (Termine, Einkauf, Mails, Nachrichten, Recherche, IT, Code, Überblick). Wer nicht zuständig ist, gibt einmal weiter und nennt dem Nutzer den Bot. Neue Kalendereinträge auf weitergereichten Auftrag macht der Kalender-Bot sofort, Ändern und Löschen sowie alles aus Mails nur nach 1-Tipp-Freigabe. `find-login` gibt Zugänge aus `~/.hermes/pocket-login-owners.json` nur dem dort genannten Bot. Auf dem Server von Hand angepasst: Terminhinweise aus Mails gehen an den Kalender-Bot statt an den Nachrichten-Bot, dazu die Termin-Skills des Standard- und des Kalender-Bots. **4.78.1:** Private Bots wussten bisher nicht, dass sie privat sind, und hätten Aufgaben weitergegeben. Ihre Anleitung beginnt jetzt mit dieser Regel (`PRIVATE_BOT_RULE`), auch nach dem Umschalten in der App. Die Kürzungsgrenze von Hermes für `SOUL.md` liegt bei den eingesetzten Modellen bei rund 65.000 Zeichen, die Dateien haben höchstens etwa 43.000.
