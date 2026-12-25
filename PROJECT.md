@@ -1,10 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.76.0**
+Current Status: **v4.76.1**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
 
+- **v4.76.1** Guidance for browser logins: poll up to 20 s after each submit, fetch a code at once, look at the start page before reporting a failure. A bot had reported a failed login that had in fact worked.
 - **v4.76.0** Logins: `bin/find-login` (Python) searches the bot's `.env` and 1Password (`op`, service account token from the bot's own `.env`, so private bots have no access, names cached for an hour in `~/.hermes/cache/find-login.json`). `SecretCard` replaces `ManualSecretCard`: one question, one field, no key names. `findOpenAsk()` (`src/lib/secretAsk.ts`) brings the card back when the chat is opened later; groups show it too. `PUT /api/pocket/secret` with `shared: true` also saves for the other public bots (`server/sharedSecret.ts`), but never names Hermes itself reads, except `OP_SERVICE_ACCOUNT_TOKEN`. `GET /api/pocket/onepassword` tells whether the "Liegt in 1Password" button makes sense. The bot guidance now says: search, use, ask the user, go on; no bot chains for a login. **Running chats keep their old prompt:** after a release that changes the guidance run `hermes -p <bot> sessions refresh-prompts` for every bot.
 - **v4.75.0** `publishFeedItem()` turns down a tip whose title is nearly the same as a tip of the last 7 days (`isSameTopic()`, error `repeated_topic`), whatever became of the first one. The bot gets `skipped: true` with a reason. `alert`, `calendar` and `mail` are never held back.
 

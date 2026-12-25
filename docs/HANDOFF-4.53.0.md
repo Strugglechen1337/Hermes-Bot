@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.76.1 (Claude, 25.12.2026)
+
+Ein Bot meldete eine Browser-Anmeldung als gescheitert, obwohl sie geklappt hatte: `wait_for_load()` kehrte nach unter einer Sekunde zurück, die Seite lud noch. Browser und Schutz der Website waren in Ordnung. Die Anleitung schreibt jetzt vor: nach jedem Absenden bis zu 20 Sekunden prüfen, einen Code sofort abfragen und vor einer Fehlmeldung die Startseite ansehen.
+
 ## Nachtrag v4.76.0 (Claude, 25.12.2026)
 
 **Anlass:** Ein Bot sollte Inhalte einer PIN-geschützten Seite ins Briefing übernehmen. Statt den Nutzer nach der PIN zu fragen, fragte er einen anderen Bot, der einen dritten, bis das Hermes-Limit von 4 Nachrichten pro Bot-Kette griff. Ursache war die eigene Anleitung („keine Anmeldungen, keine Zugangsdaten eingeben“, „bei Bedarf Team-Bots fragen“).
