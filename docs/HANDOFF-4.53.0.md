@@ -12,6 +12,8 @@
 
 **Deploy:** `bin/find-login` mitkopieren (ausführbar). Danach für jeden Bot `hermes -p <bot> sessions refresh-prompts`, sonst arbeiten laufende Chats mit der alten Anleitung weiter.
 
+**Live geprüft (25.12.2026):** Seite lädt mit „Gateway aktiv“. Zwei echte Bots suchten einen nicht vorhandenen Zugang, fragten mit passender Beschreibung über `SECRET_REQUEST` und starteten keine Bot-Kette. Die Anleitung des Standard-Bots (`~/.hermes/SOUL.md`) gleicht `guidanceSync` nicht ab; der Abschnitt „Zugänge“ wurde dort von Hand ergänzt und muss bei künftigen Änderungen nachgezogen werden.
+
 **Offen:** 1Password ist nur mit einem nachgestellten `op` getestet. Der echte Test braucht das Programm auf dem Server und ein Dienstkonto des Nutzers.
 
 ## Nachtrag v4.75.0 (Claude, 24.12.2026)

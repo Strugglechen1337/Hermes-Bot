@@ -62,7 +62,7 @@
 
 1. Das Kommandozeilenprogramm von 1Password (`op`, ab 2.18) aus der offiziellen Paketquelle von 1Password auf dem Server installieren.
 2. In 1Password einen eigenen Tresor nur für die Bots anlegen und nur die Zugänge hineinlegen, die sie nutzen dürfen. Jeder nicht private Bot kann alles darin lesen.
-3. Ein Dienstkonto (Service Account) mit **Nur-Lese-Zugriff** auf diesen Tresor anlegen und den Schlüssel (`ops_…`) kopieren.
+3. Auf 1Password.com ein Dienstkonto (Service Account) mit **Nur-Lese-Zugriff** auf diesen Tresor anlegen und den Schlüssel (`ops_…`) kopieren. 1Password zeigt ihn nur einmal; Tresore und Rechte lassen sich später nicht ändern. Zugänge, die du später in den Tresor legst, werden ohne weiteres Zutun gefunden.
 4. Im Chat mit einem Bot **+ → Geheimnis** öffnen, den Schlüssel einfügen und speichern. Die App erkennt ihn von selbst.
 
 `bin/find-login "<Dienst>"` sucht danach an beiden Stellen. Auf der Platte merkt es sich nur Namen, nie Werte.

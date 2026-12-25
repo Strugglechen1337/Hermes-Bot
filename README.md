@@ -62,7 +62,7 @@
 
 1. Install 1Password's command line tool (`op`, 2.18 or newer) on the server from 1Password's own package source.
 2. In 1Password create a vault only for the bots and move just those logins into it that they may use. Every non-private bot can read all of it.
-3. Create a service account with **read-only** access to that vault and copy its token (`ops_…`).
+3. On 1Password.com create a service account with **read-only** access to that vault and copy its token (`ops_…`). 1Password shows it once, and its vaults and rights cannot be changed later. Logins you add to the vault afterwards are found without further steps.
 4. In a bot chat open **+ → Geheimnis**, paste the token and save. The app recognises it by itself.
 
 `bin/find-login "<service>"` then searches both places. Only names are remembered on disk, never values.
