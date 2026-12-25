@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.76.2 (Claude, 25.12.2026)
+
+Vierte feste Schutz-Ausnahme auf Wunsch des Nutzers: Termine bei Dritten (Arzt, Amt, Werkstatt …) bucht, verschiebt oder sagt ein Bot nur nach dem Ja zu genau diesem Termin ab. Suchen bleibt frei, der eigene Kalender auch. Der Standard-Bot (`~/.hermes/SOUL.md`) wurde von Hand nachgezogen.
+
 ## Nachtrag v4.76.1 (Claude, 25.12.2026)
 
 Ein Bot meldete eine Browser-Anmeldung als gescheitert, obwohl sie geklappt hatte: `wait_for_load()` kehrte nach unter einer Sekunde zurück, die Seite lud noch. Browser und Schutz der Website waren in Ordnung. Die Anleitung schreibt jetzt vor: nach jedem Absenden bis zu 20 Sekunden prüfen, einen Code sofort abfragen und vor einer Fehlmeldung die Startseite ansehen.
