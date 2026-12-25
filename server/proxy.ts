@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ServerConfig } from "./config.js";
 import { appendAutonomousGuidance } from "../shared/botAutonomy.js";
+import { syncGuidanceToAllProfiles } from "./guidanceSync.js";
 import { isOwnSecretName, shareTargets } from "./sharedSecret.js";
 import { ONE_PASSWORD_TOKEN, handleOnePasswordRoute } from "./onePassword.js";
 import { handlePocketBrowserDesktopRoute, handlePocketBrowserTextRoute } from "./browserDesktop.js";
@@ -536,6 +537,7 @@ async function handlePocketPrivacy(
       return;
     }
     setBotPrivateInPushStore(profile, isPrivate);
+    syncGuidanceToAllProfiles();
     sendJson(res, 200, { ok: true, profile, private: isPrivate });
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === "AbortError";
@@ -618,7 +620,7 @@ async function bootstrapNewProfileDefaults(
 
     const soulPath = path.join(profileDir, "SOUL.md");
     const existingSoul = fs.existsSync(soulPath) ? fs.readFileSync(soulPath, "utf8") : "";
-    const updatedSoul = appendAutonomousGuidance(existingSoul);
+    const updatedSoul = appendAutonomousGuidance(existingSoul, isBotPrivateOnServer(profileName));
     if (updatedSoul !== existingSoul.trim()) {
       fs.writeFileSync(soulPath, `${updatedSoul}\n`, "utf8");
     }

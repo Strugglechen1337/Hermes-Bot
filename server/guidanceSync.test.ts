@@ -18,6 +18,22 @@ describe("syncGuidanceToAllProfiles", () => {
     expect(fs.readFileSync(path.join(dir, "SOUL.md.pocket-bak"), "utf8")).toBe("# Alex\n\nHallo.");
     expect(syncGuidanceToAllProfiles(home)).toEqual([]);
   });
+  it("tells a private bot that it is private, and takes it back", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "hp-sync-"));
+    for (const name of ["alex", "privat"]) {
+      fs.mkdirSync(path.join(home, "profiles", name), { recursive: true });
+      fs.writeFileSync(path.join(home, "profiles", name, "SOUL.md"), `# ${name}\n\n## Ende\nBleibt.`);
+    }
+    const soul = (name: string) => fs.readFileSync(path.join(home, "profiles", name, "SOUL.md"), "utf8");
+    const isPrivate = (name: string) => name === "privat";
+    syncGuidanceToAllProfiles(home, isPrivate);
+    expect(soul("privat").match(/Du bist ein privater Bot\./g)).toHaveLength(1);
+    expect(soul("alex")).not.toContain("Du bist ein privater Bot.");
+    expect(syncGuidanceToAllProfiles(home, isPrivate)).toEqual([]);
+    expect(syncGuidanceToAllProfiles(home, () => false)).toEqual(["privat"]);
+    expect(soul("privat")).not.toContain("Du bist ein privater Bot.");
+    expect(soul("privat")).toContain("## Ende\nBleibt.");
+  });
   it("tolerates a missing profiles folder", () => {
     expect(syncGuidanceToAllProfiles(path.join(os.tmpdir(), "hp-none-xyz"))).toEqual([]);
   });
