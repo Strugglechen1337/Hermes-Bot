@@ -16,7 +16,7 @@
 
 **1Password:** `op` ist auf dem Server installiert, der Schlüssel des Nutzers ist gültig und an alle nicht privaten Bots verteilt. `find-login` nimmt nur den Schlüssel aus der eigenen `.env` des Bots; private Bots kommen so nicht an 1Password. Ein neu angelegter Bot bekommt den Schlüssel erst, wenn er noch einmal gespeichert wird.
 
-**Offen:** Das Dienstkonto des Nutzers hat noch keinen Tresor (`op vault list` ist leer). Rechte lassen sich bei 1Password nicht nachträglich ändern, er muss ein neues Dienstkonto anlegen und dessen Schlüssel speichern. Danach das Lesen echter Einträge prüfen.
+**Offen:** Das neue Dienstkonto sieht seinen Tresor, der ist aber noch leer. Sobald ein Eintrag drin liegt, das Lesen echter Einträge prüfen.
 
 ## Nachtrag v4.75.0 (Claude, 24.12.2026)
 
