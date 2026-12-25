@@ -6,10 +6,11 @@
                                             PIN="$(~/hermes-pocket/bin/find-login get 'Nova Cockpit' pin)"
   --neu                                     asks 1Password again instead of using the remembered list
 
-1Password needs the `op` program and a service account token (OP_SERVICE_ACCOUNT_TOKEN) in ~/.hermes/.env.
+1Password needs the `op` program and a service account token (OP_SERVICE_ACCOUNT_TOKEN) in the bot's own .env.
 Only names are remembered on disk, never values.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -83,8 +84,9 @@ def names_all(query: str, *texts: str) -> bool:
 
 
 class OnePassword:
-    def __init__(self):
-        self.token = read_env(hermes_root() / ".env").get(TOKEN) or os.environ.get(TOKEN, "")
+    def __init__(self, token: str):
+        self.token = token
+        self.mark = hashlib.sha256(token.encode()).hexdigest()[:12]  # a new token starts with a new list
         self.binary = shutil.which("op") or next(
             (str(p) for p in (Path.home() / ".local/bin/op", Path("/usr/local/bin/op"), Path("/usr/bin/op")) if p.is_file()), "")
         self.cache = hermes_root() / "cache" / "find-login.json"
@@ -113,7 +115,7 @@ class OnePassword:
         if not fresh:
             try:
                 saved = json.loads(self.cache.read_text(encoding="utf-8"))
-                if 0 <= time.time() - saved["at"] < LIST_SECONDS:
+                if saved["items"] and saved["token"] == self.mark and 0 <= time.time() - saved["at"] < LIST_SECONDS:
                     return saved["items"]
             except (OSError, ValueError, KeyError, TypeError):
                 pass
@@ -126,7 +128,7 @@ class OnePassword:
             self.cache.parent.mkdir(parents=True, exist_ok=True)
             handle, temporary = tempfile.mkstemp(dir=self.cache.parent)
             with os.fdopen(handle, "w", encoding="utf-8") as stream:
-                json.dump({"at": time.time(), "items": items}, stream)
+                json.dump({"at": time.time(), "token": self.mark, "items": items}, stream)
             os.replace(temporary, self.cache)
         except OSError:
             pass
@@ -179,8 +181,9 @@ def main() -> int:
     parser.add_argument("--bot", default="")
     parser.add_argument("--neu", action="store_true", help="1Password neu abfragen")
     args = parser.parse_args()
-    env = {k: v for k, v in read_env(profile_env(args.bot)).items() if k != TOKEN}
-    vault = OnePassword()
+    env = read_env(profile_env(args.bot))
+    # Only the bot's own token: Hermes Pocket gives it to every bot but the private ones.
+    vault = OnePassword(env.pop(TOKEN, ""))
 
     if args.query[0] == "get" and len(args.query) > 1:
         name, field_name = args.query[1], " ".join(args.query[2:])

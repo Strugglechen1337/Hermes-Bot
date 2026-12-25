@@ -15,7 +15,9 @@ const setup = (token = "") => {
   fs.mkdirSync(path.join(home, "profiles", "lea"), { recursive: true });
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(home, ".env"), token ? `OP_SERVICE_ACCOUNT_TOKEN=${token}\n` : "");
-  fs.writeFileSync(path.join(home, "profiles", "lea", ".env"), 'BRAVE_API_KEY=k\nNOVA_COCKPIT_PIN="00\\"11"\n');
+  fs.mkdirSync(path.join(home, "profiles", "privat"));
+  fs.writeFileSync(path.join(home, "profiles", "privat", ".env"), "");
+  fs.writeFileSync(path.join(home, "profiles", "lea", ".env"), (token ? `OP_SERVICE_ACCOUNT_TOKEN=${token}\n` : "") + 'BRAVE_API_KEY=k\nNOVA_COCKPIT_PIN="00\\"11"\n');
   // Stands in for 1Password's program and counts how often it is asked.
   fs.writeFileSync(path.join(bin, "op"), `#!/usr/bin/env python3
 import json, os, sys
@@ -64,6 +66,19 @@ describe("find-login", () => {
     run("--neu", "router");
     expect(calls().filter((c) => c.startsWith("item list"))).toHaveLength(2);
     expect(fs.readFileSync(path.join(home, "cache", "find-login.json"), "utf8")).not.toContain("geheim");
+  });
+  it.skipIf(windows)("does not reuse the list of an older token", () => {
+    const { run, calls, home } = setup(`ops_${"x".repeat(30)}`);
+    run("Router");
+    fs.writeFileSync(path.join(home, "profiles", "lea", ".env"), `OP_SERVICE_ACCOUNT_TOKEN=ops_${"y".repeat(30)}\n`);
+    expect(run("Router").code).toBe(0);
+    expect(calls().filter((c) => c.startsWith("item list"))).toHaveLength(2);
+  });
+  it.skipIf(windows)("keeps 1Password away from a bot without its own token", () => {
+    const { run, calls } = setup(`ops_${"x".repeat(30)}`);
+    expect(run("--bot", "privat", "Router").code).toBe(3);
+    expect(run("--bot", "privat", "get", "Router", "password")).toMatchObject({ code: 3, out: "" });
+    expect(calls()).toEqual([]);
   });
   it.skipIf(windows)("never hands out the login of a merely similar service", () => {
     const { run } = setup(`ops_${"x".repeat(30)}`);
