@@ -6,6 +6,10 @@
                                             PIN="$(~/hermes-pocket/bin/find-login get 'Nova Cockpit' pin)"
   --neu                                     asks 1Password again instead of using the remembered list
 
+A login can belong to one bot: pocket-login-owners.json in the Hermes folder, {"some portal": "calendar-bot"}.
+Every other bot is told to hand the task over. This keeps bots to their job; it is no protection against a
+hostile bot, because all of them run as the same system user.
+
 1Password needs the `op` program and a service account token (OP_SERVICE_ACCOUNT_TOKEN) in the bot's own .env.
 Only names are remembered on disk, never values.
 """
@@ -81,6 +85,27 @@ def names_all(query: str, *texts: str) -> bool:
     """Every word asked for is there: `get` must never hand out the login of a merely similar service."""
     have = set().union(*(words(t) for t in texts))
     return all(any(w in h for h in have) for w in (words(query) - NOISE) or words(query))
+
+
+def bot_name(bot: str) -> str:
+    home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+    return bot or (home.name if home.parent.name == "profiles" else "default")
+
+
+def other_owner(bot: str, *texts: str) -> str:
+    """The bot this login belongs to, if that is not the asking one."""
+    try:
+        owners = json.loads((hermes_root() / "pocket-login-owners.json").read_text(encoding="utf-8"))
+        pairs = [(str(k), str(v)) for k, v in owners.items()]
+    except (OSError, ValueError, AttributeError):
+        return ""
+    joined = " ".join(" ".join(sorted(words(t))) for t in texts)
+    return next((owner for name, owner in pairs if words(name) and owner != bot and all(w in joined for w in words(name))), "")
+
+
+def hand_over(owner: str) -> int:
+    print(f"Dieser Zugang gehört zu @{owner}. Gib die Aufgabe per message_agent an @{owner} weiter und melde dich nicht selbst an.")
+    return 5
 
 
 class OnePassword:
@@ -182,6 +207,11 @@ def main() -> int:
     parser.add_argument("--neu", action="store_true", help="1Password neu abfragen")
     args = parser.parse_args()
     env = read_env(profile_env(args.bot))
+    me = bot_name(args.bot)
+    asked = args.query[1:2] if args.query[0] == "get" and len(args.query) > 1 else args.query
+    owner = other_owner(me, " ".join(asked))
+    if owner:
+        return hand_over(owner)
     # Only the bot's own token: Hermes Pocket gives it to every bot but the private ones.
     vault = OnePassword(env.pop(TOKEN, ""))
 
@@ -197,6 +227,9 @@ def main() -> int:
         if len(matches) != 1:
             print("Nicht eindeutig: " + ", ".join(m["title"] for m in matches) if matches else f"„{name}“ nicht gefunden.", file=sys.stderr)
             return 3
+        owner = other_owner(me, matches[0]["title"], *matches[0]["urls"])
+        if owner:
+            return hand_over(owner)
         fields = vault.fields(matches[0])
         field = pick_field(fields, field_name)
         if not field:
@@ -215,6 +248,10 @@ def main() -> int:
         try:
             found = best(vault.items(args.neu), query)
             for item in found:
+                owner = other_owner(me, item["title"], *item["urls"])
+                if owner:
+                    print(f"1Password: {item['title']} gehört zu @{owner}: Aufgabe per message_agent weitergeben.")
+                    continue
                 labels = ", ".join(f["label"] for f in vault.fields(item)) if len(found) <= 2 else "?"
                 print(f"1Password: {item['title']} (Felder: {labels})   → find-login get \"{item['title']}\" <Feld>")
         except RuntimeError as error:

@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.78.0 (Claude, 25.12.2026)
+
+**Zuständigkeiten:** Die Anleitung aller Bots hat den Abschnitt „Wer macht was“ (Termine, Einkauf, Mails, Nachrichten, Recherche, IT, Code, Überblick). Wer nicht zuständig ist, gibt einmal weiter und nennt dem Nutzer den Bot. Neue Kalendereinträge auf weitergereichten Auftrag macht der Kalender-Bot sofort, Ändern und Löschen sowie alles aus Mails nur nach 1-Tipp-Freigabe. `find-login` gibt Zugänge aus `~/.hermes/pocket-login-owners.json` nur dem dort genannten Bot. Auf dem Server von Hand angepasst: Terminhinweise aus Mails gehen an den Kalender-Bot statt an den Nachrichten-Bot, dazu die Termin-Skills des Standard- und des Kalender-Bots. Die Kürzungsgrenze von Hermes für `SOUL.md` liegt bei den eingesetzten Modellen bei rund 65.000 Zeichen, die Dateien haben höchstens etwa 43.000.
+
 ## Nachtrag v4.77.1 (Claude, 25.12.2026)
 
 **Eigener Browser für den Kalender-Bot** (`scripts/browser-add-own.sh`, CDP 9226, Desktop 3021): Portal-Anmeldungen liegen nicht mehr im gemeinsamen Recherche-Browser, und eine Seite, die auf den Nutzer wartet, wird dort nicht von anderen Bots verdrängt. Update, Sicherung, Tab-Aufräumer und Live-Ansicht erkennen eigene Browser von selbst. Das Skript nutzt jetzt die festgelegten Images aus `compose.yaml` und beendet den Browser-Helfer (`browser_harness.daemon`) des Bots, der sonst am alten Browser hängen bleibt. Wichtig: Die Trennung gilt für die Browser, sie ist keine Sandbox. Ältere Sicherungen des Recherche-Browsers können frühere Sitzungen noch enthalten, bis sie nach sieben Läufen verfallen.

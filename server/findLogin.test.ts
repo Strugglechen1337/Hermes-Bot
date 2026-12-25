@@ -49,6 +49,27 @@ describe("find-login", () => {
     expect(list.out).not.toContain("00");
     expect(run("get", "NOVA_COCKPIT_PIN").out).toBe('00"11');
   });
+  it("keeps a login for the bot it belongs to", () => {
+    const { run, home } = setup();
+    const owners = (o: object) => fs.writeFileSync(path.join(home, "pocket-login-owners.json"), JSON.stringify(o));
+    owners({ "Nova Cockpit": "lena" });
+    for (const args of [["nova cockpit pin"], ["get", "NOVA_COCKPIT_PIN"]]) {
+      const r = run(...args);
+      expect(r.code).toBe(5);
+      expect(r.out).toContain("gehört zu @lena");
+      expect(r.out).not.toContain("00");
+    }
+    expect(run("get", "BRAVE_API_KEY").out).toBe("k");
+    owners({ "Nova Cockpit": "lea" });
+    expect(run("get", "NOVA_COCKPIT_PIN").out).toBe('00"11');
+  });
+  it.skipIf(windows)("recognises such a login by its address in 1Password too", () => {
+    const { run, home } = setup(`ops_${"x".repeat(30)}`);
+    fs.writeFileSync(path.join(home, "pocket-login-owners.json"), JSON.stringify({ "fritz.box": "clara" }));
+    expect(run("router").out).toContain("gehört zu @clara");
+    expect(run("get", "Router", "passwort")).toMatchObject({ code: 5 });
+    expect(run("get", "NAS Buero", "passwort").out).toBe("geheim-i2");
+  });
   it("says what to do when there is nothing", () => {
     const r = setup().run("Waschmaschine");
     expect(r.code).toBe(3);

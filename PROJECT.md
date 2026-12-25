@@ -1,10 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.77.1**
+Current Status: **v4.78.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
 
+- **v4.78.0** One responsible bot per kind of task in the shared guidance ("Wer macht was"), with one hand-over instead of chains; reading stays open to every bot, private bots hand nothing over. `find-login` honours `pocket-login-owners.json` in the Hermes folder (`{"some portal": "calendar-bot"}`): other bots get exit code 5 and the bot to ask. A guard rail, not a security boundary: all bots run as the same system user.
 - **v4.77.1** The calendar bot has its own browser, so its portal logins are not in the shared research browser. `browser-add-own.sh` takes the pinned images from `compose.yaml`, creates the profile folder with mode 700 and stops the bot's helper that is still connected to the old browser. Guidance: only the calendar bot signs in at patient portals. This separates browsers, it is not a sandbox: all bots run as the same system user.
 - **v4.77.0** `BrowserHelpCard` for `[BROWSER_HELP: …]`: found again from the stored messages (`findOpenBrowserHelp`), also in groups, stays until "Ich bin fertig" or "Ist schon erledigt", checks the browser at the moment of the tap. Push previews no longer show the raw tag. The guidance has one rule for robot checks: never solve them, leave the tab open, hand over the browser.
 - **Browser updates (25 Dec 2026):** `deploy/hermes-browser/update.sh` handles digest-pinned and own browsers, rolls back per project and sends a push on failure; `backup.sh` covers all profiles.

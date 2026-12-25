@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/Version-4.77.1-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/Version-4.78.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/Node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,7 @@
   </p>
 </div>
 
-## Neu in 4.62.0 – 4.77.0
+## Neu in 4.62.0 – 4.78.0
 
 - **Chats laufen wie ein Messenger (`4.62.0`):** Deine Nachricht erscheint sofort und bleibt an ihrem Platz, mehrere schnelle Nachrichten behalten ihre Reihenfolge, offline Geschriebenes geht raus, sobald die Verbindung zurück ist, eine verlorene Bestätigung führt nicht mehr zu doppeltem Senden, und eine Antwort läuft nach einem Verbindungsabbruch ohne Lücke weiter. Tippen bleibt auch in langen Chats flüssig. Das gilt auch für Gruppen.
 - **Ruhigere Oberfläche (`4.63.0`):** Statt zehn gibt es in den Konto-Einstellungen noch sechs aufklappbare Zeilen in klaren Gruppen. Der Feed beginnt mit einer Zeile Kategorien; Wünsche und „Neu füllen“ liegen hinter einem Knopf. Routinen zeigen zuerst die Liste. Im Chat sagt eine einzige, immer gleich hohe Zeile, was der Bot gerade tut, und es gibt nur noch einen Stopp-Knopf.
@@ -44,6 +44,7 @@
 - **Weniger Wiederholungen (4.75.0):** Ein Tipp, der einer Karte der letzten 7 Tage sehr ähnelt, kommt nicht noch einmal unter neuem Titel. Hinweise, Termine und Mails kommen immer an.
 - **Zugänge ohne Nachdenken (4.76.0):** Jeder Bot sucht einen Zugang zuerst selbst: in dem, was du schon eingegeben hast, und in 1Password, falls verbunden. Findet er nichts, erscheint eine Karte mit einem Feld, auch in Gruppen und wenn du den Chat erst später öffnest. Einmal eingeben reicht für alle Bots (private ausgenommen).
 - **Browser übernehmen (4.77.0):** Kommt ein Bot an einem Robotertest oder etwas anderem nicht vorbei, das nur ein Mensch darf, erscheint eine Karte „Browser übernehmen“. Sie bleibt, bis du fertig bist, auch in Gruppen und wenn du den Chat erst später öffnest. Danach macht der Bot die Aufgabe von selbst zu Ende.
+- **Jede Aufgabe hat einen Bot (4.78.0):** Termine, Einkauf, Mails, Nachrichten, Recherche, IT und Code haben je einen zuständigen Bot. Die anderen geben die Aufgabe einmal weiter und sagen dir, wer sie übernimmt. Ein Zugang kann einem Bot vorbehalten sein.
 
 ## Neu in 4.61.0
 
