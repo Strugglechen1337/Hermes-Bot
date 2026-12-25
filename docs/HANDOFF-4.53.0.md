@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.77.1 (Claude, 25.12.2026)
+
+**Eigener Browser für den Kalender-Bot** (`scripts/browser-add-own.sh`, CDP 9226, Desktop 3021): Portal-Anmeldungen liegen nicht mehr im gemeinsamen Recherche-Browser, und eine Seite, die auf den Nutzer wartet, wird dort nicht von anderen Bots verdrängt. Update, Sicherung, Tab-Aufräumer und Live-Ansicht erkennen eigene Browser von selbst. Das Skript nutzt jetzt die festgelegten Images aus `compose.yaml` und beendet den Browser-Helfer (`browser_harness.daemon`) des Bots, der sonst am alten Browser hängen bleibt. Wichtig: Die Trennung gilt für die Browser, sie ist keine Sandbox. Ältere Sicherungen des Recherche-Browsers können frühere Sitzungen noch enthalten, bis sie nach sieben Läufen verfallen.
+
 ## Nachtrag v4.77.0 (Claude, 25.12.2026)
 
 **Browser übernehmen:** Die Karte zu `[BROWSER_HELP: …]` erschien bisher nur, wenn der Chat beim Eintreffen offen war, verschwand beim Öffnen des Browsers und fehlte in Gruppen. `BrowserHelpCard.tsx` wird jetzt aus den gespeicherten Nachrichten gefunden und bleibt bis zur Rückmeldung. Die Anleitung aller Bots hat dafür eine eigene Regel (Tab offen lassen, nie selbst lösen, danach ohne Rückfrage fertig machen). Bekannte Grenze: Der Tab-Aufräumer behält im Recherche-Browser nur den neuesten Tab; öffnet inzwischen ein anderer Bot einen neueren, muss der Bot die Seite neu öffnen.
