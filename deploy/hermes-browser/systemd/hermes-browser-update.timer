@@ -4,7 +4,7 @@ Description=Weekly update of the shared Hermes bot browser
 [Timer]
 OnCalendar=Sun 04:30
 Persistent=true
-RandomizedDelaySec=15m
+RandomizedDelaySec=5m
 
 [Install]
 WantedBy=timers.target

@@ -1,5 +1,16 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag Browser-Update (Claude, 25.12.2026, ohne neue App-Version)
+
+Der wöchentliche Timer `hermes-browser-update.timer` war seit dem 11.12. gestoppt, und die Compose-Dateien waren inzwischen auf feste Digests umgestellt, womit das alte `update.sh` ins Leere lief. `deploy/hermes-browser/update.sh` ist neu:
+- schreibt den neuen Digest in `compose.yaml` und jede `compose.own-*.yaml`, geht nie auf ein älteres Image zurück
+- prüft jeden Browser einzeln, stellt bei Fehlern Datei und Image wieder her, bricht ab und schickt eine Mitteilung
+- `backup.sh` sichert jetzt alle Browser-Profile, vorher nur den Einkaufs-Browser
+
+Getestet mit `test-update.sh` (8 Fälle) und einem echten Wegwerf-Browser (Update und erzwungenes Zurücksetzen). Dauerhafte Cookies bleiben erhalten, reine Sitzungs-Cookies gehen beim Neustart verloren: Manche Seiten verlangen danach eine neue Anmeldung. Der Timer ist wieder aktiv (So 04:30).
+
+**Versionsnummer:** Das Image nutzt Chromium aus Debian. Dessen Nummer liegt hinter Google Chrome, die Sicherheitskorrekturen werden zurückportiert. Maßgeblich ist der Debian Security Tracker, nicht die Nummer.
+
 ## Nachtrag v4.76.2 (Claude, 25.12.2026)
 
 Vierte feste Schutz-Ausnahme auf Wunsch des Nutzers: Termine bei Dritten (Arzt, Amt, Werkstatt …) bucht, verschiebt oder sagt ein Bot nur nach dem Ja zu genau diesem Termin ab. Suchen bleibt frei, der eigene Kalender auch. Der Standard-Bot (`~/.hermes/SOUL.md`) wurde von Hand nachgezogen.
