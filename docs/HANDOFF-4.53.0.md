@@ -16,7 +16,7 @@
 
 **1Password:** `op` ist auf dem Server installiert, der Schlüssel des Nutzers ist gültig und an alle nicht privaten Bots verteilt. `find-login` nimmt nur den Schlüssel aus der eigenen `.env` des Bots; private Bots kommen so nicht an 1Password. Ein neu angelegter Bot bekommt den Schlüssel erst, wenn er noch einmal gespeichert wird.
 
-**Offen:** Das neue Dienstkonto sieht seinen Tresor, der ist aber noch leer. Sobald ein Eintrag drin liegt, das Lesen echter Einträge prüfen.
+**1Password live geprüft (25.12.2026):** Ein Bot fand den ersten echten Eintrag, meldete sich damit einmal an der PIN-geschützten Seite an und las sie. Leerzeichen am Anfang oder Ende eines Eintragsnamens stören nicht mehr.
 
 ## Nachtrag v4.75.0 (Claude, 24.12.2026)
 

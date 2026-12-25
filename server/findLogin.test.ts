@@ -24,7 +24,7 @@ import json, os, sys
 open(os.path.join(os.path.dirname(__file__), "calls"), "a").write(" ".join(sys.argv[1:]) + "\\n")
 assert os.environ["OP_SERVICE_ACCOUNT_TOKEN"].startswith("ops_")
 if sys.argv[2] == "list":
-    print(json.dumps([{"id": "i1", "title": "NAS Keller", "vault": {"id": "v1"}}, {"id": "i2", "title": "NAS Buero", "vault": {"id": "v1"}}, {"id": "i3", "title": "Router", "vault": {"id": "v1"}, "urls": [{"href": "http://fritz.box"}]}]))
+    print(json.dumps([{"id": "i1", "title": "NAS  Keller ", "vault": {"id": "v1"}}, {"id": "i2", "title": "NAS Buero", "vault": {"id": "v1"}}, {"id": "i3", "title": "Router", "vault": {"id": "v1"}, "urls": [{"href": "http://fritz.box"}]}]))
 else:
     assert sys.argv[4:6] == ["--vault", "v1"]
     print(json.dumps({"fields": [{"id": "username", "label": "Benutzername", "purpose": "USERNAME", "value": "alex"}, {"id": "password", "label": "Passwort", "purpose": "PASSWORD", "type": "CONCEALED", "value": "geheim-" + sys.argv[3]}]}))

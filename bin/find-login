@@ -120,7 +120,7 @@ class OnePassword:
             except (OSError, ValueError, KeyError, TypeError):
                 pass
         items = [
-            {"id": i["id"], "title": i.get("title", ""), "vault": (i.get("vault") or {}).get("id", ""),
+            {"id": i["id"], "title": " ".join((i.get("title") or "").split()), "vault": (i.get("vault") or {}).get("id", ""),
              "urls": [u.get("href", "") for u in i.get("urls") or []]}
             for i in self.run("item", "list")
         ]
@@ -186,7 +186,7 @@ def main() -> int:
     vault = OnePassword(env.pop(TOKEN, ""))
 
     if args.query[0] == "get" and len(args.query) > 1:
-        name, field_name = args.query[1], " ".join(args.query[2:])
+        name, field_name = " ".join(args.query[1].split()), " ".join(args.query[2:])
         if name in env:
             print(env[name])
             return 0
