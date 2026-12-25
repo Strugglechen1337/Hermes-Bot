@@ -1,10 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.76.2**
+Current Status: **v4.77.0**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
 
+- **v4.77.0** `BrowserHelpCard` for `[BROWSER_HELP: …]`: found again from the stored messages (`findOpenBrowserHelp`), also in groups, stays until "Ich bin fertig" or "Ist schon erledigt", checks the browser at the moment of the tap. Push previews no longer show the raw tag. The guidance has one rule for robot checks: never solve them, leave the tab open, hand over the browser.
 - **Browser updates (25 Dec 2026):** `deploy/hermes-browser/update.sh` handles digest-pinned and own browsers, rolls back per project and sends a push on failure; `backup.sh` covers all profiles.
 - **v4.76.2** Fourth fixed confirmation in the guidance: booking, moving or cancelling an appointment with a third party (doctor, office, garage). Searching stays free, the user confirms the exact slot.
 - **v4.76.1** Guidance for browser logins: poll up to 20 s after each submit, fetch a code at once, look at the start page before reporting a failure. A bot had reported a failed login that had in fact worked.

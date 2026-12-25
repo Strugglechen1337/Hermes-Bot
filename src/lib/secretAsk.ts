@@ -1,5 +1,6 @@
 import type { HermesChatMessage } from "../../shared/types";
 import {
+  detectBotBrowserHelp,
   detectBotSecretForm,
   detectBotVaultRequest,
   type DetectedSecretForm,
@@ -37,6 +38,22 @@ export function findOpenAsk(messages: Pick<HermesChatMessage, "role" | "content"
   }
   return null;
 }
+
+/** The help in the live browser a bot still waits for (robot check, consent); same rules as for a login. */
+export function findOpenBrowserHelp(messages: Pick<HermesChatMessage, "id" | "role" | "content" | "streaming">[]): { key: string; hint: string } | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (m.role === "user" && !isInternalBotNoiseMessage(m)) return null;
+    if (m.role !== "assistant" || m.streaming) continue;
+    const help = detectBotBrowserHelp(m.content || "");
+    if (help) return { key: `${help.prompt}:${m.content?.length}`, hint: help.prompt };
+  }
+  return null;
+}
+
+/** What the bot reads once the user is done in its browser. */
+export const BROWSER_DONE =
+  "Ich bin im Browser fertig (Anmeldung oder Schritt erledigt). Schau dir den aktuellen Stand im Browser an und mach genau dort weiter, wo du aufgehört hast.";
 
 /** Same question in a group, where one event is one message. */
 export const askInText = (text: string): DetectedSecretForm | null => askIn(text)?.form ?? null;

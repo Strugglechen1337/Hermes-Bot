@@ -314,7 +314,7 @@ describe("sending like a messenger", () => {
 describe("a login the bot asked for while the chat was closed", () => {
   const ASK = "Mir fehlt noch die PIN.\n[SECRET_REQUEST: COCKPIT_PIN | PIN für das Cockpit]";
   const saved: unknown[] = [];
-  const stored = () => {
+  const stored = (ask = ASK) => {
     saved.length = 0;
     const base = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => {
@@ -324,7 +324,7 @@ describe("a login the bot asked for while the chat was closed", () => {
         return json({ ok: true, key: "COCKPIT_PIN", sharedWith: ["default"], shareFailed: [] });
       }
       if (url.includes("/messages")) {
-        return json({ messages: [["user", "Alt"], ["assistant", ASK]].map(([role, content], i) => ({ id: i + 1, role, content, timestamp: 1_700_000_000 + i })) });
+        return json({ messages: [["user", "Alt"], ["assistant", ask]].map(([role, content], i) => ({ id: i + 1, role, content, timestamp: 1_700_000_000 + i })) });
       }
       return base(input, init);
     });
@@ -370,5 +370,19 @@ describe("a login the bot asked for while the chat was closed", () => {
     window.dispatchEvent(new Event("hp:chat-sync-force"));
     await settle(300);
     expect(field()).toBeNull();
+  });
+
+  it("keeps the request to take over the browser until the user is done", async () => {
+    stored("Hier ist ein Robotertest.\n[BROWSER_HELP: Bitte den Test lösen]");
+    const card = () => screen.queryByText("Bitte den Test lösen");
+    render(view("connected"));
+    await until(() => expect(card()).toBeTruthy());
+    await until(() => expect(ws.of("session.resume")).toHaveLength(1));
+    expect(document.body.textContent).not.toContain("BROWSER_HELP");
+    fireEvent.click(screen.getByRole("button", { name: "Ist schon erledigt" }));
+    await until(() => expect(ws.of("prompt.submit")).toHaveLength(1));
+    expect(String(ws.of("prompt.submit")[0].text)).toMatch(/^Ich bin im Browser fertig/);
+    await settle();
+    expect(card()).toBeNull();
   });
 });

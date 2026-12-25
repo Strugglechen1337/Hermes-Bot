@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.76.2-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.77.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,7 @@
   </p>
 </div>
 
-## What's new in 4.62.0 – 4.76.0
+## What's new in 4.62.0 – 4.77.0
 
 - **Chats run like a messenger (`4.62.0`):** Your message appears at once and stays in place, several quick messages keep their order, messages written offline are sent once the connection is back, a lost confirmation no longer leads to a double send, and an answer continues without gaps after a dropped connection. Typing stays fluid in long chats. The same goes for groups.
 - **Calmer interface (`4.63.0`):** Account settings are down from ten entries to six unfolding rows in clear groups. The Feed starts with one row of categories, with wishes and refilling behind one button. Routines show the list first. In a chat, one line of constant height says what the bot is doing, and there is one stop button.
@@ -43,6 +43,7 @@
 - **Over means gone (4.74.0):** A Feed card that names an event or a deadline leaves by itself after its last day, favourites included. Cards without a date stay.
 - **Fewer repeats (4.75.0):** A tip that closely resembles a card of the last 7 days does not come back under a new title. Notices, appointments and mail always get through.
 - **Logins without thinking about it (4.76.0):** Every bot first looks for a login itself, in what you entered before and in 1Password if connected. If it finds nothing, one card with one field appears, also in groups and when you open the chat later. One answer is enough for all bots (private ones excluded).
+- **Take over the browser (4.77.0):** When a bot meets a robot check or something else only a person may do, a card "Browser übernehmen" appears. It stays until you are done, also in groups and when you open the chat later. Then the bot finishes the task by itself.
 
 ## What's new in 4.61.0
 

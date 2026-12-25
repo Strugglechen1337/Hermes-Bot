@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.77.0 (Claude, 25.12.2026)
+
+**Browser übernehmen:** Die Karte zu `[BROWSER_HELP: …]` erschien bisher nur, wenn der Chat beim Eintreffen offen war, verschwand beim Öffnen des Browsers und fehlte in Gruppen. `BrowserHelpCard.tsx` wird jetzt aus den gespeicherten Nachrichten gefunden und bleibt bis zur Rückmeldung. Die Anleitung aller Bots hat dafür eine eigene Regel (Tab offen lassen, nie selbst lösen, danach ohne Rückfrage fertig machen). Bekannte Grenze: Der Tab-Aufräumer behält im Recherche-Browser nur den neuesten Tab; öffnet inzwischen ein anderer Bot einen neueren, muss der Bot die Seite neu öffnen.
+
 ## Nachtrag Browser-Update (Claude, 25.12.2026, ohne neue App-Version)
 
 Der wöchentliche Timer `hermes-browser-update.timer` war seit dem 11.12. gestoppt, und die Compose-Dateien waren inzwischen auf feste Digests umgestellt, womit das alte `update.sh` ins Leere lief. `deploy/hermes-browser/update.sh` ist neu:

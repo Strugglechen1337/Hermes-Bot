@@ -5,8 +5,9 @@ import { pruneUnusedBlobUrls, shouldNotifyBackgroundReply } from "../lib/mediaLi
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {ChatActions,type ChatAction as Tile} from "./ChatActions";
 import { ChatBackground } from "./ChatBackground";
+import { BrowserHelpCard } from "./BrowserHelpCard";
 import { SecretCard } from "./SecretCard";
-import { LOOK_IN_ONE_PASSWORD, ONE_PASSWORD_KEY, findOpenAsk, secretSavedText } from "../lib/secretAsk";
+import { BROWSER_DONE, LOOK_IN_ONE_PASSWORD, ONE_PASSWORD_KEY, findOpenAsk, findOpenBrowserHelp, secretSavedText } from "../lib/secretAsk";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -162,7 +163,6 @@ import { extractPastedImages, shouldSubmitComposerOnKeyDown } from "../lib/compo
 import {
   detectBotSecretForm,
   detectBotVaultRequest,
-  detectBotBrowserHelp,
   detectBotVerifyRequest,
   type DetectedVerifyRequest,
   extractBotReactions,
@@ -441,7 +441,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
   const [pendingSecret, setPendingSecret] = useState<HermesServerRequest | null>(null);
   const [pendingVaultForm, setPendingVaultForm] = useState<DetectedVaultRequest | null>(null);
   const [pendingVerify, setPendingVerify] = useState<DetectedVerifyRequest | null>(null);
-  const [browserHelp, setBrowserHelp] = useState<string | null>(null);
+  const [dismissedHelp, setDismissedHelp] = useState("");
   const [manualSecret, setManualSecret] = useState<{
     open: boolean;
     formTitle?: string;
@@ -454,6 +454,12 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   // A login the bot asked for while the chat was closed: show the card as soon as the chat is open.
   const openAsk = useMemo(() => findOpenAsk(messages), [messages]);
+  const openHelp = useMemo(() => findOpenBrowserHelp(messages), [messages]);
+  function finishBrowserHelp() {
+    setShowBrowserDesktop(false);
+    if (openHelp) setDismissedHelp(openHelp.key);
+    void handleSend(BROWSER_DONE);
+  }
   const openAskRef = useRef(openAsk);
   openAskRef.current = openAsk;
   const dismissedAskRef = useRef("");
@@ -2443,8 +2449,6 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
         if (finalText) {
           const detectedVault = detectBotVaultRequest(finalText);
           const detectedVerify = detectBotVerifyRequest(finalText);
-          const detectedBrowserHelp = detectBotBrowserHelp(finalText);
-          if (detectedBrowserHelp) setBrowserHelp(detectedBrowserHelp.prompt);
           if (detectedVerify) {
             setPendingVerify(detectedVerify);
           } else if (detectedVault) {
@@ -4156,31 +4160,19 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           />
         )}
 
-        {browserHelp && browserDesktop?.available && browserDesktop.path && (
-          <div className="prompt-card" role="region" aria-label="Hilfe im Browser nötig">
-            <div className="prompt-card-header">
-              <div className="prompt-card-badge">
-                <Monitor size={15} />
-                <span>Hilfe im Browser nötig</span>
-              </div>
-            </div>
-            <p style={{ margin: "6px 0 10px", fontSize: "0.85rem", lineHeight: 1.45 }}>{browserHelp}</p>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => {
-                  setBrowserHelp(null);
-                  setShowBrowserDesktop(true);
-                }}
-              >
-                <Monitor size={16} /> Browser öffnen
-              </button>
-              <button type="button" className="btn" onClick={() => setBrowserHelp(null)}>
-                Später
-              </button>
-            </div>
-          </div>
+        {openHelp && !isStreaming && openHelp.key !== dismissedHelp && (
+          <BrowserHelpCard
+            key={openHelp.key}
+            profileName={profile.name}
+            botLabel={visual.label}
+            hint={openHelp.hint}
+            onOpen={(desktop) => {
+              setBrowserDesktop(desktop);
+              setShowBrowserDesktop(true);
+            }}
+            onDone={finishBrowserHelp}
+            onClose={() => setDismissedHelp(openHelp.key)}
+          />
         )}
 
         {pendingVerify && (
@@ -4842,12 +4834,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           avatar={<BotAvatar visual={visual} imageUrl={avatarUrl} size="sm" />}
           onClose={() => setShowBrowserDesktop(false)}
           initiallyRecording={browserDesktop.recording === true}
-          onDone={() => {
-            setShowBrowserDesktop(false);
-            void handleSend(
-              "Ich bin im Browser fertig (Anmeldung oder Schritt erledigt). Schau dir den aktuellen Stand im Browser an und mach genau dort weiter, wo du aufgehört hast."
-            );
-          }}
+          onDone={finishBrowserHelp}
           onTeach={(name, steps) => {
             setShowBrowserDesktop(false);
             // Keep the taught task as a one-tap quick action for this bot.

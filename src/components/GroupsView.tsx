@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -44,6 +44,8 @@ import { useModalDialog } from "../lib/useModalDialog";
 import { getBotVisual, getProfileAvatarByName } from "../lib/botTheme";
 import { memberActivityLabel } from "../lib/liveActivity";
 
+const BrowserDesktopView = lazy(() => import("./BrowserDesktopView").then((m) => ({ default: m.BrowserDesktopView })));
+
 /** Members as the bot names the user knows (not internal profile ids). */
 function memberNames(members: HermesRoomMember[], profiles: HermesProfile[]): string {
   return members
@@ -61,20 +63,22 @@ import {
   useGroupAvatars,
 } from "../lib/groupAvatars";
 import { hermesWs, UnconfirmedSubmission, type WsConnectionState } from "../lib/hermesWs";
+import { BrowserHelpCard } from "./BrowserHelpCard";
 import { SecretCard } from "./SecretCard";
-import { LOOK_IN_ONE_PASSWORD, askInText, secretSavedText } from "../lib/secretAsk";
+import { BROWSER_DONE, LOOK_IN_ONE_PASSWORD, askInText, secretSavedText } from "../lib/secretAsk";
 import { loadGroupDraft, saveGroupDraft } from "../lib/draftStore";
 import {
   extractBotReactions,
   extractPackageCards,
   extractPocketPages,
+  detectBotBrowserHelp,
   stripSecretRequestTag,
   type DetectedPocketPage,
 } from "../lib/secretDetection";
 import { buildReactionNotice, isReactionNotice } from "../lib/reactionNotice";
 import { isContextCompactionMessage } from "../lib/unreadStore";
 import { FloatingMessageMenu, plainPreview } from "./MessageMenu";
-import { fetchSessionReactions, toggleSessionReaction } from "../lib/hermesApi";
+import { fetchSessionReactions, toggleSessionReaction, type BrowserDesktopInfo } from "../lib/hermesApi";
 import type { GroupUnreadInfo } from "../lib/unreadStore";
 import { BotAvatar } from "./BotAvatar";
 import { ChatBackground } from "./ChatBackground";
@@ -1289,12 +1293,13 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
   );
   // Like the direct chat: the action row only under the newest bot message (others: long-press menu).
   const [dismissedAsk, setDismissedAsk] = useState("");
-  /** The newest login a bot asked for since the user last wrote. */
+  const [helpDesk, setHelpDesk] = useState<{ eventId: string; bot: string; label: string; desktop: BrowserDesktopInfo } | null>(null);
+  /** The newest login or browser help a bot asked for since the user last wrote. */
   const openAskEventId = useMemo(() => {
     for (let k = visibleEvents.length - 1; k >= 0; k--) {
       const ev = visibleEvents[k];
       if (ev.kind === "message.user") return null;
-      if (ev.kind === "message.member" && askInText(eventText(ev))) return ev.event_id;
+      if (ev.kind === "message.member" && (askInText(eventText(ev)) || detectBotBrowserHelp(eventText(ev)))) return ev.event_id;
     }
     return null;
   }, [visibleEvents]);
@@ -1581,7 +1586,7 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                       />
                     ))}
                   </div>
-                  {ev.actor.profile && ev.event_id === openAskEventId && dismissedAsk !== ev.event_id && (
+                  {ev.actor.profile && ev.event_id === openAskEventId && dismissedAsk !== ev.event_id && askInText(payloadText) && (
                     <SecretCard
                       profileName={ev.actor.profile}
                       botLabel={memberLabel}
@@ -1589,6 +1594,16 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                       fields={askInText(payloadText)?.fields}
                       onSaved={(keys) => answerAsk(ev.event_id, `@${ev.actor.profile} ${secretSavedText(keys)}`)}
                       onLookUp={() => answerAsk(ev.event_id, `@${ev.actor.profile} ${LOOK_IN_ONE_PASSWORD}`)}
+                      onClose={() => setDismissedAsk(ev.event_id)}
+                    />
+                  )}
+                  {ev.actor.profile && ev.event_id === openAskEventId && dismissedAsk !== ev.event_id && !askInText(payloadText) && (
+                    <BrowserHelpCard
+                      profileName={ev.actor.profile}
+                      botLabel={memberLabel}
+                      hint={detectBotBrowserHelp(payloadText)?.prompt ?? ""}
+                      onOpen={(desktop) => setHelpDesk({ eventId: ev.event_id, bot: ev.actor.profile || "", label: memberLabel, desktop })}
+                      onDone={() => answerAsk(ev.event_id, `@${ev.actor.profile} ${BROWSER_DONE}`)}
                       onClose={() => setDismissedAsk(ev.event_id)}
                     />
                   )}
@@ -2034,6 +2049,21 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
         onConfirm={() => void handleDisbandRoom()}
       />
 
+      {helpDesk?.desktop.path && (
+        <Suspense fallback={null}>
+          <BrowserDesktopView
+            id={helpDesk.desktop.id || ""}
+            path={helpDesk.desktop.path}
+            botLabel={helpDesk.label}
+            deskLabel={helpDesk.desktop.label}
+            onClose={() => setHelpDesk(null)}
+            onDone={() => {
+              setHelpDesk(null);
+              answerAsk(helpDesk.eventId, `@${helpDesk.bot} ${BROWSER_DONE}`);
+            }}
+          />
+        </Suspense>
+      )}
       <PocketPageViewer
         page={openPocketPage}
         onClose={() => setOpenPocketPage(null)}

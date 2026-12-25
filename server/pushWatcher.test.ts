@@ -30,6 +30,8 @@ describe("pushWatcher", () => {
     expect(
       formatPushPreview("**Fertig!** Schau dir das Bild an.\nMEDIA:/tmp/cat.png")
     ).toBe("Fertig! Schau dir das Bild an.");
+    expect(formatPushPreview("Hier ist ein Robotertest.\n[BROWSER_HELP: Bitte lösen]")).toBe("Hier ist ein Robotertest.");
+    expect(formatPushPreview("[BROWSER_HELP: Bitte lösen]")).toBe("Braucht dich kurz im Browser");
     expect(formatPushPreview("[POCKET_PAGE: id=1 | title=Briefing]")).toBe(
       "Neues Briefing erstellt"
     );

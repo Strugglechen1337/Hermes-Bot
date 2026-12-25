@@ -107,3 +107,20 @@ it("shows a bot's question for a login in the group and tells that bot when it i
   expect(gateway.sent[0].payload.text).toMatch(/^@mika 🔒 Gespeichert: `COCKPIT_PIN`/);
   expect(screen.queryByText("Mika braucht Zugang")).toBeNull();
 });
+
+it("hands over a bot's browser in the group and tells that bot when the user is done", async () => {
+  const event = (seq: number, kind: string, actor: object, text: string) => ({ event_id: `h${seq}`, seq, kind, actor, payload: { text }, created_at: 1_700_000_000 + seq });
+  gateway.events = [
+    event(1, "message.user", { kind: "user", id: "u" }, "Such einen Termin"),
+    event(2, "message.member", { kind: "member", id: "mika", profile: "mika", display_name: "Mika" }, "Hier ist ein Robotertest.\n[BROWSER_HELP: Bitte den Test lösen]"),
+  ];
+  gateway.sent.length = 0;
+  room();
+  await waitFor(() => expect(screen.getByText("Mika braucht dich im Browser")).toBeTruthy());
+  expect(screen.queryByText("Mika braucht Zugang")).toBeNull();
+  expect(document.body.textContent).not.toContain("BROWSER_HELP");
+  fireEvent.click(screen.getByRole("button", { name: "Ist schon erledigt" }));
+  await waitFor(() => expect(gateway.sent).toHaveLength(1));
+  expect(gateway.sent[0].payload.text).toMatch(/^@mika Ich bin im Browser fertig/);
+  expect(screen.queryByText("Mika braucht dich im Browser")).toBeNull();
+});

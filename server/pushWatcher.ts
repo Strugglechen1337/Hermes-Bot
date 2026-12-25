@@ -245,7 +245,7 @@ export function formatPushPreview(rawText: string, maxLen = 160): string {
   const hasPackage = /\[PACKAGE_CARD:[^\]]+\]/i.test(unwrapped);
 
   const cleaned = unwrapped
-    .replace(/\[(?:POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SECRET_REQUEST|CHECKLIST|CHOICE_CARD|REACT):[^\]]*\]/gi, " ")
+    .replace(/\[(?:POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SECRET_REQUEST|VAULT_REQUEST|VERIFY_REQUEST|BROWSER_HELP|CHECKLIST|CHOICE_CARD|REACT):[^\]]*\]/gi, " ")
     .replace(/(?:^|\s)MEDIA:\s*\/[^\s\r\n]+/gi, " ")
     .replace(/```[\s\S]*?```/g, "[Code]")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
@@ -258,6 +258,7 @@ export function formatPushPreview(rawText: string, maxLen = 160): string {
     if (hasMedia) return "Neues Bild gesendet";
     if (hasPage) return "Neues Briefing erstellt";
     if (hasPackage) return "Neues Paket-Update";
+    if (/\[BROWSER_HELP/i.test(unwrapped)) return "Braucht dich kurz im Browser";
     return "Neue Nachricht";
   }
   if (cleaned.length <= maxLen) return cleaned;
