@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Find a login for a bot: first what the user already entered, then 1Password (read only).
+
+  find-login "nova cockpit"                 lists matches by name, never a value
+  find-login get "Nova Cockpit" pin         prints one value, for use inside a command:
+                                            PIN="$(~/hermes-pocket/bin/find-login get 'Nova Cockpit' pin)"
+  --neu                                     asks 1Password again instead of using the remembered list
+
+1Password needs the `op` program and a service account token (OP_SERVICE_ACCOUNT_TOKEN) in ~/.hermes/.env.
+Only names are remembered on disk, never values.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+TOKEN = "OP_SERVICE_ACCOUNT_TOKEN"
+LIST_SECONDS = 3600  # 1Password allows 1,000 requests a day on private plans
+FIELD_WORDS = {
+    "pin": ("pin", "code", "passcode"),
+    "password": ("password", "passwort", "kennwort", "pass"),
+    "username": ("username", "benutzername", "user", "benutzer", "login", "email", "e-mail", "mail"),
+    "token": ("token", "api-key", "apikey", "api key", "key", "schlüssel", "credential", "anmeldedaten"),
+    "otp": ("otp", "einmalcode", "one-time password", "einmalpasswort"),
+}
+NOISE = {"pin", "passwort", "password", "login", "zugang", "token", "key", "api", "username", "user", "der", "die", "das", "für", "fuer", "mein", "vom", "und"}
+
+
+def hermes_root() -> Path:
+    home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+    return home.parent.parent if home.parent.name == "profiles" else home
+
+
+def profile_env(bot: str) -> Path:
+    if bot and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", bot):
+        sys.exit("Ungültiger Bot-Name.")
+    if bot and bot != "default":
+        return hermes_root() / "profiles" / bot / ".env"
+    if bot == "default":
+        return hermes_root() / ".env"
+    return Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes") / ".env"
+
+
+def read_env(path: Path) -> dict:
+    found = {}
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            match = re.match(r"\s*(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$", line)
+            if match and match[2].strip():
+                value = match[2].strip()
+                if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+                    quote, value = value[0], value[1:-1]
+                    if quote == '"':
+                        value = re.sub(r"\\(.)", r"\1", value)
+                found[match[1]] = value
+    except OSError:
+        pass
+    return found
+
+
+def words(text: str) -> set:
+    text = text.lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+    return {w for w in re.split(r"[^a-z0-9]+", text) if w}
+
+
+def score(query: str, *texts: str) -> int:
+    wanted = words(query)
+    wanted = (wanted - NOISE) or wanted
+    have = set().union(*(words(t) for t in texts))
+    return sum(2 if w in have else 1 for w in wanted if any(w in h or (len(h) > 3 and h in w) for h in have))
+
+
+def names_all(query: str, *texts: str) -> bool:
+    """Every word asked for is there: `get` must never hand out the login of a merely similar service."""
+    have = set().union(*(words(t) for t in texts))
+    return all(any(w in h for h in have) for w in (words(query) - NOISE) or words(query))
+
+
+class OnePassword:
+    def __init__(self):
+        self.token = read_env(hermes_root() / ".env").get(TOKEN) or os.environ.get(TOKEN, "")
+        self.binary = shutil.which("op") or next(
+            (str(p) for p in (Path.home() / ".local/bin/op", Path("/usr/local/bin/op"), Path("/usr/bin/op")) if p.is_file()), "")
+        self.cache = hermes_root() / "cache" / "find-login.json"
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.token and self.binary)
+
+    def run(self, *args: str):
+        env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TMPDIR", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "SYSTEMROOT")}
+        env.update({TOKEN: self.token, "OP_LOAD_DESKTOP_APP_SETTINGS": "false"})
+        try:
+            done = subprocess.run([self.binary, *args, "--format", "json"], env=env, capture_output=True, text=True,
+                                  encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise RuntimeError(f"1Password antwortet nicht ({type(error).__name__}).") from None
+        if done.returncode:
+            detail = (done.stderr or "").strip().splitlines()
+            raise RuntimeError("1Password: " + (detail[-1][:200].replace(self.token, "…") if detail else "Fehler"))
+        try:
+            return json.loads(done.stdout or "[]")
+        except ValueError:
+            raise RuntimeError("1Password: unlesbare Antwort") from None
+
+    def items(self, fresh: bool) -> list:
+        if not fresh:
+            try:
+                saved = json.loads(self.cache.read_text(encoding="utf-8"))
+                if 0 <= time.time() - saved["at"] < LIST_SECONDS:
+                    return saved["items"]
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        items = [
+            {"id": i["id"], "title": i.get("title", ""), "vault": (i.get("vault") or {}).get("id", ""),
+             "urls": [u.get("href", "") for u in i.get("urls") or []]}
+            for i in self.run("item", "list")
+        ]
+        try:
+            self.cache.parent.mkdir(parents=True, exist_ok=True)
+            handle, temporary = tempfile.mkstemp(dir=self.cache.parent)
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                json.dump({"at": time.time(), "items": items}, stream)
+            os.replace(temporary, self.cache)
+        except OSError:
+            pass
+        return items
+
+    def fields(self, item: dict) -> list:
+        full = self.run("item", "get", item["id"], *(["--vault", item["vault"]] if item["vault"] else []), "--reveal")
+        out = []
+        for field in full.get("fields") or []:
+            value = field.get("totp") if field.get("type") == "OTP" else field.get("value")
+            label = field.get("label") or field.get("id") or ""
+            if value and label != "notesPlain":
+                out.append({"label": label, "purpose": field.get("purpose", ""), "type": field.get("type", ""), "value": str(value)})
+        return out
+
+
+def best(items: list, query: str) -> list:
+    exact = [i for i in items if i["id"] == query or i["title"].lower() == query.lower()]
+    if exact:
+        return exact
+    ranked = sorted(((score(query, i["title"], *i["urls"]), i) for i in items), key=lambda pair: -pair[0])
+    top = ranked[0][0] if ranked else 0
+    return [i for points, i in ranked if points and points == top][:5]
+
+
+def pick_field(fields: list, wanted: str):
+    name = wanted.lower()
+    for field in fields:
+        if field["label"].lower() == name:
+            return field
+    kind = next((k for k, names in FIELD_WORDS.items() if name == k or name in names), "")
+    if kind:
+        for field in fields:
+            if (kind == "otp" and field["type"] == "OTP") or any(n in words(field["label"]) or n == field["label"].lower() for n in FIELD_WORDS[kind]):
+                return field
+        # A PIN is often stored in the ordinary password field.
+        purpose = {"pin": "PASSWORD", "password": "PASSWORD", "username": "USERNAME"}.get(kind)
+        for field in fields:
+            if purpose and field["purpose"] == purpose:
+                return field
+        return None
+    if not name:
+        return next((f for f in fields if f["purpose"] == "PASSWORD"), None) or next((f for f in fields if f["type"] == "CONCEALED"), None)
+    return None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Zugang finden: Gespeichertes und 1Password")
+    parser.add_argument("query", nargs="+")
+    parser.add_argument("--bot", default="")
+    parser.add_argument("--neu", action="store_true", help="1Password neu abfragen")
+    args = parser.parse_args()
+    env = {k: v for k, v in read_env(profile_env(args.bot)).items() if k != TOKEN}
+    vault = OnePassword()
+
+    if args.query[0] == "get" and len(args.query) > 1:
+        name, field_name = args.query[1], " ".join(args.query[2:])
+        if name in env:
+            print(env[name])
+            return 0
+        if not vault.ready:
+            print(f"„{name}“ ist nicht gespeichert.", file=sys.stderr)
+            return 3
+        matches = [m for m in best(vault.items(args.neu), name) if m["id"] == name or names_all(name, m["title"], *m["urls"])]
+        if len(matches) != 1:
+            print("Nicht eindeutig: " + ", ".join(m["title"] for m in matches) if matches else f"„{name}“ nicht gefunden.", file=sys.stderr)
+            return 3
+        fields = vault.fields(matches[0])
+        field = pick_field(fields, field_name)
+        if not field:
+            print("Feld nicht gefunden. Vorhanden: " + ", ".join(f["label"] for f in fields), file=sys.stderr)
+            return 3
+        print(field["value"])
+        return 0
+
+    query = " ".join(args.query)
+    stored = sorted((k for k in env if score(query, k)), key=lambda k: -score(query, k))
+    stored = [k for k in stored if score(query, k) == score(query, stored[0])]
+    for key in stored:
+        print(f"Gespeichert: {key}   → find-login get {key}")
+    found, problem = [], ""
+    if vault.ready:
+        try:
+            found = best(vault.items(args.neu), query)
+            for item in found:
+                labels = ", ".join(f["label"] for f in vault.fields(item)) if len(found) <= 2 else "?"
+                print(f"1Password: {item['title']} (Felder: {labels})   → find-login get \"{item['title']}\" <Feld>")
+        except RuntimeError as error:
+            problem = str(error)
+            print(problem, file=sys.stderr)
+    if stored or found:
+        return 0
+    where = "weder gespeichert noch in 1Password" if vault.ready and not problem else "nicht gespeichert"
+    print(f"„{query}“ ist {where}. Frag den Nutzer mit [SECRET_REQUEST: DIENST_ART | Beschreibung].")
+    return 3
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except RuntimeError as failure:
+        print(failure, file=sys.stderr)
+        sys.exit(4)

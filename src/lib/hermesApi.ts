@@ -265,12 +265,16 @@ export async function updateProfileFallback(
 export async function saveProfileSecret(
   profileName: string,
   key: string,
-  value: string
+  value: string,
+  /** Also give it to the other public bots, so none of them has to ask again. */
+  shared = false
 ): Promise<{
   ok: boolean;
   key: string;
   envPathHint?: string;
   passthroughRegistered?: boolean;
+  sharedWith?: string[];
+  shareFailed?: string[];
 }> {
   const params = new URLSearchParams({ profile: profileName });
   return requestJson<{
@@ -278,10 +282,17 @@ export async function saveProfileSecret(
     key: string;
     envPathHint?: string;
     passthroughRegistered?: boolean;
+    sharedWith?: string[];
+    shareFailed?: string[];
   }>(`/api/pocket/secret?${params.toString()}`, {
     method: "PUT",
-    body: JSON.stringify({ profile: profileName, key, value }),
+    body: JSON.stringify({ profile: profileName, key, value, shared }),
   });
+}
+
+/** Whether the bots can look into the user's 1Password. */
+export async function fetchOnePasswordReady(): Promise<boolean> {
+  return (await requestJson<{ ready?: boolean }>("/api/pocket/onepassword")).ready === true;
 }
 
 export async function updateProfilePrivacy(

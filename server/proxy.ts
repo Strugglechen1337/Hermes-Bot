@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import type { ServerConfig } from "./config.js";
 import { appendAutonomousGuidance } from "../shared/botAutonomy.js";
+import { isOwnSecretName, shareTargets } from "./sharedSecret.js";
+import { ONE_PASSWORD_TOKEN, handleOnePasswordRoute } from "./onePassword.js";
 import { handlePocketBrowserDesktopRoute, handlePocketBrowserTextRoute } from "./browserDesktop.js";
 import { handlePocketChecklistsRoute } from "./checklists.js";
 import { handlePocketFilesRoute } from "./sharedFiles.js";
@@ -244,6 +246,7 @@ const HERMES_LLM_PROVIDER_KEYS = new Set([
   "DEEPSEEK_API_KEY",
   "MISTRAL_API_KEY",
   "GROQ_API_KEY",
+  ONE_PASSWORD_TOKEN, // read from the file by Hermes and bin/find-login, no need in every terminal
 ]);
 
 async function registerEnvPassthrough(
@@ -296,6 +299,47 @@ async function registerEnvPassthrough(
   } catch {
     return false;
   }
+}
+
+/** Gives the other public bots the same login, so none of them has to ask again. Never throws. */
+async function shareSecret(
+  config: ServerConfig,
+  upstreamHeaders: Record<string, string>,
+  asking: string,
+  key: string,
+  value: string
+): Promise<{ sharedWith: string[]; shareFailed: string[] }> {
+  const sharedWith: string[] = [];
+  const shareFailed: string[] = [];
+  try {
+    const list = await fetch(`${config.hermesBaseUrl}/api/env?${new URLSearchParams({ profile: asking })}`, {
+      headers: { Accept: "application/json", ...(upstreamHeaders.Cookie ? { Cookie: upstreamHeaders.Cookie } : {}) },
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!list.ok || !isOwnSecretName(await list.json(), key)) return { sharedWith, shareFailed };
+  } catch {
+    return { sharedWith, shareFailed };
+  }
+  await Promise.all(
+    shareTargets(asking, isBotPrivateOnServer).map(async (name) => {
+      try {
+        const saved = await fetch(`${config.hermesBaseUrl}/api/env?${new URLSearchParams({ profile: name })}`, {
+          method: "PUT",
+          headers: upstreamHeaders,
+          body: JSON.stringify({ key, value, profile: name }),
+          redirect: "manual",
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!saved.ok) throw new Error(String(saved.status));
+        await registerEnvPassthrough(config, upstreamHeaders, name, key);
+        sharedWith.push(name);
+      } catch {
+        shareFailed.push(name);
+      }
+    })
+  );
+  return { sharedWith: sharedWith.sort(), shareFailed: shareFailed.sort() };
 }
 
 async function handlePocketSecret(
@@ -392,12 +436,17 @@ async function handlePocketSecret(
       effectiveProfile === "default"
         ? "~/.hermes/.env"
         : `~/.hermes/profiles/${effectiveProfile}/.env`;
+    const shared =
+      parsedBody.shared === true && !isBotPrivateOnServer(effectiveProfile)
+        ? await shareSecret(config, upstreamHeaders, effectiveProfile, key, value)
+        : { sharedWith: [], shareFailed: [] };
     sendJson(res, 200, {
       ok: true,
       key,
       profile: effectiveProfile,
       passthroughRegistered,
       envPathHint,
+      ...shared,
     });
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === "AbortError";
@@ -828,6 +877,8 @@ export async function handleHermesHttpProxy(
     await handlePocketSecret(req, res, config, parsedUrl);
     return true;
   }
+
+  if (pathname === "/api/pocket/onepassword") return handleOnePasswordRoute(req, res, config);
 
   if (pathname === "/api/pocket/privacy") {
     await handlePocketPrivacy(req, res, config, parsedUrl);

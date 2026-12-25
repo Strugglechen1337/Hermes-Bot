@@ -1,8 +1,8 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { HermesProfile } from "../../shared/types";
 
-const gateway = vi.hoisted(() => ({ working: false }));
+const gateway = vi.hoisted(() => ({ working: false, events: [] as unknown[], sent: [] as { payload: { text: string } }[] }));
 vi.mock("../lib/hermesWs", async (original) => {
   const room = {
     room_id: "r1", name: "Reiseplanung", authority_gateway_id: "g", authority_epoch: 1, revision: 1, status: "active",
@@ -14,16 +14,17 @@ vi.mock("../lib/hermesWs", async (original) => {
       onEvent: () => () => {},
       onStateChange: () => () => {},
       getState: () => "connected",
-      call: async (method: string) => {
+      call: async (method: string, params?: unknown) => {
+        if (method === "groups.send") gateway.sent.push(params as never);
         if (method === "groups.capabilities") return { supported: true };
         if (method === "groups.list") return { rooms: [room] };
         if (method === "groups.state") {
-          return { room, latest_seq: 0, activities: [], driver_running: gateway.working, driver_status: {
+          return { room, latest_seq: gateway.events.length, activities: [], driver_running: gateway.working, driver_status: {
             working: gateway.working,
             member_activity: gateway.working ? [{ member_id: "mika", profile: "mika", status: "running", tool: "web_search" }] : [],
           } };
         }
-        return { events: [], cursor: 0, latest_seq: 0 };
+        return { events: gateway.events, cursor: gateway.events.length, latest_seq: gateway.events.length };
       },
     },
   };
@@ -45,6 +46,8 @@ const restart = () => {
 let stop = () => {};
 beforeEach(() => {
   gateway.working = false;
+  gateway.events = [];
+  gateway.sent = [];
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
   stop = watchResumePoint();
 });
@@ -85,4 +88,22 @@ it("is found again after a restart only while its bots are working", async () =>
   await settle();
   expect(screen.getByText("Mika sucht im Web…")).toBeTruthy();
   expect(restart()).toMatchObject({ room: "r1" });
+});
+
+it("shows a bot's question for a login in the group and tells that bot when it is saved", async () => {
+  const event = (seq: number, kind: string, actor: object, text: string) => ({ event_id: `e${seq}`, seq, kind, actor, payload: { text }, created_at: 1_700_000_000 + seq });
+  gateway.events = [
+    event(1, "message.user", { kind: "user", id: "u" }, "Schaut ins Cockpit"),
+    event(2, "message.member", { kind: "member", id: "mika", profile: "mika", display_name: "Mika" }, "Mir fehlt die PIN.\n[SECRET_REQUEST: COCKPIT_PIN | PIN für das Cockpit]"),
+  ];
+  const save = vi.fn(async () => new Response(JSON.stringify({ ok: true, key: "COCKPIT_PIN" }), { status: 200, headers: { "Content-Type": "application/json" } }));
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input).includes("/api/pocket/secret") ? save() : new Response("{}", { status: 404 }))));
+  room();
+  await waitFor(() => expect(screen.getByText("Mika braucht Zugang")).toBeTruthy());
+  fireEvent.change(screen.getByLabelText("PIN für das Cockpit"), { target: { value: "0000" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sicher übergeben" }));
+  await waitFor(() => expect(gateway.sent).toHaveLength(1));
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(gateway.sent[0].payload.text).toMatch(/^@mika 🔒 Gespeichert: `COCKPIT_PIN`/);
+  expect(screen.queryByText("Mika braucht Zugang")).toBeNull();
 });

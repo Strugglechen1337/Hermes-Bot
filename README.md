@@ -14,7 +14,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/version-4.75.0-f59e0b?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/version-4.76.0-f59e0b?style=flat-square" />
     <img alt="Node" src="https://img.shields.io/badge/node-20%2B-34d399?style=flat-square" />
     <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-38bdf8?style=flat-square" />
     <img alt="CI" src="https://github.com/Strugglechen1337/Hermes-Bot/actions/workflows/ci.yml/badge.svg" />
@@ -22,7 +22,7 @@
   </p>
 </div>
 
-## What's new in 4.62.0 – 4.75.0
+## What's new in 4.62.0 – 4.76.0
 
 - **Chats run like a messenger (`4.62.0`):** Your message appears at once and stays in place, several quick messages keep their order, messages written offline are sent once the connection is back, a lost confirmation no longer leads to a double send, and an answer continues without gaps after a dropped connection. Typing stays fluid in long chats. The same goes for groups.
 - **Calmer interface (`4.63.0`):** Account settings are down from ten entries to six unfolding rows in clear groups. The Feed starts with one row of categories, with wishes and refilling behind one button. Routines show the list first. In a chat, one line of constant height says what the bot is doing, and there is one stop button.
@@ -42,6 +42,7 @@
 - **Favourites tidy themselves up (4.73.0):** Notices such as parcels, appointments and mail leave the favourites two days after the heart and do not count as a wish for more of them. Tips and ideas stay until you remove them.
 - **Over means gone (4.74.0):** A Feed card that names an event or a deadline leaves by itself after its last day, favourites included. Cards without a date stay.
 - **Fewer repeats (4.75.0):** A tip that closely resembles a card of the last 7 days does not come back under a new title. Notices, appointments and mail always get through.
+- **Logins without thinking about it (4.76.0):** Every bot first looks for a login itself, in what you entered before and in 1Password if connected. If it finds nothing, one card with one field appears, also in groups and when you open the chat later. One answer is enough for all bots (private ones excluded).
 
 ## What's new in 4.61.0
 
@@ -56,6 +57,15 @@
 
 - **Photos & files in group chats:** Group rooms now support attaching up to 8 photos or files (picker or clipboard paste) via Hermes `/api/chat/file-upload`, rendering them inline as `MEDIA:` previews for every bot in the room and freeing local preview blobs automatically.
 - **Dismissed Feed cards stay hidden:** Dismissing a Feed card (`×`) now suppresses duplicate re-creation of that title for the full 7-day retention window instead of returning on the next refresh.
+
+## Connect 1Password (optional)
+
+1. Install 1Password's command line tool (`op`, 2.18 or newer) on the server from 1Password's own package source.
+2. In 1Password create a vault only for the bots and move just those logins into it that they may use. Every non-private bot can read all of it.
+3. Create a service account with **read-only** access to that vault and copy its token (`ops_…`).
+4. In a bot chat open **+ → Geheimnis**, paste the token and save. The app recognises it by itself.
+
+`bin/find-login "<service>"` then searches both places. Only names are remembered on disk, never values.
 
 ## Highlights from 4.55.0 – 4.59.2
 

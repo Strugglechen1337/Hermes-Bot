@@ -61,6 +61,8 @@ import {
   useGroupAvatars,
 } from "../lib/groupAvatars";
 import { hermesWs, UnconfirmedSubmission, type WsConnectionState } from "../lib/hermesWs";
+import { SecretCard } from "./SecretCard";
+import { LOOK_IN_ONE_PASSWORD, askInText, secretSavedText } from "../lib/secretAsk";
 import { loadGroupDraft, saveGroupDraft } from "../lib/draftStore";
 import {
   extractBotReactions,
@@ -1286,6 +1288,22 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
     [events]
   );
   // Like the direct chat: the action row only under the newest bot message (others: long-press menu).
+  const [dismissedAsk, setDismissedAsk] = useState("");
+  /** The newest login a bot asked for since the user last wrote. */
+  const openAskEventId = useMemo(() => {
+    for (let k = visibleEvents.length - 1; k >= 0; k--) {
+      const ev = visibleEvents[k];
+      if (ev.kind === "message.user") return null;
+      if (ev.kind === "message.member" && askInText(eventText(ev))) return ev.event_id;
+    }
+    return null;
+  }, [visibleEvents]);
+  function answerAsk(eventId: string, text: string) {
+    setDismissedAsk(eventId);
+    const entry: QueuedOfflineMessage = { id: randomClientId("msg"), text, createdAt: Date.now(), session: room.room_id };
+    if (wsState !== "connected" || outbox.items.some((i) => !i.paused)) outbox.put(entry);
+    else void deliver(entry);
+  }
   const newestMemberEventId = useMemo(() => {
     for (let k = visibleEvents.length - 1; k >= 0; k--) if (visibleEvents[k].kind === "message.member") return visibleEvents[k].event_id;
     return null;
@@ -1563,6 +1581,17 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                       />
                     ))}
                   </div>
+                  {ev.actor.profile && ev.event_id === openAskEventId && dismissedAsk !== ev.event_id && (
+                    <SecretCard
+                      profileName={ev.actor.profile}
+                      botLabel={memberLabel}
+                      formTitle={askInText(payloadText)?.title}
+                      fields={askInText(payloadText)?.fields}
+                      onSaved={(keys) => answerAsk(ev.event_id, `@${ev.actor.profile} ${secretSavedText(keys)}`)}
+                      onLookUp={() => answerAsk(ev.event_id, `@${ev.actor.profile} ${LOOK_IN_ONE_PASSWORD}`)}
+                      onClose={() => setDismissedAsk(ev.event_id)}
+                    />
+                  )}
                   {renderReactionPills(ev.event_id)}
                   {cleanText && (ev.event_id === newestMemberEventId || speakingKey === `grp-${ev.event_id}`) && (
                     <div className="msg-actions-row compact">

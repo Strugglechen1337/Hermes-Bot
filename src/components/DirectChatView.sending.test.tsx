@@ -310,3 +310,65 @@ describe("sending like a messenger", () => {
     expect(ws.of("session.interrupt").map((p) => p.execution_generation)).toEqual([4, 9]);
   });
 });
+
+describe("a login the bot asked for while the chat was closed", () => {
+  const ASK = "Mir fehlt noch die PIN.\n[SECRET_REQUEST: COCKPIT_PIN | PIN für das Cockpit]";
+  const saved: unknown[] = [];
+  const stored = () => {
+    saved.length = 0;
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/pocket/secret")) {
+        saved.push(JSON.parse(String(init?.body)));
+        return json({ ok: true, key: "COCKPIT_PIN", sharedWith: ["default"], shareFailed: [] });
+      }
+      if (url.includes("/messages")) {
+        return json({ messages: [["user", "Alt"], ["assistant", ASK]].map(([role, content], i) => ({ id: i + 1, role, content, timestamp: 1_700_000_000 + i })) });
+      }
+      return base(input, init);
+    });
+  };
+  const field = () => screen.queryByLabelText("PIN für das Cockpit");
+  const answer = async () => {
+    fireEvent.change(field()!, { target: { value: "0000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sicher übergeben" }));
+    await until(() => expect(field()).toBeNull());
+  };
+
+  it("is waiting when the chat opens, and the bot goes on after the answer", async () => {
+    stored();
+    render(view("connected"));
+    await until(() => expect(field()).toBeTruthy());
+    await until(() => expect(ws.of("session.resume")).toHaveLength(1));
+    await answer();
+    expect(saved).toEqual([{ profile: "hermes", key: "COCKPIT_PIN", value: "0000", shared: true }]);
+    await until(() => expect(ws.of("prompt.submit")).toHaveLength(1));
+    expect(String(ws.of("prompt.submit")[0].text)).toMatch(/^🔒 Gespeichert: `COCKPIT_PIN`/);
+    expect(JSON.stringify(ws.calls)).not.toContain("0000");
+    await settle();
+    expect(field()).toBeNull();
+  });
+
+  it("tells the bot later when the connection is gone", async () => {
+    stored();
+    const { rerender } = render(view("connected"));
+    await until(() => expect(field()).toBeTruthy());
+    await until(() => expect(ws.of("session.resume")).toHaveLength(1));
+    rerender(view("disconnected"));
+    await answer();
+    expect(ws.of("prompt.submit")).toHaveLength(0);
+    rerender(view("connected"));
+    await until(() => expect(ws.of("prompt.submit")).toHaveLength(1));
+  });
+
+  it("stays away once closed", async () => {
+    stored();
+    render(view("connected"));
+    await until(() => expect(field()).toBeTruthy());
+    fireEvent.click(document.querySelector(".secret-card .prompt-card-dismiss")!);
+    window.dispatchEvent(new Event("hp:chat-sync-force"));
+    await settle(300);
+    expect(field()).toBeNull();
+  });
+});

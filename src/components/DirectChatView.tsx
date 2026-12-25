@@ -5,6 +5,8 @@ import { pruneUnusedBlobUrls, shouldNotifyBackgroundReply } from "../lib/mediaLi
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {ChatActions,type ChatAction as Tile} from "./ChatActions";
 import { ChatBackground } from "./ChatBackground";
+import { SecretCard } from "./SecretCard";
+import { LOOK_IN_ONE_PASSWORD, ONE_PASSWORD_KEY, findOpenAsk, secretSavedText } from "../lib/secretAsk";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -196,7 +198,6 @@ import {
   ApprovalPromptCard,
   ClarifyPromptCard,
   InlineChoiceCard,
-  ManualSecretCard,
   PocketPageCard,
   PocketPageViewer,
   ProductDealCard,
@@ -445,12 +446,28 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
     open: boolean;
     formTitle?: string;
     initialKey: string;
-    promptText?: string;
     fields?: DetectedSecretRequest[];
   }>({
     open: false,
     initialKey: "",
   });
+
+  // A login the bot asked for while the chat was closed: show the card as soon as the chat is open.
+  const openAsk = useMemo(() => findOpenAsk(messages), [messages]);
+  const openAskRef = useRef(openAsk);
+  openAskRef.current = openAsk;
+  const dismissedAskRef = useRef("");
+  const openAskKey = openAsk?.key ?? "";
+  useEffect(() => {
+    const ask = openAskRef.current;
+    if (!ask || isStreaming || dismissedAskRef.current === ask.key) return;
+    if (ask.vault) setPendingVaultForm(ask.vault);
+    else if (ask.form) setManualSecret({ open: true, formTitle: ask.form.title, initialKey: "", fields: ask.form.fields });
+  }, [openAskKey, isStreaming]);
+  function closeSecretCard() {
+    if (openAsk) dismissedAskRef.current = openAsk.key;
+    setManualSecret({ open: false, initialKey: "" });
+  }
 
   // Live Chat & Plan Limit + Automatic Fallback state
   const [usage, setUsage] = useState<ChatUsageState>(EMPTY_CHAT_USAGE);
@@ -2435,13 +2452,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
           } else {
             const detectedForm = detectBotSecretForm(finalText);
             if (detectedForm && detectedForm.fields.length > 0) {
-              setManualSecret({
-                open: true,
-                formTitle: detectedForm.title,
-                initialKey: detectedForm.fields[0].keyName,
-                promptText: detectedForm.fields[0].prompt,
-                fields: detectedForm.fields.length > 1 ? detectedForm.fields : undefined,
-              });
+              setManualSecret({ open: true, formTitle: detectedForm.title, initialKey: "", fields: detectedForm.fields });
             }
           }
           if (!isPrivateBot) {
@@ -4207,6 +4218,7 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             isPrivateBot={isPrivateBot}
             request={pendingVaultForm}
             onSaved={(safeLabel, kind) => {
+              if (openAsk) dismissedAskRef.current = openAsk.key;
               setPendingVaultForm(null);
               const kindName =
                 kind === "payment"
@@ -4217,82 +4229,44 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
               appendSystemNotice(
                 `Tresor · ${kindName} (${safeLabel}) verschlüsselt gespeichert – ${visual.label} macht weiter…`
               );
-              const sid = activeSessionRef.current;
-              if (sid && wsState === "connected") {
-                const handoffText =
-                  `Ich habe ${kindName} (${safeLabel}) soeben verschlüsselt im Hermes-Tresor gespeichert. ` +
-                  `Bitte rufe \`browser_vault\` mit \`action="list"\` auf, fülle das Formular direkt per \`browser_vault(action="fill")\` aus und mache weiter.`;
-                setIsStreaming(true);
-                void hermesWs
-                  .call("prompt.submit", {
-                    session_id: sid,
-                    profile: profile.name,
-                    submission_id: randomClientId("sub"),
-                    text: handoffText,
-                    ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
-                  })
-                  .catch(() => {
-                    setIsStreaming(false);
-                  });
-              }
+              void handleSend(
+                `Ich habe ${kindName} (${safeLabel}) soeben verschlüsselt im Hermes-Tresor gespeichert. ` +
+                  `Bitte rufe \`browser_vault\` mit \`action="list"\` auf, fülle das Formular direkt per \`browser_vault(action="fill")\` aus und mache weiter.`
+              );
             }}
-            onClose={() => setPendingVaultForm(null)}
+            onClose={() => {
+              if (openAsk) dismissedAskRef.current = openAsk.key;
+              setPendingVaultForm(null);
+            }}
           />
         )}
 
         {manualSecret.open && (
-          <ManualSecretCard
-            key={
-              manualSecret.fields?.map((f) => f.keyName).join(",") ||
-              manualSecret.initialKey ||
-              "manual-secret"
-            }
+          <SecretCard
+            key={manualSecret.fields?.map((f) => f.keyName).join(",") || manualSecret.initialKey || "manual-secret"}
             profileName={profile.name}
             botLabel={visual.label}
             formTitle={manualSecret.formTitle}
             initialKey={manualSecret.initialKey}
-            promptText={manualSecret.promptText}
             fields={manualSecret.fields}
-            onSaved={(savedKeys, envPathHint) => {
-              setManualSecret({ open: false, initialKey: "" });
-              const envPath =
-                envPathHint ||
-                (profile.name === "default"
-                  ? "~/.hermes/.env"
-                  : `~/.hermes/profiles/${profile.name}/.env`);
-              const keysSummary = savedKeys.join(", ");
-              appendSystemNotice(
-                savedKeys.length > 1
-                  ? `Gesichertes Formular (${keysSummary}) in ${envPath} gespeichert – ${visual.label} wird informiert…`
-                  : `Schlüssel „${keysSummary}“ sicher in ${envPath} gespeichert – ${visual.label} wird informiert…`
-              );
-              // Automatically notify the bot of the exact variable names & .env path (NEVER secret values!)
-              const sid = activeSessionRef.current;
-              if (sid && wsState === "connected") {
-                const formattedKeys = savedKeys.map((k) => `\`${k}\``).join(", ");
-                const handoffText =
-                  savedKeys.length > 1
-                    ? `Ich habe das gesicherte Formular soeben vollständig in deiner Profil-.env hinterlegt ` +
-                      `(Schlüssel: ${formattedKeys}, Datei: \`${envPath}\`, auch als Umgebungsvariablen freigegeben). ` +
-                      `Bitte lies die benötigten Werte direkt aus \`${envPath}\` bzw. der Umgebung aus und mache direkt weiter – gib sensible Werte dabei niemals im Chat aus.`
-                    : `Ich habe den geheimen Wert für ${formattedKeys} soeben sicher in deiner Profil-.env hinterlegt ` +
-                      `(Schlüssel: ${formattedKeys}, Datei: \`${envPath}\`, auch für \`$${savedKeys[0]}\` freigegeben). ` +
-                      `Bitte lies ${formattedKeys} direkt aus \`${envPath}\` bzw. der Umgebungsvariable aus und mache direkt weiter – gib den Klartextwert dabei niemals im Chat aus.`;
-                setIsStreaming(true);
-                void hermesWs
-                  .call("prompt.submit", {
-                    session_id: sid,
-                    profile: profile.name,
-                    submission_id: randomClientId("sub"),
-                    text: handoffText,
-                    ...(activeModelOverride ? { model_override: activeModelOverride } : {}),
-                  })
-                  .catch(() => {
-                    setIsStreaming(false);
-                  });
+            onSaved={(savedKeys, { sharedWith, shareFailed }) => {
+              closeSecretCard();
+              if (savedKeys[0] === ONE_PASSWORD_KEY) {
+                appendSystemNotice("1Password-Schlüssel gespeichert. Deine Bots schauen künftig zuerst dort nach.");
+                return;
               }
+              appendSystemNotice(
+                `Sicher gespeichert${sharedWith.length > 0 ? " – alle deine Bots können es jetzt nutzen" : ""}.` +
+                  (shareFailed.length > 0 ? ` Nicht angekommen bei: ${shareFailed.join(", ")}.` : "")
+              );
+              // Through the normal send path: offline it waits in the outbox instead of getting lost.
+              void handleSend(secretSavedText(savedKeys));
             }}
-            onClose={() => setManualSecret({ open: false, initialKey: "" })}
+            onLookUp={() => {
+              closeSecretCard();
+              void handleSend(LOOK_IN_ONE_PASSWORD);
+            }}
+            onClose={closeSecretCard}
           />
         )}
 

@@ -1,5 +1,19 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.76.0 (Claude, 25.12.2026)
+
+**Anlass:** Ein Bot sollte Inhalte einer PIN-geschützten Seite ins Briefing übernehmen. Statt den Nutzer nach der PIN zu fragen, fragte er einen anderen Bot, der einen dritten, bis das Hermes-Limit von 4 Nachrichten pro Bot-Kette griff. Ursache war die eigene Anleitung („keine Anmeldungen, keine Zugangsdaten eingeben“, „bei Bedarf Team-Bots fragen“).
+
+**Neu:**
+- **Erst suchen, dann fragen:** `bin/find-login` durchsucht die `.env` des Bots und 1Password. Die Anleitung aller Bots schreibt den Ablauf vor: suchen, nutzen, fragen, weitermachen.
+- **Eine Karte, ein Feld:** `SecretCard.tsx` ersetzt `ManualSecretCard`. Kein Schlüsselname, keine Auswahl. Mit verbundenem 1Password zusätzlich „Liegt in 1Password“.
+- **Einmal für alle:** `shared: true` speichert für alle nicht privaten Bots. Namen, die Hermes selbst auswertet (`custom: false` in `GET /api/env`), werden nie verteilt.
+- **Nichts geht verloren:** Vorher erschien die Karte nur, wenn der Chat beim Fragen offen war, und in Gruppen gar nicht. Die Rückmeldung an den Bot läuft jetzt über den normalen Versand und wartet offline im Postausgang.
+
+**Deploy:** `bin/find-login` mitkopieren (ausführbar). Danach für jeden Bot `hermes -p <bot> sessions refresh-prompts`, sonst arbeiten laufende Chats mit der alten Anleitung weiter.
+
+**Offen:** 1Password ist nur mit einem nachgestellten `op` getestet. Der echte Test braucht das Programm auf dem Server und ein Dienstkonto des Nutzers.
+
 ## Nachtrag v4.75.0 (Claude, 24.12.2026)
 
 **Keine Wiederholungen unter neuem Titel** (Wunsch des Nutzers). `publishFeedItem()` lehnt einen Tipp ab, dessen Titel einem Tipp der letzten 7 Tage sehr ähnelt (`isSameTopic()`: mindestens zwei gemeinsame Wörter und 75 % des kürzeren Titels), egal was aus der ersten Karte wurde. Der Bot bekommt `skipped: true` mit Begründung und kann ein anderes Thema wählen. Hinweise, Termine und Mails werden nie gesperrt. **Geprüft:** Tests; an 36 echten Tipps hätte die Regel 6 abgefangen, alle zu Recht. **Grenzen:** Verglichen werden nur Titel, ganz andere Worte für dasselbe Thema rutschen durch; eine Erinnerung am Tag selbst zu einem schon gezeigten Ausflug kommt nicht mehr.
