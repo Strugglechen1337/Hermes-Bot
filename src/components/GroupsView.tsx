@@ -1660,13 +1660,14 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
                           type="button"
                           className="msg-action-btn"
                           aria-label="Nachricht teilen"
+                          title="Nachricht teilen"
                           onClick={() => {
                             void navigator
                               .share({ title: ev.actor.display_name || vis.label, text: cleanText })
                               .catch(() => undefined);
                           }}
                         >
-                          <Share2 size={12} /> Teilen
+                          <Share2 size={15} />
                         </button>
                       )}
                     </div>

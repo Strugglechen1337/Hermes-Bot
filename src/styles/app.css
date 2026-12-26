@@ -947,13 +947,12 @@ a {
   white-space: nowrap;
 }
 
+/* The table is as wide as its content, so short columns need no minimum: a small table fits a phone without scrolling. */
 .md-table td {
-  min-width: 120px;
   max-width: 230px;
 }
 
 .md-table td:first-child {
-  min-width: 96px;
   white-space: normal;
   overflow-wrap: anywhere;
   font-weight: 600;
@@ -3136,6 +3135,11 @@ a {
   max-width: none;
   margin: 0;
   box-shadow: none;
+}
+.tabbar.inline .tabbar-item { padding-inline: 0; }
+/* The sidebar is only 290 to 340px wide here: "Routinen" has to fit in a fifth of it. */
+@media (max-width: 1000px) {
+  .tabbar.inline .tabbar-item > span:not(.tabbar-icon-wrap) { font-size: 0.66rem; }
 }
 
 .desktop-main {

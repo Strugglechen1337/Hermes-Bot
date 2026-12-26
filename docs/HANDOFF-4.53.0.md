@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.78.4 (Claude, 26.12.2026)
+
+Rest des App-Rundgangs, geprüft an einer lokalen Kopie mit erfundenen Daten (nachgebildetes Hermes-Gateway, vier Größen: iPhone Duo mit 84 px Rand, 390×844, 850×889, 1440×900). Behoben: „Teilen“ im Gruppenchat ist nur noch ein Symbol wie die Knöpfe daneben (`GroupsView.tsx`), „Routinen“ passt in die schmale Seitenleiste (`.tabbar.inline`, bis 1000 px Fensterbreite), kleine Tabellen scrollen auf dem Handy nicht mehr unnötig seitlich (`.md-table td` ohne Mindestbreite). Briefings (`bin/publish-page`): sehr lange Wörter brechen um, und die Reiter schieben nicht mehr die ganze Seite zur Seite; gilt für neu veröffentlichte Seiten. Achtung beim Einspielen: Auf dem Server können in `bin/` eigene Anpassungen stehen (z. B. der Ort fürs Regenradar), dort deshalb nur die geänderten Zeilen nachziehen, nicht die Datei ersetzen.
+
 ## Nachtrag v4.78.3 (Claude, 26.12.2026)
 
 **Funde aus dem Alltags-Check:** Hermes schickt zu gespeicherten Messaging-Zugängen eine Vorschau mit den ersten und letzten vier Zeichen, auch beim Passwort. Der BFF entfernt sie jetzt (`server/credentialPreviews.ts`), die E-Mail-Ansicht zeigt nur „gesetzt“ oder „nicht gesetzt“. „Als Nächstes“ auf Heute lässt Routinen aus, die mindestens stündlich laufen (`runsConstantly`); gibt es nur solche, erscheinen sie weiter. Ein ausgeschalteter Mail-Kanal heißt „Chat per Mail aus“ statt „Deaktiviert“, weil Mail-Routinen davon unabhängig laufen. Zeilen in Einstellungen mit zweizeiligem Hinweis haben oben und unten Abstand (`.ui-row`). Zwei Feed-Tests hingen an einem festen Datum und wären ab dem 26.12. gescheitert; `saveFeedStore` nimmt die Uhrzeit jetzt als Parameter.
