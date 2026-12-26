@@ -90,7 +90,7 @@ export function stopSpeaking(): void {
 export function cleanTextForSpeech(raw: string): string {
   return (raw || "")
     .replace(
-      /\[(?:POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SECRET_REQUEST|VAULT_REQUEST|CHECKLIST|REACT|SUMMARY|BROWSER_HELP|VERIFY_REQUEST|CHOICE_CARD):[^\]]*\]/gi,
+      /\[(?:POCKET_PAGE|PACKAGE_CARD|DEAL_CARD|SECRET_REQUEST|SECRET_FORM|VAULT_REQUEST|CHECKLIST|REACT|SUMMARY|BROWSER_HELP|VERIFY_REQUEST|CHOICE_CARD):(?:\[[^\][]*\]|[^\][])*\]/gi,
       " "
     )
     .replace(/`?MEDIA:\s*\/[^\s`<>()[\]"']+`?/gi, " ")

@@ -15,7 +15,7 @@ vi.mock("../lib/hermesApi", () => ({
     {
       id: "job-2",
       name: "Server-Check",
-      schedule_display: "Jeden Sonntag gegen 10:00",
+      schedule_display: "0 10 * * 0",
       enabled: true,
       profile: "clara-it",
     },
@@ -44,6 +44,9 @@ describe("BotRoutinesSheet", () => {
 
     expect(await screen.findByText("Morgen-Briefing")).toBeInTheDocument();
     expect(screen.getByText("Server-Check")).toBeInTheDocument();
+    // A cron line is shown in plain German.
+    expect(screen.getByText(/sonntag.*10:00/i)).toBeInTheDocument();
+    expect(screen.queryByText(/0 10 \* \* 0/)).toBeNull();
 
     // Pause active routine immediately
     const pauseSwitch = screen.getByRole("switch", { name: "Server-Check pausieren" });

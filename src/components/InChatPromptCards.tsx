@@ -50,8 +50,7 @@ import {
 } from "../lib/secretDetection";
 import { formatResetCountdown } from "../lib/usageLimits";
 import {
-  addVaultItem,
-  addVaultItemToProfiles,
+  addVaultLogin,
   buildSafeCardLabel,
   type VaultAddPayload,
   addVaultItemForOrigins,
@@ -957,8 +956,7 @@ export const VaultFormCard: React.FC<VaultFormCardProps> = ({
           ? Array.from(new Set([profileName, "default", ...allPublicProfileNames]))
           : [profileName];
       if (request.kind === "login") {
-        if (targets.length > 1) await addVaultItemToProfiles(targets, payload);
-        else await addVaultItem(profileName, payload);
+        await addVaultLogin(targets, payload);
       } else {
         const res = await addVaultItemForOrigins(targets, payload, shopOrigins);
         if (res.saved === 0) throw new Error("Konnte nicht im Tresor gespeichert werden.");

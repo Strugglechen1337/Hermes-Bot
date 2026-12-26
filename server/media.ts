@@ -191,6 +191,37 @@ export interface ProfileMediaGalleryItem {
 const SAFE_PROFILE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const GALLERY_SUBDIRS = ["cache", "image_cache", "audio_cache", "workspace", "assets", "plans"];
 
+/** Hermes' own working files under `cache/` (shortened tool output, packages, browser state): never the bot's results. */
+const INTERNAL_CACHE_DIRS = new Set([
+  "browser",
+  "browser-use",
+  "citations",
+  "delegation",
+  "gateway_skills",
+  "plugin-update-locks",
+  "pruned",
+  "spillover",
+  "terminal-output",
+  "uv",
+  "web",
+]);
+/** Folders under `cache/` where bots and uploads put files meant for the user; elsewhere text files are internal notes. */
+const RESULT_CACHE_DIRS = new Set(["documents", "generated", "images", "scratch"]);
+const TEXT_FILE_RE = /\.(?:json|txt|md|csv|html)$/i;
+/** Safety stop for a huge folder. Far above `limit`, because only the full list can be sorted newest first. */
+const MAX_GALLERY_SCAN = 5000;
+
+/** `segments`: the path below `cache/`, file name last. */
+function isInternalCacheFile(segments: string[]): boolean {
+  const name = segments[segments.length - 1];
+  const folder = segments.length > 1 ? segments[0].toLowerCase() : "";
+  if (INTERNAL_CACHE_DIRS.has(folder)) return true;
+  if (!TEXT_FILE_RE.test(name)) return false;
+  // Next to a picture a .json only holds its settings; as an upload it is a real document.
+  if (/\.json$/i.test(name)) return folder !== "documents";
+  return !RESULT_CACHE_DIRS.has(folder);
+}
+
 function classifyMimeKind(mime: string): ProfileMediaGalleryItem["kind"] {
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("audio/")) return "audio";
@@ -200,7 +231,7 @@ function classifyMimeKind(mime: string): ProfileMediaGalleryItem["kind"] {
 
 /**
  * Lists bot-generated media & downloadable files inside a Hermes profile's
- * safe working/cache directories, newest first (capped at 80 entries).
+ * safe working/cache directories, newest first (capped at 80 entries). Hermes' own cache files stay out.
  */
 export function listProfileMediaFiles(
   profileName: string,
@@ -221,8 +252,9 @@ export function listProfileMediaFiles(
   const items: ProfileMediaGalleryItem[] = [];
   const seen = new Set<string>();
 
+  const cacheDir = path.join(profileDir, "cache");
   const walk = (dir: string, depth: number) => {
-    if (depth > 4 || items.length >= 250) return;
+    if (depth > 4 || items.length >= MAX_GALLERY_SCAN) return;
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -233,8 +265,11 @@ export function listProfileMediaFiles(
       if (BLOCKED_SEGMENTS.has(entry.name.toLowerCase())) continue;
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
+        if (dir === cacheDir && INTERNAL_CACHE_DIRS.has(entry.name.toLowerCase())) continue;
         walk(fullPath, depth + 1);
       } else if (entry.isFile()) {
+        const inCache = path.relative(cacheDir, fullPath);
+        if (!inCache.startsWith("..") && isInternalCacheFile(inCache.split(path.sep))) continue;
         const resolved = resolveSafeMediaFile(fullPath, { hermesHome });
         if (!resolved.ok || seen.has(resolved.realPath)) continue;
         // Skip tiny internal cache placeholders (< 64 bytes) and bot avatar files

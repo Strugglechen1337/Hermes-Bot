@@ -11,6 +11,7 @@ import {
 } from "../lib/hermesApi";
 import {
   classifyRoutineJobModel,
+  rawRoutineSchedule,
   recommendRoutineModelTier,
   resolveRoutineModelChoices,
   ROUTINE_SCHEDULE_PRESETS,
@@ -30,13 +31,7 @@ interface BotRoutinesSheetProps {
 }
 
 function formatSchedule(job: HermesCronJob): string {
-  return (
-    job.schedule_display ||
-    job.schedule?.display ||
-    job.schedule?.expr ||
-    job.schedule?.run_at ||
-    "Zeitplan nicht angegeben"
-  );
+  return humanSchedule(rawRoutineSchedule(job));
 }
 
 export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
@@ -342,14 +337,14 @@ export const BotRoutinesSheet: React.FC<BotRoutinesSheetProps> = ({
                 recommendRoutineModelTier({
                   name: editingModelJob.name,
                   prompt: editingModelJob.prompt,
-                  schedule: formatSchedule(editingModelJob),
+                  schedule: rawRoutineSchedule(editingModelJob),
                 }).tier
               }
               recommendedReason={
                 recommendRoutineModelTier({
                   name: editingModelJob.name,
                   prompt: editingModelJob.prompt,
-                  schedule: formatSchedule(editingModelJob),
+                  schedule: rawRoutineSchedule(editingModelJob),
                 }).reason
               }
               disabled={busyJobId === editingModelJob.id}

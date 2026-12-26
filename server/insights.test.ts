@@ -19,6 +19,18 @@ describe("package overview", () => {
     expect(list[1]).toMatchObject({ carrier: "DHL", delivered: true });
     expect(packagesFromFile({ nope: 1 }, "x", "X", now)).toEqual([]);
   });
+
+  it("does not take an announced delivery for a delivered one, and drops cancelled orders", () => {
+    const shipments = [
+      { product: "Lampe", status: "Wird morgen zugestellt", arrival: "2026-11-20" },
+      { product: "Tasse", status: "Storniert" },
+      { product: "Kabel", status: "Eingeliefert" },
+    ];
+    expect(packagesFromFile({ shipments }, "mika", "Mika", now).map((p) => [p.product, p.delivered])).toEqual([
+      ["Lampe", false],
+      ["Kabel", false],
+    ]);
+  });
 });
 
 describe("routine watcher", () => {

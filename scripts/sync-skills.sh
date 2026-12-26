@@ -10,7 +10,7 @@ APP_DIR="${HERMES_BOTS_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
 
 # 1. Ensure bot CLI helpers are executable
-for tool in publish-page send-push ask-approval stt-worker.py; do
+for tool in publish-page publish-feed send-push ask-approval find-login stt-worker.py; do
   if [ -f "$APP_DIR/bin/$tool" ]; then
     chmod 750 "$APP_DIR/bin/$tool" 2>/dev/null || chmod +x "$APP_DIR/bin/$tool" 2>/dev/null || true
   fi

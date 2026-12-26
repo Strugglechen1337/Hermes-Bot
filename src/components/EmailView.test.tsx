@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { HermesMessagingPlatform, HermesProfile } from "../../shared/types";
 import * as api from "../lib/hermesApi";
 import { EmailView } from "./EmailView";
@@ -32,4 +32,19 @@ it("says that a value is set without showing any of it, and that only the chat b
   expect(screen.getByText("nicht gesetzt")).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/redacted|abcd|wxyz|Deaktiviert/);
   expect(screen.getByText(/Mail-Routinen können es nutzen/)).toBeTruthy();
+});
+
+it("ignores a late answer for the bot that was selected before", async () => {
+  const answers: Array<(p: HermesMessagingPlatform[]) => void> = [];
+  vi.spyOn(api, "fetchMessagingPlatforms").mockImplementation(() => new Promise((resolve) => answers.push(resolve as never)) as never);
+  vi.spyOn(api, "fetchCronJobs").mockResolvedValue([]);
+  const mailbox = (enabled: boolean) => [
+    { id: "email", name: "Email", description: "", enabled, configured: true, gateway_running: true, state: enabled ? "connected" : "disabled", env_vars: [] },
+  ] as unknown as HermesMessagingPlatform[];
+  render(<EmailView profiles={[{ name: "mika" }, { name: "lea" }] as HermesProfile[]} onOpenBotChat={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /lea/i }));
+  expect(answers).toHaveLength(2);
+  await act(async () => answers[1](mailbox(false)));
+  await act(async () => answers[0](mailbox(true)));
+  expect(screen.getByText("Chat per Mail aus")).toBeTruthy();
 });

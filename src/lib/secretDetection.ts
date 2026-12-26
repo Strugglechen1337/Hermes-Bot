@@ -1,3 +1,4 @@
+import { isDeliveredStatus } from "../../shared/packages";
 import type { VaultItemKind } from "./vaultClient";
 
 export interface DetectedSecretRequest {
@@ -423,8 +424,8 @@ export function buildCarrierTrackingUrl(carrier: string, trackingNumber?: string
 
 export function inferPackageProgress(status: string): number {
   const s = status.trim().toLowerCase();
-  if (/zugestellt|delivered|abgeholt|empfangen/.test(s)) return 100;
-  if (/zustellung|out for delivery|heute|zustellfahrzeug/.test(s)) return 80;
+  if (isDeliveredStatus(s)) return 100;
+  if (/zustellung|zugestellt|abholbereit|abholung|out for delivery|heute|zustellfahrzeug/.test(s)) return 80;
   if (/versandt|unterwegs|shipped|transit|übergeben|paketzentrum/.test(s)) return 52;
   return 20;
 }

@@ -936,11 +936,11 @@ const GroupRoomView: React.FC<GroupRoomViewProps> = ({
         ]);
         if (!mountedRef.current) return;
 
-        // Follow subsequent pages if a room has >120 events (capped at 5 pages) so history isn't truncated on open
+        // Follow subsequent pages if a room has >120 events so the newest are never missing on open (the cap only stops a runaway)
         const allIncoming: HermesRoomEvent[] = Array.isArray(firstLog?.events) ? [...firstLog.events] : [];
         let cursor = typeof firstLog?.cursor === "number" ? firstLog.cursor : 0;
         let latestFromLog = typeof firstLog?.latest_seq === "number" ? firstLog.latest_seq : 0;
-        for (let page = 0; !incremental && page < 4 && cursor > 0 && cursor < latestFromLog; page++) {
+        for (let page = 0; !incremental && page < 100 && cursor > 0 && cursor < latestFromLog; page++) {
           const nextLog = await hermesWs
             .call<{ events: HermesRoomEvent[]; cursor: number; latest_seq: number }>("groups.log", {
               room_id: targetRoomId,

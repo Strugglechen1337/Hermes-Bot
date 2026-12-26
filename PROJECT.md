@@ -1,10 +1,11 @@
 # PROJECT.md — Hermes Bots (formerly Hermes Pocket)
 
-Current Status: **v4.78.4**
+Current Status: **v4.78.5**
 Repository: `https://github.com/Strugglechen1337/Hermes-Bot` (branch `main` / `feat/hermes-pocket-mvp`)
 
 ## Architecture Overview
 
+- **v4.78.5** Full review of server, app and helper scripts. A bot's media gallery no longer fills up with Hermes' own cache files and really shows the newest ones. "Wird morgen zugestellt" no longer counts as delivered, cancelled orders leave the package list. Deleting a vault entry asks once and removes the copies in the other bots' vaults, too. Quick actions and approval rules start from the server's current list, so a second chat or device cannot wipe them. A push that failed because the network was away is sent again after 20 seconds and 2 minutes.
 - **v4.78.4** Group chat: the share button under the newest answer is a round icon like its neighbours (its word "Teilen" stuck out of the circle). Narrow desktop window: "Routinen" is no longer cut off in the sidebar navigation. Small chat tables fit a phone without sideways scrolling. Briefings: a very long word wraps instead of widening the page, and the section tabs no longer push the whole page sideways (`bin/publish-page`, applies to new pages).
 - **v4.78.3** Connectors → E-mail only says "set"/"not set": the BFF drops Hermes's credential previews (first and last four characters, passwords included) from `/api/messaging/platforms`. "Next up" on Today skips routines that run at least hourly (`runsConstantly`). A switched-off mail channel reads "Chat per Mail aus" instead of "Deaktiviert", because mail routines keep working. Settings rows with two lines of hint text get room above and below.
 - **v4.78.2** Review fixes for the cards in chat: the same question asked twice shows twice, unanswered questions stop showing after 7 days (login), 48 hours (browser) or 30 minutes (code/approval), and `VERIFY_REQUEST` is found from the stored messages and answered through the normal send path, so it is neither missed nor lost offline.

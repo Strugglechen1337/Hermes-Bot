@@ -4,6 +4,7 @@ import { cleanTextForSpeech, splitSpeechChunks } from "./tts";
 describe("read-aloud text", () => {
   it("drops cards, media paths, links and markdown", () => {
     expect(cleanTextForSpeech("**Hallo** [DEAL_CARD:x] [hier](https://a.de) MEDIA:/tmp/a.png ok")).toBe("Hallo hier ok");
+    expect(cleanTextForSpeech("Fertig. [CHECKLIST: Einkauf | [x] Milch | [ ] Brot] Bis dann")).toBe("Fertig. Bis dann");
   });
 
   it("starts with a short piece and keeps every word", () => {

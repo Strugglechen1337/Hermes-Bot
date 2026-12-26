@@ -87,6 +87,7 @@ import {
   saveAutoApproveSafe,
   type ApprovalRule,
 } from "./lib/approvalPolicy";
+import { APPROVAL_RULES_CHANGED, changeApprovalRules } from "./lib/sharedPrefs";
 import { fetchBotAvatar, loadCachedAvatars, saveCachedAvatars } from "./lib/avatarStore";
 import { clearChatCache } from "./lib/chatCache";
 import { clearAllDrafts } from "./lib/draftStore";
@@ -392,11 +393,15 @@ export const App: React.FC = () => {
   const [applyingModelUpgrades, setApplyingModelUpgrades] = useState(false);
   const [modelUpgradeNote, setModelUpgradeNote] = useState<string | null>(null);
   const modelCheckRanRef = useRef(false);
-  const updateApprovalRules = (next: ApprovalRule[]) => {
-    setApprovalRules(next);
-    saveApprovalRules(next);
-    void updateServerUiPreferences({ approvalRules: next }).catch(() => null);
+  const updateApprovalRules = (change: (rules: ApprovalRule[]) => ApprovalRule[]) => {
+    void changeApprovalRules(change).catch(() => null);
   };
+  // Also when a rule was added from the approval card in a chat.
+  useEffect(() => {
+    const onChanged = (e: Event) => setApprovalRules((e as CustomEvent<ApprovalRule[]>).detail);
+    window.addEventListener(APPROVAL_RULES_CHANGED, onChanged);
+    return () => window.removeEventListener(APPROVAL_RULES_CHANGED, onChanged);
+  }, []);
 
   // Live unread / new-bot-message tracking across all bots and groups
   const [recentByProfile, setRecentByProfile] = useState<Record<string, HermesSessionSummary>>({});
@@ -2747,7 +2752,7 @@ export const App: React.FC = () => {
                 type="button"
                 className="icon-btn ghost"
                 aria-label="Regel löschen"
-                onClick={() => updateApprovalRules(approvalRules.filter((x) => x.id !== r.id))}
+                onClick={() => updateApprovalRules((rules) => rules.filter((x) => x.id !== r.id))}
               >
                 <X size={16} />
               </button>
@@ -2789,15 +2794,13 @@ export const App: React.FC = () => {
               style={{ flexShrink: 0 }}
               disabled={!ruleText.trim()}
               onClick={() => {
-                updateApprovalRules([
-                  ...approvalRules,
-                  {
-                    id: `r-${Date.now()}`,
-                    match: ruleText.trim().slice(0, 80),
-                    action: ruleAction,
-                    ...(ruleProfile ? { profile: ruleProfile } : {}),
-                  },
-                ]);
+                const rule: ApprovalRule = {
+                  id: `r-${Date.now()}`,
+                  match: ruleText.trim().slice(0, 80),
+                  action: ruleAction,
+                  ...(ruleProfile ? { profile: ruleProfile } : {}),
+                };
+                updateApprovalRules((rules) => [...rules, rule]);
                 setRuleText("");
               }}
             >

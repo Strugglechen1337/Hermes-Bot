@@ -396,6 +396,27 @@ export function findBotAvatarFile(bot: string, hermesHome = process.env.HERMES_H
   return null;
 }
 
+/** The request never left this machine (no network, no DNS), so sending it again cannot show it twice. */
+const OFFLINE_CODES = new Set(["EAI_AGAIN", "ENOTFOUND", "ENETUNREACH", "ENETDOWN", "EHOSTUNREACH", "ECONNREFUSED"]);
+const OFFLINE_RETRY_MS = [20_000, 120_000];
+
+function retryPushWhenOnline(send: () => Promise<unknown>, attempt = 0): void {
+  const wait = OFFLINE_RETRY_MS[attempt];
+  if (wait === undefined) return;
+  setTimeout(() => {
+    send().then(
+      () => console.log("[hermes-pocket] Web Push sent after a network problem."),
+      (err: unknown) => {
+        if (isOfflineError(err)) retryPushWhenOnline(send, attempt + 1);
+      }
+    );
+  }, wait).unref();
+}
+
+function isOfflineError(err: unknown): boolean {
+  return Boolean(err && typeof err === "object" && OFFLINE_CODES.has(String((err as { code?: unknown }).code)));
+}
+
 export async function dispatchPushNotification(payload: {
   title: string;
   body: string;
@@ -442,8 +463,8 @@ export async function dispatchPushNotification(payload: {
 
   await Promise.all(
     targetSubs.map(async (sub) => {
-      try {
-        await webpush.sendNotification(
+      const send = () =>
+        webpush.sendNotification(
           {
             endpoint: sub.endpoint,
             expirationTime: sub.expirationTime ?? null,
@@ -452,6 +473,8 @@ export async function dispatchPushNotification(payload: {
           jsonPayload,
           { TTL: 86_400, urgency: "high" }
         );
+      try {
+        await send();
         sent += 1;
       } catch (err) {
         failed += 1;
@@ -469,6 +492,7 @@ export async function dispatchPushNotification(payload: {
         if (statusCode === 404 || statusCode === 410) {
           expiredEndpoints.add(sub.endpoint);
         }
+        if (isOfflineError(err)) retryPushWhenOnline(send);
       }
     })
   );

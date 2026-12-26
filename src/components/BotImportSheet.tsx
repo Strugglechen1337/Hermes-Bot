@@ -149,8 +149,8 @@ export const BotImportSheet: React.FC<BotImportSheetProps> = ({
       }
 
       setRawExport("");
-      setNameOverride("");
-      setDescOverride("");
+      setNameOverride(null);
+      setDescOverride(null);
       const savedAvatar = avatarPreview;
       setAvatarPreview(null);
       await onImported(finalName, savedAvatar);

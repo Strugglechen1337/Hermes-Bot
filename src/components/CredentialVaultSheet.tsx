@@ -14,11 +14,11 @@ import {
 import type { HermesProfile } from "../../shared/types";
 import type { WsConnectionState } from "../lib/hermesWs";
 import {
-  addVaultItem,
-  addVaultItemToProfiles,
+  addVaultLogin,
   buildSafeCardLabel,
+  isOwnVaultItem,
   listVaultItems,
-  removeVaultItem,
+  removeVaultItemEverywhere,
   type VaultAddPayload,
   type VaultItemKind,
   type VaultItemMeta,
@@ -47,6 +47,8 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
   const [addingKind, setAddingKind] = useState<VaultItemKind | null>(null);
   const [saving, setSaving] = useState(false);
   const [syncAllBots, setSyncAllBots] = useState(true);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   // Payment fields
   const [cardLabel, setCardLabel] = useState("");
@@ -92,6 +94,7 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
     if (open) {
       setFeedback(null);
       setAddingKind(null);
+      setConfirmRemove(null);
       void loadItems();
     }
   }, [open, loadItems]);
@@ -198,14 +201,12 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
         if (res.saved === 0) throw new Error("Konnte nicht im Tresor gespeichert werden.");
         if (res.failed > 0) throw new Error("Nicht alle Schreibweisen des Shops (mit/ohne www) wurden gespeichert – bitte noch einmal speichern.");
         setFeedback(`„${payload.label}“ für ${shopOrigins.length} Shop-Adresse(n) verschlüsselt gespeichert.`);
-      } else if (targets.length > 1) {
-        const res = await addVaultItemToProfiles(targets, payload);
-        setFeedback(
-          `„${payload.label}“ verschlüsselt im Tresor gespeichert (${res.savedProfiles.length} Bot-Profile).`
-        );
       } else {
-        await addVaultItem("default", payload);
-        setFeedback(`„${payload.label}“ verschlüsselt im Tresor gespeichert.`);
+        const { savedProfiles, failedProfiles } = await addVaultLogin(targets, payload);
+        setFeedback(
+          `„${payload.label}“ verschlüsselt im Tresor gespeichert${savedProfiles.length > 1 ? ` (${savedProfiles.length} Bot-Profile)` : ""}.` +
+            (failedProfiles.length > 0 ? ` Nicht geklappt hat es bei: ${failedProfiles.join(", ")}.` : "")
+        );
       }
       resetForms();
       setAddingKind(null);
@@ -220,12 +221,20 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
   async function handleRemove(item: VaultItemMeta) {
     setError(null);
     setFeedback(null);
+    setRemoving(true);
     try {
-      await removeVaultItem("default", item.id);
-      setItems((prev) => prev.filter((x) => x.id !== item.id));
-      setFeedback(`„${item.label}“ wurde aus dem Haupt-Tresor entfernt.`);
+      const { copies, failed } = await removeVaultItemEverywhere(item, publicProfiles.map((p) => p.name));
+      if (failed.length === 0) {
+        setItems((prev) => prev.filter((x) => x.id !== item.id));
+        setFeedback(`„${item.label}“ wurde gelöscht${copies > 0 ? ", auch bei deinen anderen Bots" : ""}.`);
+      } else {
+        setError(`„${item.label}“ ließ sich bei diesen Bots nicht löschen: ${failed.join(", ")}. Bitte noch einmal versuchen.`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Eintrag konnte nicht entfernt werden.");
+    } finally {
+      setRemoving(false);
+      setConfirmRemove(null);
     }
   }
 
@@ -347,14 +356,27 @@ export const CredentialVaultSheet: React.FC<CredentialVaultSheetProps> = ({
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="icon-btn ghost"
-                    aria-label={`${item.label} entfernen`}
-                    onClick={() => void handleRemove(item)}
-                  >
-                    <Trash2 size={15} style={{ color: "var(--status-err)" }} />
-                  </button>
+                  {!isOwnVaultItem(item) ? null : confirmRemove === item.id ? (
+                    <button
+                      type="button"
+                      className="btn sm danger"
+                      style={{ flexShrink: 0 }}
+                      disabled={removing}
+                      onClick={() => void handleRemove(item)}
+                    >
+                      {removing ? "Lösche…" : "Wirklich?"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="icon-btn ghost"
+                      aria-label={`${item.label} entfernen`}
+                      disabled={removing}
+                      onClick={() => setConfirmRemove(item.id)}
+                    >
+                      <Trash2 size={15} style={{ color: "var(--status-err)" }} />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

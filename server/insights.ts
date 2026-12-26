@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { isCancelledStatus, isDeliveredStatus } from "../shared/packages.js";
 import type { ServerConfig } from "./config.js";
 import { dispatchPushNotification, getPushBlockReason, getPushDataDir, isBotPrivateOnServer, verifyHermesSession } from "./push.js";
 import { discoverHermesProfileDbs } from "./pushWatcher.js";
@@ -61,7 +62,7 @@ const clean = (v: unknown): string | null => {
 
 /**
  * Shipments a bot keeps in `state/packages.json` ({ shipments: [...] }), as the package overview shows them:
- * everything still on its way, and delivered ones for three more days after arrival.
+ * everything still on its way, and delivered ones for three more days after arrival. Cancelled ones are left out.
  */
 export function packagesFromFile(json: unknown, bot: string, botLabel: string, now = new Date()): PackageEntry[] {
   const list = json && typeof json === "object" ? (json as { shipments?: unknown }).shipments : null;
@@ -73,8 +74,8 @@ export function packagesFromFile(json: unknown, bot: string, botLabel: string, n
     const s = raw as Record<string, unknown>;
     const product = clean(s.product);
     const status = clean(s.status) || "Unbekannter Status";
-    if (!product) continue;
-    const delivered = /zugestellt|delivered|abgeholt|empfangen/i.test(status);
+    if (!product || isCancelledStatus(status)) continue;
+    const delivered = isDeliveredStatus(status);
     const arrival = clean(s.arrival);
     if (delivered && (!arrival || arrival.slice(0, 10) < cutoff)) continue;
     out.push({

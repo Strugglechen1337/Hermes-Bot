@@ -1,5 +1,18 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.78.5 (Claude, 26.12.2026)
+
+**Komplette Durchsicht** von Server, App und Hilfsprogrammen. Keine Sicherheitslücke gefunden, `npm audit` ohne Fund. Behoben:
+
+- **Medien eines Bots** (`server/media.ts`): Interne Ordner unter `cache/` (`pruned`, `uv`, `spillover`, `web` …) und Textdateien außerhalb von `documents`, `generated`, `images`, `scratch` erscheinen nicht mehr. Die Suche brach bisher nach 250 Dateien ab, bevor sortiert wurde; neue Dateien konnten deshalb fehlen. Grenze jetzt 5000.
+- **Pakete** (`shared/packages.ts`): eine gemeinsame Regel für „ist angekommen“. „Wird morgen zugestellt“, „nicht zugestellt“ oder „Sendungsdaten empfangen“ zählen nicht mehr als zugestellt, stornierte Bestellungen fallen aus der Übersicht.
+- **Tresor** (`removeVaultItemEverywhere`): Löschen fragt einmal nach und entfernt auch die Kopien bei den anderen öffentlichen Bots. Klappt das bei einem Bot nicht, bleibt der Eintrag sichtbar, damit man es erneut versuchen kann. Private Bots bleiben unberührt, Einträge fremder Passwort-Manager haben keinen Löschknopf.
+- **Schnell-Aktionen und Freigabe-Regeln** (`src/lib/sharedPrefs.ts`): Jede Änderung geht vom aktuellen Stand auf dem Server aus. Vorher konnte ein Chat mit altem Stand die Einträge anderer Bots überschreiben, und eine im Chat gemerkte Regel fehlte in den offenen Einstellungen. Bekannte Grenze: Zwei Geräte, die in derselben Sekunde speichern, können sich weiter überholen.
+- **Push** (`server/push.ts`): War das Netz kurz weg (DNS, keine Route), folgt ein zweiter Versuch nach 20 Sekunden und ein dritter nach 2 Minuten. Antworten des Push-Dienstes und abgerissene Verbindungen werden nicht wiederholt, sonst käme die Meldung doppelt.
+- **Kleineres:** Zeitpläne im Chatfenster „Routinen“ auf Deutsch, Mail-Ansicht zeigt bei schnellem Wechsel nicht mehr den vorigen Bot, sehr lange Gruppenchats laden vollständig, Namensfeld beim zweiten Bot-Import, Vorlesen überspringt Checklisten ganz, `publish-feed` und `find-login` sind nach einer Neuinstallation ausführbar.
+
+Offen gelassen (nur Vorschläge): keine Content-Security-Policy, „Für alle Bots aktivieren“ in der Modellwahl ersetzt eigene Ausweich-Reihenfolgen.
+
 ## Nachtrag v4.78.4 (Claude, 26.12.2026)
 
 Rest des App-Rundgangs, geprüft an einer lokalen Kopie mit erfundenen Daten (nachgebildetes Hermes-Gateway, vier Größen: iPhone Duo mit 84 px Rand, 390×844, 850×889, 1440×900). Behoben: „Teilen“ im Gruppenchat ist nur noch ein Symbol wie die Knöpfe daneben (`GroupsView.tsx`), „Routinen“ passt in die schmale Seitenleiste (`.tabbar.inline`, bis 1000 px Fensterbreite), kleine Tabellen scrollen auf dem Handy nicht mehr unnötig seitlich (`.md-table td` ohne Mindestbreite). Briefings (`bin/publish-page`): sehr lange Wörter brechen um, und die Reiter schieben nicht mehr die ganze Seite zur Seite; gilt für neu veröffentlichte Seiten. Achtung beim Einspielen: Auf dem Server können in `bin/` eigene Anpassungen stehen (z. B. der Ort fürs Regenradar), dort deshalb nur die geänderten Zeilen nachziehen, nicht die Datei ersetzen.

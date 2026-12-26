@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -68,7 +68,10 @@ export const EmailView: React.FC<EmailViewProps> = ({ profiles, onOpenBotChat })
     }
   }, [defaultProfile, profiles, selectedProfile]);
 
+  // Only the newest request counts: switching bots quickly must not show the mailbox of the one before.
+  const loadSeqRef = useRef(0);
   const loadEmailState = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     setTestResult(null);
@@ -77,6 +80,7 @@ export const EmailView: React.FC<EmailViewProps> = ({ profiles, onOpenBotChat })
         fetchMessagingPlatforms(selectedProfile),
         fetchCronJobs(selectedProfile).catch(() => []),
       ]);
+      if (seq !== loadSeqRef.current) return;
       const found =
         platforms.find((p) => p.id === "email") ||
         platforms.find((p) => p.id.toLowerCase().includes("mail")) ||
@@ -84,13 +88,14 @@ export const EmailView: React.FC<EmailViewProps> = ({ profiles, onOpenBotChat })
       setEmailPlatform(found);
       setProfileJobs(jobs);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(
         err instanceof Error
           ? err.message
           : "E-Mail-Status konnte nicht von Hermes geladen werden."
       );
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [selectedProfile]);
 

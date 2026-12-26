@@ -114,6 +114,52 @@ describe("resolveSafeMediaFile", () => {
       mime: "image/png",
     });
   });
+
+  it("leaves Hermes' own cache files out, but keeps documents and pictures", () => {
+    const hermesHome = makeTempHermesHome();
+    const profile = path.join(hermesHome, "profiles", "mika");
+    const put = (rel: string) => {
+      const file = path.join(profile, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, Buffer.alloc(128, 1));
+    };
+    const shown = [
+      "cache/direkt.png",
+      "cache/documents/angebot.txt",
+      "cache/documents/export.json",
+      "cache/generated/bild.png",
+      "cache/scratch/bericht.html",
+      "workspace/browser/notiz.md",
+      "workspace/daten.json",
+    ];
+    const hidden = [
+      "cache/catalog.json",
+      "cache/hinweis.txt",
+      "cache/browser/seite.png",
+      "cache/pruned/call_1.json",
+      "cache/scratch/einstellungen.json",
+      "cache/spillover/ausgabe.txt",
+      "cache/uv/paket/LICENSE.txt",
+      "cache/web/seite.md",
+    ];
+    [...shown, ...hidden].forEach(put);
+    expect(listProfileMediaFiles("mika", { hermesHome }).map((i) => i.filename).sort()).toEqual(
+      shown.map((f) => path.basename(f)).sort()
+    );
+  });
+
+  it("finds the newest file even among several hundred", () => {
+    const hermesHome = makeTempHermesHome();
+    const dir = path.join(hermesHome, "profiles", "mika", "workspace");
+    fs.mkdirSync(dir, { recursive: true });
+    for (let i = 0; i < 300; i++) {
+      const file = path.join(dir, `bild-${String(i).padStart(3, "0")}.png`);
+      fs.writeFileSync(file, Buffer.alloc(64, 1));
+      fs.utimesSync(file, 1_700_000_000 + i, 1_700_000_000 + i);
+    }
+    const items = listProfileMediaFiles("mika", { hermesHome, limit: 2 });
+    expect(items.map((i) => i.filename)).toEqual(["bild-299.png", "bild-298.png"]);
+  });
 });
 
 describe("shared folder files", () => {

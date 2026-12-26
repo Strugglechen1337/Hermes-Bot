@@ -60,8 +60,8 @@ import {
   evaluateApprovalPolicy,
   loadApprovalRules,
   loadAutoApproveSafe,
-  saveApprovalRules,
 } from "../lib/approvalPolicy";
+import { changeApprovalRules, changeQuickPrompts } from "../lib/sharedPrefs";
 import { splitSnapshotPrompt } from "../lib/snapshotPrompt";
 import {
   BOT_CHAT_TITLE,
@@ -146,7 +146,6 @@ import {
   toggleSessionReaction,
   transcribeAudioBlob,
   updateProfileModel,
-  updateServerUiPreferences,
   uploadChatFile,
   fetchBrowserDesktop,
   type BrowserDesktopInfo,
@@ -916,19 +915,20 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
 
   const botQuickPrompts = allQuickPrompts[profile.name] || [];
 
+  /** Shown at once; what the server then has counts, also when it could not be saved. */
+  const changeOwnQuickPrompts = (change: (list: QuickPromptItem[]) => QuickPromptItem[]) => {
+    const before = allQuickPrompts;
+    setAllQuickPrompts({ ...before, [profile.name]: change(botQuickPrompts) });
+    changeQuickPrompts(profile.name, change).then(setAllQuickPrompts, () => setAllQuickPrompts(before));
+  };
+
   const handleAddQuickPrompt = (item: QuickPromptItem) => {
-    const nextList = [...botQuickPrompts, item].slice(0, 8);
-    const nextMap = { ...allQuickPrompts, [profile.name]: nextList };
-    setAllQuickPrompts(nextMap);
-    void updateServerUiPreferences({ quickPrompts: nextMap }).catch(() => null);
+    changeOwnQuickPrompts((list) => [...list, item].slice(0, 8));
   };
 
   const handleRemoveQuickPrompt = (idx: number) => {
-    const nextList = botQuickPrompts.filter((_, i) => i !== idx);
-    const nextMap = { ...allQuickPrompts, [profile.name]: nextList };
-    if (nextList.length === 0) delete nextMap[profile.name];
-    setAllQuickPrompts(nextMap);
-    void updateServerUiPreferences({ quickPrompts: nextMap }).catch(() => null);
+    const gone = botQuickPrompts[idx];
+    if (gone) changeOwnQuickPrompts((list) => list.filter((q) => q.label !== gone.label || q.prompt !== gone.prompt));
   };
 
   const [chatQuickFilter, setChatQuickFilter] = useState<ChatQuickFilter>("all");
@@ -4128,25 +4128,10 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             botLabel={visual.label}
             onDecide={handleApprovalDecision}
             onRememberRule={async (match) => {
-              const existing = loadApprovalRules();
-              const already = existing.some(
-                (r) =>
-                  r.action === "allow" &&
-                  r.match.toLowerCase() === match.toLowerCase() &&
-                  (r.profile || "") === profile.name
-              );
-              if (already) return;
-              const next = [
-                ...existing,
-                {
-                  id: `rule-${Date.now()}`,
-                  match,
-                  action: "allow" as const,
-                  profile: profile.name,
-                },
-              ];
-              saveApprovalRules(next);
-              await updateServerUiPreferences({ approvalRules: next }).catch(() => null);
+              const rule = { id: `rule-${Date.now()}`, match, action: "allow" as const, profile: profile.name };
+              const known = (r: { action: string; match: string; profile?: string }) =>
+                r.action === "allow" && r.match.toLowerCase() === match.toLowerCase() && (r.profile || "") === profile.name;
+              await changeApprovalRules((rules) => (rules.some(known) ? rules : [...rules, rule])).catch(() => null);
             }}
           />
         )}
@@ -4838,13 +4823,8 @@ export const DirectChatView: React.FC<DirectChatViewProps> = ({
             // Keep the taught task as a one-tap quick action for this bot.
             const label = `▶ ${name.trim().slice(0, 22)}`;
             if (!botQuickPrompts.some((q) => q.label === label)) {
-              const nextList = [
-                ...botQuickPrompts,
-                { label, prompt: `Führe den gelernten Ablauf „${name.trim()}“ jetzt aus.` },
-              ].slice(-8);
-              const nextMap = { ...allQuickPrompts, [profile.name]: nextList };
-              setAllQuickPrompts(nextMap);
-              void updateServerUiPreferences({ quickPrompts: nextMap }).catch(() => null);
+              const taught = { label, prompt: `Führe den gelernten Ablauf „${name.trim()}“ jetzt aus.` };
+              changeOwnQuickPrompts((list) => [...list, taught].slice(-8));
             }
             void handleSend(
               `Ich habe dir im Browser eine Aufgabe vorgemacht: „${name}“.

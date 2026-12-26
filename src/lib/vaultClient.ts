@@ -79,6 +79,20 @@ export async function addVaultItemToProfiles(
   return { savedProfiles, failedProfiles };
 }
 
+/**
+ * Saves a login for the first bot, which has to work, and copies it to the others. `failedProfiles` are the
+ * ones that did not get it.
+ */
+export async function addVaultLogin(
+  profiles: string[],
+  payload: VaultAddPayload
+): Promise<{ savedProfiles: string[]; failedProfiles: string[] }> {
+  const [first, ...others] = profiles;
+  await addVaultItem(first, payload);
+  const { savedProfiles, failedProfiles } = await addVaultItemToProfiles(others.filter((p) => p !== first), payload);
+  return { savedProfiles: [first, ...savedProfiles], failedProfiles };
+}
+
 export async function removeVaultItem(profile: string, id: string): Promise<boolean> {
   const res = await hermesWs.call<{ removed?: boolean }>("vault.remove", {
     ...(profile && profile !== "default" ? { profile } : {}),
@@ -87,6 +101,49 @@ export async function removeVaultItem(profile: string, id: string): Promise<bool
   return Boolean(res?.removed);
 }
 
+/** Entries of a connected password manager are only shown here; Hermes cannot delete them. */
+export function isOwnVaultItem(item: VaultItemMeta): boolean {
+  return !item.backend || item.backend === "local";
+}
+
+const sameEntry = (a: VaultItemMeta, b: VaultItemMeta) =>
+  a.kind === b.kind &&
+  a.label === b.label &&
+  (a.origin || "") === (b.origin || "") &&
+  (a.identifier || "") === (b.identifier || "");
+
+/**
+ * Saving puts a copy into every bot's vault, each with its own id. Deleting therefore looks for the same entry
+ * (kind, name, website, user name) in the given bots' vaults, too. The main vault comes last: it is the only one
+ * on screen, so as long as a bot may still have the entry (`failed`), it stays there to try again.
+ */
+export async function removeVaultItemEverywhere(
+  item: VaultItemMeta,
+  profiles: string[]
+): Promise<{ copies: number; failed: string[] }> {
+  const others = Array.from(new Set(profiles.filter((p) => p && p !== "default")));
+  let copies = 0;
+  const failed: string[] = [];
+  await Promise.all(
+    others.map(async (profile) => {
+      try {
+        const found = (await listVaultItems(profile)).filter((x) => isOwnVaultItem(x) && sameEntry(x, item));
+        for (const copy of found) {
+          if (!(await removeVaultItem(profile, copy.id))) throw new Error("not removed");
+          copies += 1;
+        }
+      } catch {
+        failed.push(profile);
+      }
+    })
+  );
+  if (failed.length === 0 && !(await removeVaultItem("default", item.id))) {
+    // Already gone (deleted on another device) is fine, too.
+    const left = await listVaultItems("default");
+    if (left.some((x) => x.id === item.id)) throw new Error("Eintrag konnte nicht entfernt werden.");
+  }
+  return { copies, failed: failed.sort() };
+}
 
 /**
  * Hermes fills a saved card or address only on the exact site it was saved for (scheme + host), so those
