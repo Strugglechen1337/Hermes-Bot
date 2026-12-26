@@ -47,6 +47,15 @@ describe("server UI preferences", () => {
   });
 });
 
+it("gives every save its own version, even within the same millisecond", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-prefs-version-"));
+  tempDirs.push(dir);
+  process.env.PUSH_DATA_DIR = dir;
+  const versions = Array.from({ length: 20 }, () => saveServerUiPreferences({ hidePushPreview: true }).updatedAt);
+  expect(new Set(versions).size).toBe(20);
+  expect(loadServerUiPreferences().updatedAt).toBe(versions[19]);
+});
+
 describe("approval rules in server preferences", () => {
   it("keeps valid rules and drops broken ones", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-prefs-rules-"));

@@ -45,6 +45,13 @@ export const RECOMMENDED_ANTHROPIC_FALLBACK: HermesFallbackProvider = {
   model: "claude-sonnet-5-5",
 };
 
+export const isAnthropicFallback = (f: HermesFallbackProvider): boolean => f.provider.toLowerCase().includes("anthropic");
+
+/** Adds the Anthropic fallback behind a bot's own ones. A bot that already has one stays exactly as it is. */
+export function withAnthropicFallback(own: HermesFallbackProvider[], entry: HermesFallbackProvider): HermesFallbackProvider[] {
+  return own.some(isAnthropicFallback) ? own : [...own, entry];
+}
+
 export function formatResetCountdown(resetsAtMs: number | null | undefined, nowMs = Date.now()): string | null {
   if (typeof resetsAtMs !== "number" || !Number.isFinite(resetsAtMs) || resetsAtMs <= 0) {
     return null;

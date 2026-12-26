@@ -87,7 +87,7 @@ import {
   saveAutoApproveSafe,
   type ApprovalRule,
 } from "./lib/approvalPolicy";
-import { APPROVAL_RULES_CHANGED, changeApprovalRules } from "./lib/sharedPrefs";
+import { APPROVAL_RULES_CHANGED, changeApprovalRules, changeHiddenProfiles } from "./lib/sharedPrefs";
 import { fetchBotAvatar, loadCachedAvatars, saveCachedAvatars } from "./lib/avatarStore";
 import { clearChatCache } from "./lib/chatCache";
 import { clearAllDrafts } from "./lib/draftStore";
@@ -1320,20 +1320,35 @@ export const App: React.FC = () => {
     [loadProfiles, selectedBotName, vaultUnlocked, wsState]
   );
 
-  const handleToggleHideProfile = useCallback((profileName: string) => {
-    setHiddenProfiles((prev) => {
-      const next = prev.includes(profileName)
-        ? prev.filter((n) => n !== profileName)
-        : [...prev, profileName];
-      try {
-        localStorage.setItem("hermes-pocket.hiddenProfiles", JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      void updateServerUiPreferences({ hiddenProfiles: next }).catch(() => null);
-      return next;
-    });
+  const showHiddenProfiles = useCallback((next: string[]) => {
+    setHiddenProfiles(next);
+    try {
+      localStorage.setItem("hermes-pocket.hiddenProfiles", JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
   }, []);
+  const hiddenRunRef = useRef(0);
+  /** At once on this device, then on the server's list, which another device may have changed meanwhile. */
+  const changeHidden = useCallback(
+    (edit: (names: string[]) => string[]) => {
+      const run = ++hiddenRunRef.current;
+      showHiddenProfiles(edit(hiddenProfiles));
+      void changeHiddenProfiles(edit)
+        .then((saved) => {
+          if (hiddenRunRef.current === run) showHiddenProfiles(saved);
+        })
+        .catch(() => null);
+    },
+    [hiddenProfiles, showHiddenProfiles]
+  );
+  const handleToggleHideProfile = useCallback(
+    (profileName: string) => {
+      const hide = !hiddenProfiles.includes(profileName);
+      changeHidden((names) => [...names.filter((n) => n !== profileName), ...(hide ? [profileName] : [])]);
+    },
+    [changeHidden, hiddenProfiles]
+  );
 
   const prefsRunRef = useRef(0);
   const loadServerPrefs = useCallback(async () => {
@@ -1352,12 +1367,7 @@ export const App: React.FC = () => {
       // The server copy is shared by all devices and wins, also when something was removed there.
       setApprovalRules(srvPrefs.approvalRules);
       saveApprovalRules(srvPrefs.approvalRules);
-      setHiddenProfiles(srvPrefs.hiddenProfiles);
-      try {
-        localStorage.setItem("hermes-pocket.hiddenProfiles", JSON.stringify(srvPrefs.hiddenProfiles));
-      } catch {
-        // ignore
-      }
+      showHiddenProfiles(srvPrefs.hiddenProfiles);
       const pinIsNew = Boolean(srvPrefs.vaultPinHash) && srvPrefs.vaultPinHash !== getStoredVaultPinHash();
       hydrateVaultPinHash(srvPrefs.vaultPinHash);
       if (pinIsNew) setVaultUnlocked(false);
@@ -1374,10 +1384,10 @@ export const App: React.FC = () => {
       }
       const localHash = getStoredVaultPinHash();
       if (localHash) patch.vaultPinHash = localHash;
-      if (Object.keys(patch).length > 0) void updateServerUiPreferences(patch).catch(() => null);
+      if (Object.keys(patch).length > 0) void updateServerUiPreferences(patch, srvPrefs.updatedAt).catch(() => null);
     }
     setPrefsReady(true);
-  }, []);
+  }, [showHiddenProfiles]);
 
   /** Signed out (by the user or because the login ran out): nothing personal stays open for the next login. */
   const lockSession = useCallback(() => {
@@ -3129,15 +3139,7 @@ export const App: React.FC = () => {
               icon={<Users size={18} />}
               label="Ausgeblendete Bots anzeigen"
               value={String(hiddenProfiles.length)}
-              onClick={() => {
-                setHiddenProfiles([]);
-                try {
-                  localStorage.removeItem("hermes-pocket.hiddenProfiles");
-                } catch {
-                  // ignore
-                }
-                void updateServerUiPreferences({ hiddenProfiles: [] }).catch(() => undefined);
-              }}
+              onClick={() => changeHidden(() => [])}
             />
           )}
         </UiGroup>

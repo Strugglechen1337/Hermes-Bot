@@ -12,6 +12,8 @@ describe("Hermes Pocket BFF HTTP Proxy", () => {
   let bff: http.Server;
   let bffUrl: string;
   let tempPushDir: string;
+  let fallbackPut: Record<string, unknown> | null = null;
+  let savedFallbacks: unknown = [{ provider: "anthropic", model: "claude-sonnet-5-5" }];
 
   beforeAll(async () => {
     tempPushDir = fs.mkdtempSync(path.join(os.tmpdir(), "hp-push-test-"));
@@ -52,15 +54,20 @@ describe("Hermes Pocket BFF HTTP Proxy", () => {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(
           JSON.stringify({
-            fallback_providers: [{ provider: "anthropic", model: "claude-sonnet-5-5" }],
+            fallback_providers: savedFallbacks,
             unrelated_secret_field: "must-not-leak",
           })
         );
         return;
       }
       if (req.url?.startsWith("/api/config") && req.method === "PUT") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true }));
+        let body = "";
+        req.on("data", (chunk) => (body += chunk));
+        req.on("end", () => {
+          fallbackPut = JSON.parse(body) as Record<string, unknown>;
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true }));
+        });
         return;
       }
       if (req.url?.startsWith("/api/env") && req.method === "PUT") {
@@ -213,6 +220,35 @@ describe("Hermes Pocket BFF HTTP Proxy", () => {
       }),
     });
     expect(putRes.status).toBe(200);
+  });
+
+  it("keeps the extra settings of a saved fallback, without showing them to the app", async () => {
+    const own = { provider: "custom", model: "lokal", base_url: "http://127.0.0.1:1/v1", key_env: "LOCAL_KEY" };
+    savedFallbacks = own;
+    const url = `${bffUrl}/api/pocket/fallback?profile=mika`;
+    const shown = (await (await fetch(url)).json()) as { fallback_providers: unknown[] };
+    expect(shown.fallback_providers).toEqual([{ provider: "custom", model: "lokal" }]);
+    const added = { provider: "anthropic", model: "claude-sonnet-5-5" };
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fallback_providers: [...shown.fallback_providers, added] }),
+    });
+    expect(await res.text()).not.toContain("LOCAL_KEY");
+    expect(fallbackPut).toEqual({ profile: "mika", config: { fallback_providers: [own, added] } });
+  });
+
+  it("refuses a shared list that was built on an older state", async () => {
+    const url = `${bffUrl}/api/pocket/preferences`;
+    const headers = { Cookie: "hermes_access=valid", "Content-Type": "application/json" };
+    const put = (body: unknown) => fetch(url, { method: "PUT", headers, body: JSON.stringify(body) });
+    const { updatedAt } = (await (await fetch(url, { headers })).json()) as { updatedAt: number };
+    const both = await Promise.all(["mika", "lea"].map((name) => put({ hiddenProfiles: [name], basedOn: updatedAt })));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const refused = both.find((r) => r.status === 409)!;
+    expect(((await refused.json()) as { error: string }).error).toBe("preferences_changed");
+    // An app that is still open in the old version does not send it.
+    expect((await put({ hiddenProfiles: ["nova"] })).status).toBe(200);
   });
 
   it("enforces write-only & strict key validation on /api/pocket/secret", async () => {

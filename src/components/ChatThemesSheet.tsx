@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, Plus, Trash2, X } from "lucide-react";
 import { fetchServerUiPreferences, updateServerUiPreferences } from "../lib/hermesApi";
+import { changeChatThemes } from "../lib/sharedPrefs";
 import { clearGroupAvatar, groupAvatarUrl, refreshGroupAvatars, saveGroupAvatar, useGroupAvatars } from "../lib/groupAvatars";
 import { cropToJpeg } from "../lib/imageGen";
 import { CHAT_BG_ID } from "./ChatBackground";
@@ -31,11 +32,6 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
       .catch(() => undefined);
   }, [open]);
 
-  async function saveThemes(next: Theme[]) {
-    setThemes(next);
-    await updateServerUiPreferences({ chatThemes: next });
-  }
-
   async function activate(t: Theme | null) {
     setBusy(true);
     setError(null);
@@ -61,7 +57,7 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
     setError(null);
     try {
       await clearGroupAvatar(themeKey(t.id));
-      await saveThemes(themes.filter((x) => x.id !== t.id));
+      setThemes(await changeChatThemes((list) => list.filter((x) => x.id !== t.id)));
       if (activeId === t.id) await activate(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Löschen fehlgeschlagen.");
@@ -137,15 +133,12 @@ export const ChatThemesSheet: React.FC<{ open: boolean; onClose: () => void }> =
           subjectLabel="Motiv / Stimmung (optional)"
           onClose={() => setGen(false)}
           onPick={async (blob, info) => {
-            // The saved list, not the one shown: right after a restart that may still be empty, and saving it would
-            // drop all other backgrounds.
-            const { chatThemes } = await fetchServerUiPreferences();
             const jpeg = await cropToJpeg(blob, 720, 1280, 0.72);
             const id = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
             await saveGroupAvatar(themeKey(id), jpeg);
             const name = (info.subject ? `${info.styleLabel}: ${info.subject}` : info.styleLabel).slice(0, 40);
-            const next = [...chatThemes, { id, name }];
-            await saveThemes(next);
+            const next = await changeChatThemes((list) => [...list, { id, name }]);
+            setThemes(next);
             await saveGroupAvatar(CHAT_BG_ID, jpeg);
             setActiveId(id);
             await updateServerUiPreferences({ activeChatTheme: id });

@@ -94,10 +94,25 @@ const ENV_KEY_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
 const PROVIDER_SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const SAFE_PROFILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 
+/** Hermes accepts a list or, for a single fallback, just the entry itself. */
+function fallbackEntries(raw: unknown): unknown[] {
+  return Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : [];
+}
+
+/** Entries that are already saved keep their extra settings (own address, name of the key), which the app never sees. */
+function withSavedFallbackSettings(wanted: Array<{ provider: string; model: string }>, saved: unknown): unknown[] {
+  const left = fallbackEntries(saved) as Array<Record<string, unknown> | null>;
+  return wanted.map((entry) => {
+    const i = left.findIndex(
+      (s) => String(s?.provider ?? "").trim() === entry.provider && String(s?.model ?? "").trim() === entry.model
+    );
+    return i < 0 ? entry : left.splice(i, 1)[0];
+  });
+}
+
 function normalizeFallbackList(raw: unknown): Array<{ provider: string; model: string }> {
-  if (!Array.isArray(raw)) return [];
   const out: Array<{ provider: string; model: string }> = [];
-  for (const item of raw) {
+  for (const item of fallbackEntries(raw)) {
     if (!item || typeof item !== "object") continue;
     const rec = item as Record<string, unknown>;
     const provider = typeof rec.provider === "string" ? rec.provider.trim() : "";
@@ -105,7 +120,7 @@ function normalizeFallbackList(raw: unknown): Array<{ provider: string; model: s
     if (!provider || !model) continue;
     if (!PROVIDER_SLUG_PATTERN.test(provider) || model.length > 160) continue;
     out.push({ provider, model });
-    if (out.length >= 5) break;
+    if (out.length >= 20) break;
   }
   return out;
 }
@@ -158,39 +173,40 @@ async function handlePocketFallback(
   const timeout = setTimeout(() => controller.abort(), 15_000);
 
   try {
-    if (method === "GET") {
-      const qs = new URLSearchParams({ include_defaults: "false" });
-      if (profile) qs.set("profile", profile);
-      const upstreamRes = await fetch(`${config.hermesBaseUrl}/api/config?${qs.toString()}`, {
-        method: "GET",
-        headers: upstreamHeaders,
-        redirect: "manual",
-        signal: controller.signal,
+    // PUT: strictly validate fallback_providers before anything is sent to Hermes.
+    if (method === "PUT" && !Array.isArray(parsedBody.fallback_providers)) {
+      sendJson(res, 400, {
+        error: "invalid_fallback",
+        detail: "fallback_providers muss eine Liste sein.",
       });
-      if (!upstreamRes.ok) {
-        const text = await upstreamRes.text();
-        res.writeHead(upstreamRes.status, {
-          "Content-Type": upstreamRes.headers.get("content-type") || "application/json",
-          "Cache-Control": "no-store",
-        });
-        res.end(text);
-        return;
-      }
-      const cfg = (await upstreamRes.json()) as Record<string, unknown>;
+      return;
+    }
+
+    const readQs = new URLSearchParams({ include_defaults: "false" });
+    if (profile) readQs.set("profile", profile);
+    const currentRes = await fetch(`${config.hermesBaseUrl}/api/config?${readQs.toString()}`, {
+      method: "GET",
+      headers: upstreamHeaders,
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (!currentRes.ok) {
+      const text = await currentRes.text();
+      res.writeHead(currentRes.status, {
+        "Content-Type": currentRes.headers.get("content-type") || "application/json",
+        "Cache-Control": "no-store",
+      });
+      res.end(text);
+      return;
+    }
+    const cfg = (await currentRes.json()) as Record<string, unknown>;
+
+    if (method === "GET") {
       const fallback_providers = normalizeFallbackList(cfg?.fallback_providers);
       sendJson(res, 200, {
         ok: true,
         profile: profile || "default",
         fallback_providers,
-      });
-      return;
-    }
-
-    // PUT: strictly validate fallback_providers before forwarding to Hermes PUT /api/config
-    if (!Array.isArray(parsedBody.fallback_providers)) {
-      sendJson(res, 400, {
-        error: "invalid_fallback",
-        detail: "fallback_providers muss eine Liste sein.",
       });
       return;
     }
@@ -208,7 +224,7 @@ async function handlePocketFallback(
       },
       body: JSON.stringify({
         ...(profile ? { profile } : {}),
-        config: { fallback_providers: sanitized },
+        config: { fallback_providers: withSavedFallbackSettings(sanitized, cfg?.fallback_providers) },
       }),
       redirect: "manual",
       signal: controller.signal,

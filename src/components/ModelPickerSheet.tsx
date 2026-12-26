@@ -15,7 +15,7 @@ import {
   SMART_MODEL_STRATEGIES,
   type SmartModelStrategy,
 } from "../lib/smartModelRouting";
-import { RECOMMENDED_ANTHROPIC_FALLBACK } from "../lib/usageLimits";
+import { isAnthropicFallback, RECOMMENDED_ANTHROPIC_FALLBACK, withAnthropicFallback } from "../lib/usageLimits";
 import { Sheet } from "./Sheet";
 
 interface ModelPickerSheetProps {
@@ -230,18 +230,16 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
     }
   }
 
-  const hasAnthropicFallback = fallbacks.some((f) =>
-    f.provider.toLowerCase().includes("anthropic")
-  );
+  const hasAnthropicFallback = fallbacks.some(isAnthropicFallback);
 
   async function handleToggleAnthropicFallback() {
     setSavingFallback(true);
     setError(null);
     setFallbackNotice(null);
     try {
-      const next: HermesFallbackProvider[] = hasAnthropicFallback
-        ? fallbacks.filter((f) => !f.provider.toLowerCase().includes("anthropic"))
-        : [defaultFallback, ...fallbacks.filter((f) => f.provider !== defaultFallback.provider)];
+      // The saved list, not the shown one: that is also empty when it could not be loaded.
+      const others = (await fetchProfileFallback(profileName)).filter((f) => !isAnthropicFallback(f));
+      const next = hasAnthropicFallback ? others : [defaultFallback, ...others];
       const saved = await updateProfileFallback(profileName, next);
       setFallbacks(saved);
       onFallbackChanged?.(saved);
@@ -265,22 +263,28 @@ export const ModelPickerSheet: React.FC<ModelPickerSheetProps> = ({
     setSavingFallback(true);
     setError(null);
     setFallbackNotice(null);
-    try {
-      await Promise.all(
-        targets.map((name) => updateProfileFallback(name, [defaultFallback]))
-      );
-      setFallbacks([defaultFallback]);
-      onFallbackChanged?.([defaultFallback]);
-      setFallbackNotice(
-        `Anthropic-Fallback (${defaultFallback.model}) für alle ${targets.length} Bots aktiviert.`
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Fallback konnte nicht für alle Bots gesetzt werden."
-      );
-    } finally {
-      setSavingFallback(false);
+    const failed: string[] = [];
+    await Promise.all(
+      targets.map(async (name) => {
+        try {
+          const own = await fetchProfileFallback(name);
+          const next = withAnthropicFallback(own, defaultFallback);
+          const saved = next === own ? own : await updateProfileFallback(name, next);
+          if (name === profileName) {
+            setFallbacks(saved);
+            onFallbackChanged?.(saved);
+          }
+        } catch {
+          failed.push(allProfiles.find((p) => p.name === name)?.display_name || name);
+        }
+      })
+    );
+    if (failed.length > 0) {
+      setError(`Bei ${failed.join(", ")} hat es nicht geklappt. Bitte noch einmal versuchen.`);
+    } else {
+      setFallbackNotice(`Anthropic springt jetzt bei allen ${targets.length} Bots ein. Eigene Ersatzmodelle sind geblieben.`);
     }
+    setSavingFallback(false);
   }
 
   const currentProviderObj = useMemo(

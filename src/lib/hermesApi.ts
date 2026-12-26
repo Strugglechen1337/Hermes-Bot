@@ -885,12 +885,17 @@ export async function fetchServerUiPreferences(): Promise<ServerUiPreferences> {
   };
 }
 
+/**
+ * `basedOn`: the `updatedAt` a list was built on. If something was saved since, the server refuses with
+ * `preferences_changed`. Lists shared by all devices go through `sharedPrefs.ts`, which handles that.
+ */
 export async function updateServerUiPreferences(
-  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup" | "chatThemes" | "activeChatTheme">>
+  patch: Partial<Pick<ServerUiPreferences, "hiddenProfiles" | "vaultPinHash" | "quickPrompts" | "approvalRules" | "hidePushPreview" | "pagesMonthlyCleanup" | "chatThemes" | "activeChatTheme">>,
+  basedOn?: number
 ): Promise<ServerUiPreferences> {
   const data = await requestJson<Partial<ServerUiPreferences>>("/api/pocket/preferences", {
     method: "PUT",
-    body: JSON.stringify(patch),
+    body: JSON.stringify({ ...patch, basedOn }),
   });
   return {
     hiddenProfiles: Array.isArray(data.hiddenProfiles) ? data.hiddenProfiles : [],

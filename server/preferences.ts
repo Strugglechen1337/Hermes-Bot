@@ -167,7 +167,8 @@ export function saveServerUiPreferences(
       patch.pagesMonthlyCleanup !== undefined ? patch.pagesMonthlyCleanup !== false : current.pagesMonthlyCleanup,
     chatThemes: patch.chatThemes !== undefined ? normalizeChatThemes(patch.chatThemes) : current.chatThemes,
     activeChatTheme: patch.activeChatTheme !== undefined ? normalizeThemeId(patch.activeChatTheme) : current.activeChatTheme,
-    updatedAt: Date.now(),
+    // Also the version of this file: two saves in the same millisecond must not look alike.
+    updatedAt: Math.max(Date.now(), current.updatedAt + 1),
   };
 
   const dir = getPushDataDir();
@@ -280,6 +281,13 @@ export async function handlePocketPreferencesRoute(
   }
   if ("pagesMonthlyCleanup" in body) {
     patch.pagesMonthlyCleanup = body.pagesMonthlyCleanup !== false;
+  }
+
+  // A list is always saved as a whole. Whoever built it on an older state (`basedOn`) gets told, loads again and
+  // repeats the change, so two devices saving at the same moment both get their entry in.
+  if (typeof body.basedOn === "number" && body.basedOn !== loadServerUiPreferences().updatedAt) {
+    sendJson(res, 409, { error: "preferences_changed", detail: "Gerade wurde auf einem anderen Gerät gespeichert. Bitte noch einmal versuchen." });
+    return true;
   }
 
   const updated = saveServerUiPreferences(patch);

@@ -1,14 +1,23 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadApprovalRules, saveApprovalRules, type ApprovalRule } from "./approvalPolicy";
 import * as api from "./hermesApi";
-import { APPROVAL_RULES_CHANGED, changeApprovalRules, changeQuickPrompts } from "./sharedPrefs";
+import {
+  APPROVAL_RULES_CHANGED,
+  changeApprovalRules,
+  changeChatThemes,
+  changeHiddenProfiles,
+  changeQuickPrompts,
+} from "./sharedPrefs";
 
 let server: api.ServerUiPreferences;
 let online: boolean;
+/** What another device saves between our loading and saving, one entry per attempt. */
+let meanwhile: Partial<api.ServerUiPreferences>[];
 const rule = (id: string): ApprovalRule => ({ id, match: id, action: "allow" });
 
 beforeEach(() => {
   online = true;
+  meanwhile = [];
   server = {
     hiddenProfiles: [], approvalRules: [], vaultPinHash: null, quickPrompts: {}, hidePushPreview: false,
     pagesMonthlyCleanup: true, chatThemes: [], activeChatTheme: null, updatedAt: 1,
@@ -17,7 +26,10 @@ beforeEach(() => {
     if (!online) throw new Error("offline");
     return structuredClone(server);
   });
-  vi.spyOn(api, "updateServerUiPreferences").mockImplementation(async (patch) => {
+  vi.spyOn(api, "updateServerUiPreferences").mockImplementation(async (patch, basedOn) => {
+    const other = meanwhile.shift();
+    if (other) server = { ...server, ...other, updatedAt: server.updatedAt + 1 };
+    if (basedOn !== server.updatedAt) throw new api.ApiError("alt", 409, "preferences_changed");
     server = { ...server, ...structuredClone(patch), updatedAt: server.updatedAt + 1 };
     return structuredClone(server);
   });
@@ -66,4 +78,31 @@ it("hands over this device's rules when the server never had any", async () => {
   saveApprovalRules([rule("alt")]);
   await changeApprovalRules((rules) => [...rules, rule("neu")]);
   expect(server.approvalRules.map((r) => r.id)).toEqual(["alt", "neu"]);
+});
+
+it("keeps both entries when two devices save at the same moment", async () => {
+  meanwhile = [
+    { quickPrompts: { mika: [{ label: "Handy", prompt: "h" }] } },
+    { quickPrompts: { mika: [{ label: "Handy", prompt: "h" }], lea: [{ label: "L", prompt: "l" }] } },
+  ];
+  const all = await changeQuickPrompts("mika", (list) => [...list, { label: "PC", prompt: "p" }]);
+  expect(all.mika.map((q) => q.label)).toEqual(["Handy", "PC"]);
+  expect(all.lea).toHaveLength(1);
+
+  meanwhile = [{ approvalRules: [rule("vom-handy")] }];
+  await changeApprovalRules((rules) => [...rules, rule("vom-pc")]);
+  expect(loadApprovalRules().map((r) => r.id)).toEqual(["vom-handy", "vom-pc"]);
+
+  meanwhile = [{ hiddenProfiles: ["mika"] }];
+  expect(await changeHiddenProfiles((names) => [...names, "lea"])).toEqual(["mika", "lea"]);
+
+  meanwhile = [{ chatThemes: [{ id: "wald01", name: "Wald" }] }];
+  expect(await changeChatThemes((list) => [...list, { id: "meer01", name: "Meer" }])).toHaveLength(2);
+});
+
+it("gives up with the server's message instead of trying forever", async () => {
+  meanwhile = Array.from({ length: 50 }, () => ({}));
+  await expect(changeHiddenProfiles((names) => [...names, "lea"])).rejects.toThrow("alt");
+  expect(api.updateServerUiPreferences).toHaveBeenCalledTimes(6);
+  expect(server.hiddenProfiles).toEqual([]);
 });

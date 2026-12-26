@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ fetchServerUiPreferences: vi.fn(), updateServerUiPreferences: vi.fn(async () => ({})) }));
+const api = vi.hoisted(() => ({ fetchServerUiPreferences: vi.fn(), updateServerUiPreferences: vi.fn(async (patch: object) => patch) }));
 const pics = vi.hoisted(() => ({ saveGroupAvatar: vi.fn(async () => {}), refreshGroupAvatars: vi.fn(async () => {}), useGroupAvatars: () => ({}) }));
 vi.mock("../lib/hermesApi", async (original) => ({ ...(await original<object>()), ...api }));
 vi.mock("../lib/groupAvatars", async (original) => ({ ...(await original<object>()), ...pics }));
@@ -25,11 +25,12 @@ it("opens the picture window again after a restart and keeps the saved backgroun
   localStorage.setItem("hermes-pocket.resume", JSON.stringify({ image: "background", at: Date.now() }));
   takeResumePoint();
   const saved = [{ id: "a", name: "Wald" }, { id: "b", name: "Meer" }];
-  api.fetchServerUiPreferences.mockRejectedValueOnce(new TypeError("Load failed")).mockResolvedValue({ chatThemes: saved });
+  api.fetchServerUiPreferences.mockRejectedValueOnce(new TypeError("Load failed")).mockResolvedValue({ chatThemes: saved, updatedAt: 1 });
   render(<ChatThemesSheet open onClose={() => {}} />);
   await act(async () => {});
   await act(async () => void fireEvent.click(screen.getByText("Bild nehmen")));
-  expect(api.updateServerUiPreferences).toHaveBeenCalledWith({
-    chatThemes: [...saved, { id: expect.any(String), name: "Anime: Regen" }],
-  });
+  expect(api.updateServerUiPreferences).toHaveBeenCalledWith(
+    { chatThemes: [...saved, { id: expect.any(String), name: "Anime: Regen" }] },
+    1
+  );
 });

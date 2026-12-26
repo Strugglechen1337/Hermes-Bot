@@ -1,5 +1,15 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.78.6 (Claude, 26.12.2026)
+
+Die zwei offenen Punkte aus v4.78.5 sind erledigt:
+
+- **Ersatzmodelle** (`ModelPickerSheet.tsx`, `withAnthropicFallback` in `src/lib/usageLimits.ts`): „Für alle Bots aktivieren“ liest zuerst die Liste jedes Bots und hängt Anthropic hinten an. Wer schon ein Anthropic-Modell hat, bleibt unverändert. Kann die Liste eines Bots nicht gelesen werden, wird dort nichts gespeichert und der Bot genannt. Auch der einzelne Schalter geht jetzt vom gespeicherten Stand aus.
+- **Zusatzangaben bleiben** (`server/proxy.ts`, `withSavedFallbackSettings`): Felder wie `base_url` oder `key_env` gehen beim Speichern nicht mehr verloren. Sie werden nur auf dem Server ergänzt und nie an die App geschickt. Eine Liste darf jetzt 20 statt 5 Einträge haben.
+- **Gleichzeitig speichern** (`src/lib/sharedPrefs.ts`, `server/preferences.ts`): Die App schickt mit, auf welchem Stand (`basedOn` = `updatedAt`) eine Liste beruht. Hat inzwischen ein anderes Gerät gespeichert, antwortet der Server mit 409 `preferences_changed`; die App lädt neu und wiederholt die Änderung, höchstens sechsmal. Das gilt für Schnell-Aktionen, Freigabe-Regeln, ausgeblendete Bots und Chat-Hintergründe. Neue gemeinsame Listen bitte ebenfalls über `sharedPrefs.ts` ändern. Eine noch offene alte App-Version schickt `basedOn` nicht und speichert wie bisher.
+
+Geprüft: 768 Tests, Typecheck und Build grün. In einer lokalen Testkopie mit erfundenen Daten haben zwei Browser im selben Moment gespeichert, beide Einträge waren danach da. Offener Vorschlag: keine Content-Security-Policy.
+
 ## Nachtrag v4.78.5 (Claude, 26.12.2026)
 
 **Komplette Durchsicht** von Server, App und Hilfsprogrammen. Keine Sicherheitslücke gefunden, `npm audit` ohne Fund. Behoben:
@@ -7,11 +17,11 @@
 - **Medien eines Bots** (`server/media.ts`): Interne Ordner unter `cache/` (`pruned`, `uv`, `spillover`, `web` …) und Textdateien außerhalb von `documents`, `generated`, `images`, `scratch` erscheinen nicht mehr. Die Suche brach bisher nach 250 Dateien ab, bevor sortiert wurde; neue Dateien konnten deshalb fehlen. Grenze jetzt 5000.
 - **Pakete** (`shared/packages.ts`): eine gemeinsame Regel für „ist angekommen“. „Wird morgen zugestellt“, „nicht zugestellt“ oder „Sendungsdaten empfangen“ zählen nicht mehr als zugestellt, stornierte Bestellungen fallen aus der Übersicht.
 - **Tresor** (`removeVaultItemEverywhere`): Löschen fragt einmal nach und entfernt auch die Kopien bei den anderen öffentlichen Bots. Klappt das bei einem Bot nicht, bleibt der Eintrag sichtbar, damit man es erneut versuchen kann. Private Bots bleiben unberührt, Einträge fremder Passwort-Manager haben keinen Löschknopf.
-- **Schnell-Aktionen und Freigabe-Regeln** (`src/lib/sharedPrefs.ts`): Jede Änderung geht vom aktuellen Stand auf dem Server aus. Vorher konnte ein Chat mit altem Stand die Einträge anderer Bots überschreiben, und eine im Chat gemerkte Regel fehlte in den offenen Einstellungen. Bekannte Grenze: Zwei Geräte, die in derselben Sekunde speichern, können sich weiter überholen.
+- **Schnell-Aktionen und Freigabe-Regeln** (`src/lib/sharedPrefs.ts`): Jede Änderung geht vom aktuellen Stand auf dem Server aus. Vorher konnte ein Chat mit altem Stand die Einträge anderer Bots überschreiben, und eine im Chat gemerkte Regel fehlte in den offenen Einstellungen. Die Lücke bei zwei Geräten in derselben Sekunde ist seit v4.78.6 geschlossen.
 - **Push** (`server/push.ts`): War das Netz kurz weg (DNS, keine Route), folgt ein zweiter Versuch nach 20 Sekunden und ein dritter nach 2 Minuten. Antworten des Push-Dienstes und abgerissene Verbindungen werden nicht wiederholt, sonst käme die Meldung doppelt.
 - **Kleineres:** Zeitpläne im Chatfenster „Routinen“ auf Deutsch, Mail-Ansicht zeigt bei schnellem Wechsel nicht mehr den vorigen Bot, sehr lange Gruppenchats laden vollständig, Namensfeld beim zweiten Bot-Import, Vorlesen überspringt Checklisten ganz, `publish-feed` und `find-login` sind nach einer Neuinstallation ausführbar.
 
-Offen gelassen (nur Vorschläge): keine Content-Security-Policy, „Für alle Bots aktivieren“ in der Modellwahl ersetzt eigene Ausweich-Reihenfolgen.
+Offen gelassen (nur Vorschlag): keine Content-Security-Policy. „Für alle Bots aktivieren“ ist seit v4.78.6 behoben.
 
 ## Nachtrag v4.78.4 (Claude, 26.12.2026)
 
