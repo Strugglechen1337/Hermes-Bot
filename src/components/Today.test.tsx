@@ -10,10 +10,11 @@ import type { HermesProfile } from "../../shared/types";
 import { Today } from "./Today";
 import { ViewOptions } from "./TodayOptions";
 const browserCall = vi.hoisted(() => vi.fn(async (_names: string[]) => ["alpha", "beta"]));
+const cronJobs = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock("../lib/useBotActivity", () => ({ useBotActivity: () => ({}) }));
 vi.mock("../lib/hermesApi", () => ({
   fetchBotsWithBrowser: (names: string[]) => browserCall(names),
-  fetchCronJobs: async () => [],
+  fetchCronJobs: async () => cronJobs.list,
   fetchToday: async () => ({
     runs: Array.from({ length: 10 }, (_, i) => ({
       bot: "alpha",
@@ -28,6 +29,29 @@ const profile = { name: "alpha", display_name: "Alpha" } as HermesProfile;
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  cronJobs.list = [];
+});
+const job = (id: string, schedule_display: string, minutes: number) => ({
+  id,
+  name: id,
+  profile: "alpha",
+  enabled: true,
+  schedule_display,
+  next_run_at: new Date(Date.now() + minutes * 60_000).toISOString(),
+});
+const landing = () =>
+  render(<Today profiles={[profile]} avatars={{}} approvals={[]} openBot={vi.fn()} review={vi.fn()} actions={{}} unread={0} />);
+it("shows the next real routine, not the check that runs every few minutes", async () => {
+  cronJobs.list = [job("Wächter", "every 2m", 1), job("Regen", "*/5 6-22 * * *", 3), job("Morgenbericht", "15 5 * * *", 90)];
+  landing();
+  expect(await screen.findByText("Morgenbericht")).toBeTruthy();
+  expect(screen.queryByText("Wächter")).toBeNull();
+  expect(screen.queryByText("Regen")).toBeNull();
+});
+it("still shows a constant check when nothing else is planned", async () => {
+  cronJobs.list = [job("Wächter", "every 2m", 1)];
+  landing();
+  expect(await screen.findByText("Wächter")).toBeTruthy();
 });
 it("keeps details off the landing page and puts older failures first in the report", async () => {
   const tasks = vi.fn();

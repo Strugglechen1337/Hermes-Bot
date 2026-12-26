@@ -68,6 +68,14 @@ describe("Hermes Pocket BFF HTTP Proxy", () => {
         res.end(JSON.stringify({ ok: true }));
         return;
       }
+      if (req.url?.startsWith("/api/messaging/platforms")) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ platforms: [{ id: "email", env_vars: [
+          { key: "EMAIL_PASSWORD", is_set: true, is_password: true, redacted_value: "«redacted:abcd...wxyz»", value: null },
+          { key: "EMAIL_ALLOWED", is_set: true, is_password: false, redacted_value: "«redacted:user...test»", value: "user@example.test" },
+        ] }] }));
+        return;
+      }
       if (req.url === "/api/status?go=inside") {
         res.writeHead(302, { Location: `http://${req.headers.host}/login` });
         res.end();
@@ -131,6 +139,17 @@ describe("Hermes Pocket BFF HTTP Proxy", () => {
     const res = await fetch(`${bffUrl}/api/status?go=inside`, { redirect: "manual" });
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/login");
+  });
+
+  it("keeps the previews of saved messaging passwords on the server", async () => {
+    const res = await fetch(`${bffUrl}/api/messaging/platforms?profile=mail`);
+    const text = await res.text();
+    expect(res.status).toBe(200);
+    expect(text).not.toContain("abcd");
+    expect(text).not.toContain("wxyz");
+    const vars = (JSON.parse(text) as { platforms: { env_vars: Record<string, unknown>[] }[] }).platforms[0].env_vars;
+    expect(vars[0]).toMatchObject({ key: "EMAIL_PASSWORD", is_set: true, redacted_value: null });
+    expect(vars[1]).toMatchObject({ is_set: true, value: "user@example.test" });
   });
 
   it("proxies /api/status cleanly", async () => {

@@ -292,11 +292,10 @@ export function loadFeedStore(dataDir = getPushDataDir(), nowMs = Date.now()): F
   }
 }
 
-export function saveFeedStore(store: FeedStoreFile, dataDir = getPushDataDir()): void {
+export function saveFeedStore(store: FeedStoreFile, dataDir = getPushDataDir(), now = Date.now()): void {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const fp = feedFilePath(dataDir);
   const tmp = `${fp}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
-  const now = Date.now();
   const liked = store.items.filter((item) => item.liked);
   const nonLiked = store.items
     .filter((item) => !item.liked && now - item.createdAt < RETENTION_MS)
@@ -400,7 +399,7 @@ export function publishFeedItem(
   };
 
   store.items.unshift(item);
-  saveFeedStore(store, dataDir);
+  saveFeedStore(store, dataDir, nowMs);
   return { ok: true, item };
 }
 

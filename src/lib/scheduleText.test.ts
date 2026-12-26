@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { humanSchedule } from "./scheduleText";
+import { humanSchedule, runsConstantly } from "./scheduleText";
 
 describe("humanSchedule", () => {
   it.each([
@@ -31,5 +31,14 @@ describe("humanSchedule", () => {
     expect(humanSchedule("@reboot")).toBe("@reboot");
     expect(humanSchedule("0 8 1 * 1")).toBe("0 8 1 * 1");
     expect(humanSchedule("")).toBe("Zeitplan nicht angegeben");
+  });
+});
+
+describe("runsConstantly", () => {
+  it.each(["every 2m", "every 60m", "every 1h", "*/15 * * * *", "*/5 6-22 * * *", "* * * * *", "0 * * * *"])("%s", (raw) => {
+    expect(runsConstantly(raw)).toBe(true);
+  });
+  it.each(["every 120m", "every 2h", "every 1d", "0 8,18 * * *", "15 5 * * *", "0 */2 * * *", "once at 2026-12-24 05:00", "", null])("not %s", (raw) => {
+    expect(runsConstantly(raw)).toBe(false);
   });
 });

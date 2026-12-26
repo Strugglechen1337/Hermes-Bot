@@ -15,6 +15,7 @@ import {
 } from "../lib/format";
 import { fetchCronJobs, fetchToday, type TodayRunDto } from "../lib/hermesApi";
 import { countToday, notableRuns, todayLine } from "../lib/todaySummary";
+import { runsConstantly } from "../lib/scheduleText";
 import { useBotActivity } from "../lib/useBotActivity";
 import { workLabel } from "../lib/liveActivity";
 import { resolveHandoffTarget } from "../lib/botHandoff";
@@ -107,18 +108,14 @@ export const TasksSheet: React.FC<TasksSheetProps> = ({
     [jobs, byName],
   );
   const working = profiles.filter((p) => activity[p.name]?.working);
-  const upcoming = useMemo(
-    () =>
-      visibleJobs
-        .filter((j) => j.enabled && toTimestampMs(j.next_run_at) !== null)
-        .sort(
-          (a, b) =>
-            (toTimestampMs(a.next_run_at) ?? 0) -
-            (toTimestampMs(b.next_run_at) ?? 0),
-        )
-        .slice(0, 6),
-    [visibleJobs],
-  );
+  const upcoming = useMemo(() => {
+    const planned = visibleJobs
+      .filter((j) => j.enabled && toTimestampMs(j.next_run_at) !== null)
+      .sort((a, b) => (toTimestampMs(a.next_run_at) ?? 0) - (toTimestampMs(b.next_run_at) ?? 0));
+    // A check every few minutes would always be "next" and hide what is really coming up.
+    const notable = planned.filter((j) => !runsConstantly(j.schedule_display || j.schedule?.display || j.schedule?.expr));
+    return (notable.length ? notable : planned).slice(0, 6);
+  }, [visibleJobs]);
   // today's runs of the bots shown here (private and hidden ones stay out)
   const todayRuns = useMemo(
     () => (today?.runs || []).filter((r) => byName.has(r.bot)),

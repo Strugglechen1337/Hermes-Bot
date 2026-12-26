@@ -21,6 +21,7 @@ import { handlePocketBotActivityRoute } from "./botActivity.js";
 import { handlePocketBotChatRoute } from "./botChat.js";
 import { handlePocketFeedRoute } from "./feed.js";
 import { slimMessagesBody } from "./slimMessages.js";
+import { dropCredentialPreviews } from "./credentialPreviews.js";
 import { handlePocketRoutineUsageRoute } from "./routineUsage.js";
 import { handlePocketInsightsRoute } from "./insights.js";
 import { handlePocketBotAccessRoute } from "./botAccess.js";
@@ -1140,6 +1141,11 @@ export async function handleHermesHttpProxy(
     if (method === "GET" && upstreamRes.ok && /^\/api\/sessions\/[^/]+\/messages$/.test(pathname)) {
       const slim = slimMessagesBody(resBuffer.toString("utf8"));
       if (slim !== null) resBuffer = Buffer.from(slim, "utf8");
+    }
+
+    if (pathname.startsWith("/api/messaging/platforms")) {
+      const clean = dropCredentialPreviews(resBuffer.toString("utf8"));
+      if (clean !== null) resBuffer = Buffer.from(clean, "utf8");
     }
 
     // Enrich GET /api/profiles with persisted ui_meta["hermes-pocket"] flags

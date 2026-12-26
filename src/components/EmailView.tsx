@@ -31,7 +31,8 @@ interface EmailViewProps {
 
 const STATE_LABELS: Record<string, { label: string; tone: "ok" | "warn" | "err" | "" }> = {
   connected: { label: "Verbunden", tone: "ok" },
-  disabled: { label: "Deaktiviert", tone: "warn" },
+  // Only the chat by mail is off; a saved mailbox still works for the bot's mail routines.
+  disabled: { label: "Chat per Mail aus", tone: "" },
   not_configured: { label: "Nicht eingerichtet", tone: "warn" },
   pending_restart: { label: "Neustart ausstehend", tone: "warn" },
   gateway_stopped: { label: "Gateway gestoppt", tone: "warn" },
@@ -260,6 +261,13 @@ export const EmailView: React.FC<EmailViewProps> = ({ profiles, onOpenBotChat })
               </span>
             </div>
 
+            {emailPlatform.state === "disabled" && emailPlatform.configured && (
+              <p className="settings-hint" style={{ margin: "10px 0 0" }}>
+                Das Postfach ist hinterlegt, Mail-Routinen können es nutzen. Du kannst dem Bot nur nicht per E-Mail
+                schreiben.
+              </p>
+            )}
+
             {emailPlatform.error_message && (
               <div className="notice err" style={{ marginTop: 12 }}>
                 <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -293,7 +301,7 @@ export const EmailView: React.FC<EmailViewProps> = ({ profiles, onOpenBotChat })
                         color: v.is_set ? "var(--status-ok)" : "var(--text-muted)",
                       }}
                     >
-                      {v.is_set ? v.redacted_value || "gesetzt" : "nicht gesetzt"}
+                      {v.is_set ? "gesetzt" : "nicht gesetzt"}
                     </span>
                   </div>
                 ))}
@@ -430,7 +438,7 @@ export const EmailView: React.FC<EmailViewProps> = ({ profiles, onOpenBotChat })
                   checked={enabledDraft}
                   onChange={(e) => setEnabledDraft(e.target.checked)}
                 />
-                <span>E-Mail-Plattform in Hermes aktivieren</span>
+                <span>Mit diesem Bot per E-Mail schreiben</span>
               </label>
 
               <button type="submit" className="btn primary full" disabled={saving}>

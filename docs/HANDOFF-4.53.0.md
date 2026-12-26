@@ -1,5 +1,9 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag v4.78.3 (Claude, 26.12.2026)
+
+**Funde aus dem Alltags-Check:** Hermes schickt zu gespeicherten Messaging-Zugängen eine Vorschau mit den ersten und letzten vier Zeichen, auch beim Passwort. Der BFF entfernt sie jetzt (`server/credentialPreviews.ts`), die E-Mail-Ansicht zeigt nur „gesetzt“ oder „nicht gesetzt“. „Als Nächstes“ auf Heute lässt Routinen aus, die mindestens stündlich laufen (`runsConstantly`); gibt es nur solche, erscheinen sie weiter. Ein ausgeschalteter Mail-Kanal heißt „Chat per Mail aus“ statt „Deaktiviert“, weil Mail-Routinen davon unabhängig laufen. Zeilen in Einstellungen mit zweizeiligem Hinweis haben oben und unten Abstand (`.ui-row`). Zwei Feed-Tests hingen an einem festen Datum und wären ab dem 26.12. gescheitert; `saveFeedStore` nimmt die Uhrzeit jetzt als Parameter.
+
 ## Nachtrag v4.78.2 (Claude, 25.12.2026)
 
 **Durchsicht der Karten im Chat:** Vier Fehler behoben. Dieselbe Frage im selben Wortlaut erscheint jetzt auch beim zweiten Mal, alte unbeantwortete Fragen tauchen nicht nach Wochen wieder auf (`isRecentAsk`), die Karte zu `VERIFY_REQUEST` kommt auch beim späteren Öffnen (`findOpenVerify`), und ihre Antwort geht offline in den Ausgang statt verloren.

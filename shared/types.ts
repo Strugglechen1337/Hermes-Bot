@@ -266,7 +266,6 @@ export interface HermesMessagingEnvVar {
   key: string;
   required: boolean;
   is_set: boolean;
-  redacted_value: string | null;
   description: string;
   prompt: string;
   help: string;

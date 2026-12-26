@@ -117,3 +117,12 @@ export function humanSchedule(raw: string | null | undefined): string {
 
   return cronText(text) ?? text;
 }
+
+// True for a routine that runs at least once an hour ("every 2m", cron "*/5 6-22 * * *", "0 * * * *").
+export function runsConstantly(raw?: string | null): boolean {
+  const text = (raw || "").trim();
+  const every = text.match(/^every\s+(\d+)\s*(m|min|minutes?|h|hours?)$/i);
+  if (every) return Number(every[1]) * (every[2].toLowerCase()[0] === "h" ? 60 : 1) <= 60;
+  const cron = text.split(/\s+/);
+  return cron.length === 5 && (cron[0].startsWith("*") || cron[1] === "*");
+}

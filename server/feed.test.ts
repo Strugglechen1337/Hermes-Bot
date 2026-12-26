@@ -109,9 +109,9 @@ describe("feed store", () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const store = loadFeedStore(dir);
+    const store = loadFeedStore(dir, now);
     store.items[0].dismissed = true;
-    saveFeedStore(store, dir);
+    saveFeedStore(store, dir, now);
 
     // 3 days later (> 24h normal dedup window, < 7d retention): still suppressed
     const retryWithinWeek = publishFeedItem(
