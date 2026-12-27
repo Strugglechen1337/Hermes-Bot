@@ -1,5 +1,19 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+## Nachtrag Morgenbriefing (Claude, 27.12.2026)
+
+Auf Wunsch des Users umgebaut. Die App selbst ist unverändert (weiter v4.78.6), der Dienst wurde nicht neu gestartet. Im Repo geändert ist nur `bin/publish-page`; alles andere sind Skripte und Routinen auf dem Server und bleibt dort.
+
+**Arbeitsteilung:** Der Briefing-Bot schreibt nur noch Termine, Mails, Pakete, Leitartikel, Nachrichten und IT-Punkte als Entwurf. `~/.hermes/scripts/briefing_veroeffentlichen.py` ergänzt aus Serverdaten Wetter, Regenradar mit Vorhersage für den ganzen Tag, Mülltonnen, Gericht des Tages, fällige Haushaltsaufgaben, Supermarkt-Angebote und Technik. Es entfernt Leermeldungen und Routinenlisten, klappt „Kurz gemeldet“, „Technik“ und „Quellen“ ein, prüft die Vollständigkeit (Code 2 = nicht veröffentlicht, mit Liste der Lücken) und veröffentlicht einmal pro Tag (Merker `~/.hermes/data/cockpit-briefing/veroeffentlicht.json`, eine zweite Ausgabe nur mit `--erneut`). Der Auftrag der Routine ist neu geschrieben, die früheren Zusätze sind eingearbeitet. **Zum Testen immer `--probe ORDNER`**, sonst gehen Seite und Push wirklich raus.
+
+**Datenquellen:** `cockpit-briefing-export.service` (Timer 04:50 und 05:10) schreibt zusätzlich Wetter, Müll, Gericht und Haushalt in `status.json`. Die Speicherwarnung zur Sicherung erscheint nur noch, wenn sie neu ist, sich um mindestens 2 Punkte verschlechtert oder unter 5 % fällt (`gemeldet.json`). Neu im selben Dienst: ein Angebots-Skript (Name steht in der Unit) holt den Wochenprospekt direkt aus der öffentlichen Prospektanzeige des Marktes und legt je Prospekt eine Seite mit allen Angeboten an, ohne Push. Fällt die Quelle aus, läuft das Briefing ohne Angebote weiter. Das bisherige Angebots-Skript bekam leere Listen, weil in der Abfrage `publisherId` fehlte; behoben. Die Daten nennen nicht, wenn ein Angebot nur regional gilt; betroffene Werbeseiten sind mit „evtl. nur regional“ gekennzeichnet.
+
+**Routinen:** Der Kalender-Bot beendet seinen Morgenüberblick mit einer Zeile „Morgen: …“, die im Briefing auftauchen muss. Die eigene Angebots-Nachricht am Montag um 07:00 ist pausiert (nicht gelöscht), weil die Angebote jetzt im Briefing stehen.
+
+**`bin/publish-page`:** Einträge können `rows` enthalten (`[{"label", "detail", "value"}]`, höchstens 40), das ergibt eine Preisliste mit dem Wert rechts. Rubriken zählen diese Zeilen einzeln. Abstände unter der Regenvorhersage korrigiert. Auf dem Server nur die geänderten Zeilen nachgezogen.
+
+**Geprüft:** 26 Tests auf dem Server (`~/.hermes/scripts/tests/test_briefing_*.py`), Probelauf beider Bots mit den neuen Aufträgen, Montagsausgabe mit echten Angeboten in vier Breiten, Doppel-Sperre und Ablehnung bei Lücken über den echten Weg mit abgeschotteten Ordnern. **Noch offen:** der erste echte Lauf am 28.12. um 05:15. Alter Stand: `~/backups/morgenbriefing-20261227/`.
+
 ## Nachtrag v4.78.6 (Claude, 26.12.2026)
 
 Die zwei offenen Punkte aus v4.78.5 sind erledigt:

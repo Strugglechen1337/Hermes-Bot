@@ -213,6 +213,24 @@ def render_lead(lead) -> str:
     )
 
 
+def render_rows(rows) -> str:
+    """Kompakte Liste mit Wert rechts, z. B. Preise: [{"label", "detail", "value"}]."""
+    if not isinstance(rows, list):
+        return ""
+    lines = [
+        '<li><span class="row-main"><strong>' + esc(row.get("label")) + "</strong> "
+        + (f'<small>{esc(row.get("detail"))}</small>' if row.get("detail") else "")
+        + f'</span><span class="row-value">{esc(row.get("value"))}</span></li>'
+        for row in rows[:40] if isinstance(row, dict) and row.get("label")
+    ]
+    return '<ul class="rows">' + "".join(lines) + "</ul>" if lines else ""
+
+
+def entry_count(items) -> int:
+    """Zahl an der Rubrik: Zeilen einer Preisliste zählen einzeln."""
+    return sum(len(i["rows"]) if isinstance(i, dict) and isinstance(i.get("rows"), list) and not i.get("title") else 1 for i in items)
+
+
 def render_item(item) -> str:
     if isinstance(item, str):
         return f'<article class="item"><div class="item-body"><p>{md_inline(item)}</p></div></article>'
@@ -244,6 +262,7 @@ def render_item(item) -> str:
         f"{img_html}"
         '<div class="item-body">'
         + (f"<h3>{title_html}</h3>" if title else "")
+        + render_rows(item.get("rows"))
         + (f"<p>{md_inline(text)}</p>" if text else "")
         + (f'<div class="meta">{"".join(meta)}</div>' if meta else "")
         + "</div></article>"
@@ -374,7 +393,7 @@ def render_briefing(data: dict) -> str:
         intro_html = f'<p class="section-intro">{md_inline(s.get("intro"))}</p>' if s.get("intro") else ""
         items_html = '<div class="items">' + "".join(render_item(it) for it in items) + "</div>"
         if s.get("collapsed"):
-            count_badge = f'<span class="details-count">{len(items)}</span>' if items else ""
+            count_badge = f'<span class="details-count">{entry_count(items)}</span>' if items else ""
             out.append(
                 f'<details class="section-details" id="s{i}">'
                 f'<summary><span class="details-title">{heading}</span>{count_badge}<span class="details-chev" aria-hidden="true">▾</span></summary>'
@@ -512,6 +531,12 @@ h1 {{
 .item h3 a {{ color:var(--text); text-decoration:none; }}
 .ext {{ color:var(--dim); font-size:.82em; font-weight:500; }}
 .item p {{ margin:0; color:var(--muted); font-size:.88rem; line-height:1.5; }}
+.rows {{ list-style:none; margin:0; padding:0; }} .rows + p {{ margin-top:8px; }}
+.rows li {{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:5px 0; border-top:1px solid var(--line); }}
+.rows li:first-child {{ border-top:0; }} .rows li:last-child {{ padding-bottom:0; }}
+.row-main {{ min-width:0; overflow-wrap:anywhere; }} .row-main strong {{ font-size:.9rem; font-weight:600; line-height:1.35; }}
+.row-main small {{ margin-left:7px; color:var(--muted); font-size:.78rem; line-height:1.4; }}
+.row-value {{ flex-shrink:0; font-size:.92rem; font-weight:700; font-variant-numeric:tabular-nums; }}
 .meta {{ display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-top:8px; }}
 .chip {{ padding:2px 8px; border-radius:999px; background:var(--accent-soft); color:#fbbf24; font-size:.69rem; font-weight:700; }}
 .source {{ font-size:.72rem; color:var(--dim); }}
@@ -551,8 +576,8 @@ h1 {{
 .fc-time {{ font-size:.72rem; font-weight:700; color:var(--muted); }}
 .fc-rain {{ font-size:.86rem; font-weight:700; color:var(--text); }}
 .fc-prob {{ font-size:.71rem; color:var(--dim); }}
-.radar-note {{ margin:9px 2px 0; font-size:.78rem; color:var(--muted); line-height:1.4; }}
-.radar-attr {{ margin:5px 2px 0; font-size:.71rem; color:var(--dim); line-height:1.4; }}
+.radar-card .radar-note {{ margin:9px 2px 0; font-size:.78rem; color:var(--muted); line-height:1.4; }}
+.radar-card .radar-attr {{ margin:5px 2px 0; font-size:.71rem; color:var(--dim); line-height:1.4; }}
 a {{ color:var(--link); }}
 code {{ font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:.85em; background:rgba(255,255,255,.08); padding:1px 5px; border-radius:6px; }}
 .footnote {{ margin-top:22px; text-align:center; color:var(--dim); font-size:.75rem; line-height:1.5; }}
