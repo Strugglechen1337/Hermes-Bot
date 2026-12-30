@@ -124,6 +124,8 @@ export interface HermesChatMessage {
   attachments?: HermesChatAttachmentPreview[];
   /** User rows: the ids of the sends this message came from. */
   submission_ids?: string[];
+  /** User rows: the bot answered with a hidden `[SILENT]`, which is not kept as a row of its own. */
+  answered_silently?: boolean;
   /** Only on this device: the chat a message was just sent to, until the stored version arrives. */
   sent_session?: string;
   /** Only on this device: when an answer finished here, until its stored version arrives. */

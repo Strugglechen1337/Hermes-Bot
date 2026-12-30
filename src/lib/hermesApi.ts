@@ -1,5 +1,6 @@
 import { cleanId, extractDeliveryOutcomes, extractHandoffs, parseDeliveryAck } from "./botHandoff";
 import { storedSubmissionIds } from "./liveTurn";
+import { isSilentReply } from "./routineHandover";
 import type {
   HermesAuthUser,
   HermesChatMessage,
@@ -402,6 +403,8 @@ function extractMessageContent(raw: unknown): string {
 
 export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
   const result: HermesChatMessage[] = [];
+  // The user turn an upcoming answer belongs to (none after a hidden turn).
+  let turn: HermesChatMessage | null = null;
   for (let i = 0; i < rawList.length; i++) {
     const item = rawList[i];
     if (!item || typeof item !== "object") continue;
@@ -411,6 +414,10 @@ export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
     const deliveryOutcomes = extractDeliveryOutcomes(content);
     const id = (obj.id as string | number | undefined) ?? (obj.row_id as number | undefined) ?? `m-${i}`;
     if (obj.display_kind === "hidden") {
+      // Hermes hides a `[SILENT]` answer; the turn must still count as answered, or a routine's raw
+      // result shows up as soon as the next turn follows.
+      if (roleRaw === "user") turn = null;
+      else if (turn && roleRaw === "assistant" && isSilentReply(content)) turn.answered_silently = true;
       // A hidden teammate wake-up still settles a hand-off card: keep only its ids, as a tool row
       // (never rendered, never counted as unread).
       if (deliveryOutcomes.length) {
@@ -446,6 +453,7 @@ export function normalizeMessages(rawList: unknown[]): HermesChatMessage[] {
       ...(submissionIds.length ? { submission_ids: submissionIds } : {}),
       ...(handoffs.length ? { handoffs } : {}),
     });
+    if (role === "user") turn = result[result.length - 1];
   }
   return result;
 }

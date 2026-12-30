@@ -191,6 +191,7 @@ export function areMessageListsEquivalent(
       (ma.error || "") !== (mb.error || "") ||
       (ma.attachments?.length ?? 0) !== (mb.attachments?.length ?? 0) ||
       handoffSignature(ma) !== handoffSignature(mb) ||
+      Boolean(ma.answered_silently) !== Boolean(mb.answered_silently) ||
       (typeof mb.id === "number" && ma.id !== mb.id) ||
       (typeof mb.row_id === "number" && ma.row_id !== mb.row_id)
     ) {

@@ -11,6 +11,10 @@ export const HANDOVER_REPLY_WAIT_MS = 5 * 60_000;
 const HANDOVER_RE = /^\[Cronjob\s+"[^"]+"\s+output\b/i;
 const SILENT_RE = /^(?:\[SILENT\]|\[?NO_REPLY\]?)$/i;
 
+export function isSilentReply(text: string): boolean {
+  return SILENT_RE.test(text.trim());
+}
+
 export function isRoutineHandover(msg: Pick<HermesChatMessage, "role" | "content" | "streaming">): boolean {
   return msg.role === "user" && !msg.streaming && HANDOVER_RE.test(msg.content.trim());
 }
@@ -25,6 +29,7 @@ export function isRoutineHandoverHidden(
   nowMs = Date.now(),
   pagesOf: (text: string) => readonly unknown[] = extractPocketPages
 ): boolean {
+  if (messages[index].answered_silently) return true;
   let reply: HermesChatMessage | undefined;
   let answeredByNextTurn = false;
   for (let k = index + 1; k < messages.length; k += 1) {

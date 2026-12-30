@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HermesChatMessage } from "../../shared/types";
+import { compactForCache } from "./chatCache";
+import { normalizeMessages } from "./hermesApi";
 import { hideUnfinishedTags, isRoutineHandover, isRoutineHandoverHidden } from "./routineHandover";
 
 const NOW = 1_800_000_000_000;
@@ -39,5 +41,16 @@ describe("routine handover", () => {
     expect(hideUnfinishedTags("NO_RE")).toBe("");
     expect(hideUnfinishedTags(`Hallo ${PAGE}`)).toBe(`Hallo ${PAGE}`);
     expect(hideUnfinishedTags("Siehe [Quelle](https://a.de)")).toBe("Siehe [Quelle](https://a.de)");
+  });
+
+  it("stays hidden when Hermes hid the silent answer and the next turn follows", () => {
+    const rows = normalizeMessages([
+      { id: 1, role: "user", content: raw().content, display_kind: "internal_notification", timestamp: NOW },
+      { id: 2, role: "assistant", content: "[SILENT]", display_kind: "hidden", timestamp: NOW },
+      { id: 3, role: "user", content: "Hi", timestamp: NOW },
+    ]);
+    expect(rows.map((r) => r.id)).toEqual([1, 3]);
+    expect(isRoutineHandoverHidden(rows, 0, NOW)).toBe(true);
+    expect(isRoutineHandoverHidden(compactForCache(rows), 0, NOW)).toBe(true);
   });
 });

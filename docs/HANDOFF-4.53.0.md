@@ -1,5 +1,7 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+**v4.78.7 (30.12.2026):** Rohtexte der Routinen waren auf Handy und PC im Chat sichtbar. Ursache: Hermes markiert die stille Antwort `[SILENT]` als versteckt, die App verwarf die Zeile beim Laden, die Übergabe sah unbeantwortet aus. Jetzt merkt `normalizeMessages` das als `answered_silently` an der Nachricht; wirkt auch auf alte Verläufe.
+
 **Serveränderung 30.12.2026 (ohne Codeänderung):** Die Morgenläufe von Lea (Zeitung) und Lena (Termine) liefern nicht mehr in Novas Bot-Chat (`deliver: local`). Nova liest beide Ausgaben ohnehin als Datei; im Chat bleibt nur die Morgennachricht mit Seitenlink.
 
 ## Nachtrag Morgenbriefing (Claude, 27.12.2026)
