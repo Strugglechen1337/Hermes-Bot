@@ -1,5 +1,7 @@
 # Übergabe für v4.53.0 – Zusammenarbeit der Bots im Direktchat
 
+**Serveränderung 30.12.2026 (ohne Codeänderung):** Die Morgenläufe von Lea (Zeitung) und Lena (Termine) liefern nicht mehr in Novas Bot-Chat (`deliver: local`). Nova liest beide Ausgaben ohnehin als Datei; im Chat bleibt nur die Morgennachricht mit Seitenlink.
+
 ## Nachtrag Morgenbriefing (Claude, 27.12.2026)
 
 Auf Wunsch des Users umgebaut. Die App selbst ist unverändert (weiter v4.78.6), der Dienst wurde nicht neu gestartet. Im Repo geändert ist nur `bin/publish-page`; alles andere sind Skripte und Routinen auf dem Server und bleibt dort.
